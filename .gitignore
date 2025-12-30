@@ -16,6 +16,8 @@ build/
 # Database (本地开发数据库)
 backend/database/*.db
 *.db
+*.db.backup*
+*.zip
 # 但保留种子数据
 !backend/database/seeds/
 
