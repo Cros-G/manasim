@@ -1,0 +1,26 @@
+{
+    "concernPoints": [
+        {
+            "id": "",
+            "status": "dormant", // dormant(休眠中，尚未被提及), activated(已激活，仅仅被提及), in-depth(深入中，正在进行高质量的信息传递和讨论), stalled(已停滞，讨论卡壳，无法深入), concluded(已闭环，已就此话题达成初步共识)
+            "progressSummary": ""
+        },
+        {
+            "id": "",
+            "status": "dormant", // dormant(休眠中，尚未被提及), activated(已激活，仅仅被提及), in-depth(深入中，正在进行高质量的信息传递和讨论), stalled(已停滞，讨论卡壳，无法深入), concluded(已闭环，已就此话题达成初步共识)
+            "progressSummary": ""
+        }
+    ],
+    "keyObjections": [
+        {
+            "id": "",
+            "status": "unvoiced", // unvoiced(尚未提出), voiced(已提出，客户将异议明确地表达了出来), mitigated(已缓解，异议得到了部分有效的回应), resolved(已解决，异议得到了完全有说服力的回应), reinforced(强化)
+            "progressSummary": ""
+        },
+        {
+            "id": "",
+            "status": "unvoiced", // unvoiced(尚未提出), voiced(已提出，客户将异议明确地表达了出来), mitigated(已缓解，异议得到了部分有效的回应), resolved(已解决，异议得到了完全有说服力的回应), reinforced(强化)
+            "progressSummary": ""
+        }
+    ]
+}

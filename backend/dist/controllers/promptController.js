@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.promptController = void 0;
 const promptService_1 = require("../services/promptService");
 const variableService_1 = require("../services/variableService");
-const taskService_1 = require("../services/taskService");
+const sceneService_1 = require("../services/sceneService");
 const roleService_1 = require("../services/roleService");
 const errorHandler_1 = require("../middleware/errorHandler");
 class PromptController {
@@ -35,8 +35,8 @@ class PromptController {
             if (!promptData.name || !promptData.category || !promptData.template) {
                 throw new errorHandler_1.ValidationError('名称、分类和模板内容不能为空');
             }
-            if (!['system', 'evaluation'].includes(promptData.category)) {
-                throw new errorHandler_1.ValidationError('分类必须是 system 或 evaluation');
+            if (!['system', 'persona', 'evaluation'].includes(promptData.category)) {
+                throw new errorHandler_1.ValidationError('分类必须是 system、persona 或 evaluation');
             }
             const prompt = await promptService_1.promptService.createPrompt(promptData);
             res.status(201).json({
@@ -156,7 +156,7 @@ class PromptController {
             let role = undefined;
             if (taskId && typeof taskId === 'string') {
                 try {
-                    task = await taskService_1.taskService.getTaskById(taskId);
+                    task = await sceneService_1.sceneService.getSceneById(taskId);
                 }
                 catch (error) {
                     console.warn(`无法获取task ${taskId}:`, error);

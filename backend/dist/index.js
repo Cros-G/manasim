@@ -10,8 +10,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const errorHandler_1 = require("./middleware/errorHandler");
 const requestLogger_1 = require("./middleware/requestLogger");
 const promptService_1 = require("./services/promptService");
-const variableService_1 = require("./services/variableService");
-const taskRoutes_1 = require("./routes/taskRoutes");
+const sceneRoutes_1 = require("./routes/sceneRoutes");
 const roleRoutes_1 = require("./routes/roleRoutes");
 const templateRoutes_1 = require("./routes/templateRoutes");
 const conversationRoutes_1 = require("./routes/conversationRoutes");
@@ -20,12 +19,27 @@ const variableRoutes_1 = require("./routes/variableRoutes");
 const settingsRoutes_1 = require("./routes/settingsRoutes");
 const auditRoutes_1 = __importDefault(require("./routes/auditRoutes"));
 const evaluationRoutes_1 = require("./routes/evaluationRoutes");
+const evaluationStandardRoutes_1 = require("./routes/evaluationStandardRoutes");
+const testScenarioRoutes_1 = require("./routes/testScenarioRoutes");
+const testRoutes_1 = require("./routes/testRoutes");
+const maBehaviorPrinciplesRoutes_1 = require("./routes/maBehaviorPrinciplesRoutes");
+const maPromptRoutes_1 = require("./routes/maPromptRoutes");
+const maConversationRoutes_1 = require("./routes/maConversationRoutes");
+const maTestScenarioRoutes_1 = require("./routes/maTestScenarioRoutes");
+const manasimRoutes_1 = __importDefault(require("./routes/manasimRoutes"));
 dotenv_1.default.config({ path: '../env' });
 const app = (0, express_1.default)();
-const PORT = process.env['PORT'] || 3001;
+const PORT = Number(process.env['PORT']) || 3001;
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)({
-    origin: process.env['FRONTEND_URL'] || 'http://localhost:3000',
+    origin: (origin, callback) => {
+        if (!origin || origin.includes('localhost') || origin.includes('127.0.0.1') || /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(origin)) {
+            callback(null, true);
+        }
+        else {
+            callback(null, true);
+        }
+    },
     credentials: true
 }));
 app.use(express_1.default.json({ limit: '10mb' }));
@@ -34,7 +48,7 @@ app.use(requestLogger_1.requestLogger);
 app.get('/health', (_req, res) => {
     res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
-app.use('/api/tasks', taskRoutes_1.taskRoutes);
+app.use('/api/scenes', sceneRoutes_1.sceneRoutes);
 app.use('/api/roles', roleRoutes_1.roleRoutes);
 app.use('/api/templates', templateRoutes_1.templateRoutes);
 app.use('/api/conversations', conversationRoutes_1.conversationRoutes);
@@ -43,6 +57,14 @@ app.use('/api/variables', variableRoutes_1.variableRoutes);
 app.use('/api/settings', settingsRoutes_1.settingsRoutes);
 app.use('/api/audit', auditRoutes_1.default);
 app.use('/api/evaluations', evaluationRoutes_1.evaluationRoutes);
+app.use('/api/evaluation-standards', evaluationStandardRoutes_1.evaluationStandardRoutes);
+app.use('/api/scenarios', testScenarioRoutes_1.testScenarioRoutes);
+app.use('/api/test', testRoutes_1.testRoutes);
+app.use('/api/ma/behavior-principles', maBehaviorPrinciplesRoutes_1.maBehaviorPrinciplesRoutes);
+app.use('/api/ma/prompts', maPromptRoutes_1.maPromptRoutes);
+app.use('/api/ma/conversations', maConversationRoutes_1.maConversationRoutes);
+app.use('/api/ma/scenarios', maTestScenarioRoutes_1.maTestScenarioRoutes);
+app.use('/api/manasim', manasimRoutes_1.default);
 app.use(errorHandler_1.errorHandler);
 app.use('*', (_req, res) => {
     res.status(404).json({
@@ -52,14 +74,13 @@ app.use('*', (_req, res) => {
         }
     });
 });
-app.listen(PORT, async () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+app.listen(PORT, '0.0.0.0', async () => {
+    console.log(`🚀 Server running on port ${PORT} (0.0.0.0)`);
     console.log(`📊 Health check: http://localhost:${PORT}/health`);
     try {
         await promptService_1.promptService.initializeDefaultPrompts();
         console.log(`✅ Default prompts initialized`);
-        await variableService_1.variableService.initializeDefaultVariables();
-        console.log(`✅ Default variables initialized`);
+        console.log(`✅ Variables table ready`);
     }
     catch (error) {
         console.error('❌ Failed to initialize defaults:', error);

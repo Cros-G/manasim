@@ -35,12 +35,13 @@ class ConversationController {
         throw new ValidationError('对话名称不能为空');
       }
 
-      // 验证创建方式：必须提供 (task_id + role_id) 或 template_id
-      const hasTaskAndRole = conversationData.task_id && conversationData.role_id;
+      // 新模式验证：必须提供 task_id（场景ID）或 template_id
+      // 场景现在包含所有必要信息，不再需要单独的角色ID
+      const hasScene = conversationData.task_id;
       const hasTemplate = conversationData.template_id;
       
-      if (!hasTaskAndRole && !hasTemplate) {
-        throw new ValidationError('请选择任务和角色，或选择模板');
+      if (!hasScene && !hasTemplate) {
+        throw new ValidationError('请选择场景或模板');
       }
 
       const conversation = await conversationService.createConversation(conversationData);
@@ -113,17 +114,42 @@ class ConversationController {
         throw new ValidationError('对话ID不能为空');
       }
       
-      const { content, model } = req.body;
+      const { content, model, isTimeUp } = req.body;
       if (!content) {
         throw new ValidationError('消息内容不能为空');
       }
 
-      const result = await conversationService.sendMessageWithAIReply(id, content, model);
+      const result = await conversationService.sendMessageWithAIReply(id, content, model, isTimeUp);
       res.status(201).json({ 
         data: result, 
-        message: 'AI对话成功' 
+        message: isTimeUp ? '对话已结束' : 'AI对话成功' 
       });
     } catch (error) {
+      next(error);
+    }
+  }
+
+  async regenerateLastMessage(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      if (!id) {
+        throw new ValidationError('对话ID不能为空');
+      }
+      
+      const { model } = req.body;
+
+      console.log('🔄 [Controller] 收到重说请求, conversationId:', id, 'model:', model);
+      
+      const result = await conversationService.regenerateLastMessage(id, model);
+      
+      console.log('✅ [Controller] 重说成功');
+      
+      res.status(201).json({ 
+        data: result, 
+        message: 'AI重新生成成功' 
+      });
+    } catch (error) {
+      console.error('❌ [Controller] 重说失败:', error);
       next(error);
     }
   }

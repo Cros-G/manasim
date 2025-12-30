@@ -7,6 +7,7 @@ declare class ConversationController {
     deleteConversation(req: Request, res: Response, next: NextFunction): Promise<void>;
     sendMessage(req: Request, res: Response, next: NextFunction): Promise<void>;
     sendMessageWithAI(req: Request, res: Response, next: NextFunction): Promise<void>;
+    regenerateLastMessage(req: Request, res: Response, next: NextFunction): Promise<void>;
 }
 export declare const conversationController: ConversationController;
 export {};

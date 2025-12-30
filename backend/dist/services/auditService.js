@@ -9,8 +9,12 @@ class AuditService {
         await database_1.db.run(`INSERT INTO ai_audit_logs (
         id, conversation_id, user_message_id, ai_message_id,
         system_prompt, user_input, ai_raw_output, ai_parsed_output,
-        model_used, is_parsing_successful, parsing_error, retry_count
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        model_used, is_parsing_successful, parsing_error, retry_count,
+        api_request_full, api_response_full,
+        prompt_tokens, completion_tokens, total_tokens,
+        response_time_ms, call_type,
+        prompt_id, prompt_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
             id,
             data.conversationId || null,
             data.userMessageId || null,
@@ -22,7 +26,16 @@ class AuditService {
             data.modelUsed,
             data.isParsingSuccessful ? 1 : 0,
             data.parsingError || null,
-            data.retryCount || 0
+            data.retryCount || 0,
+            data.apiRequestFull ? JSON.stringify(data.apiRequestFull) : null,
+            data.apiResponseFull ? JSON.stringify(data.apiResponseFull) : null,
+            data.promptTokens || 0,
+            data.completionTokens || 0,
+            data.totalTokens || 0,
+            data.responseTimeMs || 0,
+            data.callType || null,
+            data.promptId || null,
+            data.promptName || null
         ]);
         return id;
     }
@@ -60,8 +73,17 @@ class AuditService {
             ai_parsed_output: row.ai_parsed_output,
             model_used: row.model_used,
             is_parsing_successful: row.is_parsing_successful === 1,
-            parsing_error: row.parsing_error,
+            parsing_error: row.parsing_error || null,
             retry_count: row.retry_count,
+            api_request_full: row.api_request_full || null,
+            api_response_full: row.api_response_full || null,
+            prompt_tokens: row.prompt_tokens || 0,
+            completion_tokens: row.completion_tokens || 0,
+            total_tokens: row.total_tokens || 0,
+            response_time_ms: row.response_time_ms || 0,
+            call_type: row.call_type || null,
+            prompt_id: row.prompt_id || null,
+            prompt_name: row.prompt_name || null,
             created_at: new Date(row.created_at)
         };
     }

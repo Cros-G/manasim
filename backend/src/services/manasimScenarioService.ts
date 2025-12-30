@@ -1,0 +1,674 @@
+/**
+ * ManaSim 场景服务
+ * 
+ * 负责场景和陪练角色的 CRUD 操作
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import { db } from '../models/database';
+import {
+  ManasimScenario,
+  ManasimPartner,
+  ManasimScenarioRow,
+  ManasimPartnerRow,
+  PositiveKeyBehavior,
+  NegativeKeyBehavior,
+  ManasimInitialStatus,
+  TMIPDefinition
+} from '../types/manasim';
+import { manasimPromptService } from './manasimPromptService';
+import { openaiService } from './openaiService';
+import { systemSettingsService } from './systemSettingsService';
+import { auditService } from './auditService';
+
+class ManasimScenarioService {
+  /**
+   * 获取所有激活的场景
+   */
+  async getAllScenarios(): Promise<ManasimScenario[]> {
+    const rows = await db.all<ManasimScenarioRow>(
+      'SELECT * FROM manasim_scenarios WHERE is_active = ? ORDER BY created_at DESC',
+      [1]
+    );
+    return rows.map(this.mapRowToScenario);
+  }
+
+  /**
+   * 获取场景及其陪练角色
+   */
+  async getScenarioById(id: string): Promise<{ scenario: ManasimScenario; partner: ManasimPartner | null }> {
+    const scenarioRow = await db.get<ManasimScenarioRow>(
+      'SELECT * FROM manasim_scenarios WHERE id = ?',
+      [id]
+    );
+
+    if (!scenarioRow) {
+      throw new Error(`场景 ${id} 不存在`);
+    }
+
+    const partnerRow = await db.get<ManasimPartnerRow>(
+      'SELECT * FROM manasim_partners WHERE scenario_id = ?',
+      [id]
+    );
+
+    return {
+      scenario: this.mapRowToScenario(scenarioRow),
+      partner: partnerRow ? this.mapRowToPartner(partnerRow) : null
+    };
+  }
+
+  /**
+   * 创建场景（可选创建陪练角色）
+   */
+  async createScenario(
+    scenarioData: Partial<ManasimScenario>,
+    partnerData?: Partial<ManasimPartner>
+  ): Promise<string> {
+    const scenarioId = uuidv4();
+    const now = new Date().toISOString();
+
+    // 确保 key_strategies 是字符串
+    let keyStrategies = scenarioData.key_strategies || '';
+    if (Array.isArray(keyStrategies)) {
+      keyStrategies = keyStrategies.join('\n');
+    } else if (typeof keyStrategies === 'object' && keyStrategies !== null) {
+      keyStrategies = JSON.stringify(keyStrategies, null, 2);
+    }
+
+    await db.run(
+      `INSERT INTO manasim_scenarios 
+       (id, task_title, background, background_thirdperson, learner_goal, 
+        key_strategies, ai_partner_intro, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        scenarioId,
+        scenarioData.task_title || '',
+        scenarioData.background || '',
+        scenarioData.background_thirdperson || '',
+        scenarioData.learner_goal || '',
+        keyStrategies,
+        scenarioData.ai_partner_intro || '',
+        1,
+        now,
+        now
+      ]
+    );
+
+    // 如果提供了陪练角色数据，创建陪练角色
+    if (partnerData) {
+      await this.createPartner(scenarioId, partnerData);
+    }
+
+    return scenarioId;
+  }
+
+  /**
+   * 创建陪练角色
+   */
+  async createPartner(scenarioId: string, data: Partial<ManasimPartner>): Promise<string> {
+    const partnerId = uuidv4();
+    const now = new Date().toISOString();
+
+    await db.run(
+      `INSERT INTO manasim_partners
+       (id, scenario_id, name, age, position, career_length, tenure, bio, leader_role,
+        verbal_language_styles, non_verbal_language_styles, key_behaviours, 
+        negative_behaviours, initial_status, first_line, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        partnerId,
+        scenarioId,
+        data.name || '',
+        data.age || 30,
+        data.position || '',
+        data.career_length || '',
+        data.tenure || '',
+        data.bio || '',
+        data.leader_role || '',
+        data.verbal_language_styles || '',
+        data.non_verbal_language_styles || '',
+        JSON.stringify(data.key_behaviours || []),
+        JSON.stringify(data.negative_behaviours || []),
+        JSON.stringify(data.initial_status || { trust_level: 3, emotional_state: '中立', concerns: [] }),
+        data.first_line || '',
+        now,
+        now
+      ]
+    );
+
+    return partnerId;
+  }
+
+  /**
+   * 更新场景
+   */
+  async updateScenario(id: string, data: Partial<ManasimScenario>): Promise<void> {
+    const existing = await db.get<ManasimScenarioRow>(
+      'SELECT * FROM manasim_scenarios WHERE id = ?',
+      [id]
+    );
+
+    if (!existing) {
+      throw new Error(`场景 ${id} 不存在`);
+    }
+
+    const now = new Date().toISOString();
+    const updates: string[] = [];
+    const values: any[] = [];
+
+    if (data.task_title !== undefined) {
+      updates.push('task_title = ?');
+      values.push(data.task_title);
+    }
+    if (data.background !== undefined) {
+      updates.push('background = ?');
+      values.push(data.background);
+    }
+    if (data.background_thirdperson !== undefined) {
+      updates.push('background_thirdperson = ?');
+      values.push(data.background_thirdperson);
+    }
+    if (data.learner_goal !== undefined) {
+      updates.push('learner_goal = ?');
+      values.push(data.learner_goal);
+    }
+    if (data.key_strategies !== undefined) {
+      updates.push('key_strategies = ?');
+      // 确保 key_strategies 是字符串
+      let ks = data.key_strategies;
+      if (Array.isArray(ks)) {
+        ks = ks.join('\n');
+      } else if (typeof ks === 'object' && ks !== null) {
+        ks = JSON.stringify(ks, null, 2);
+      }
+      values.push(ks);
+    }
+    if (data.ai_partner_intro !== undefined) {
+      updates.push('ai_partner_intro = ?');
+      values.push(data.ai_partner_intro);
+    }
+    if (data.tmip_definition !== undefined) {
+      updates.push('tmip_definition = ?');
+      values.push(data.tmip_definition ? JSON.stringify(data.tmip_definition) : null);
+    }
+    if (data.is_active !== undefined) {
+      updates.push('is_active = ?');
+      values.push(data.is_active ? 1 : 0);
+    }
+
+    if (updates.length > 0) {
+      updates.push('updated_at = ?');
+      values.push(now);
+      values.push(id);
+
+      await db.run(
+        `UPDATE manasim_scenarios SET ${updates.join(', ')} WHERE id = ?`,
+        values
+      );
+    }
+  }
+
+  /**
+   * 更新陪练角色
+   */
+  async updatePartner(id: string, data: Partial<ManasimPartner>): Promise<void> {
+    const existing = await db.get<ManasimPartnerRow>(
+      'SELECT * FROM manasim_partners WHERE id = ?',
+      [id]
+    );
+
+    if (!existing) {
+      throw new Error(`陪练角色 ${id} 不存在`);
+    }
+
+    const now = new Date().toISOString();
+    const updates: string[] = [];
+    const values: any[] = [];
+
+    if (data.name !== undefined) {
+      updates.push('name = ?');
+      values.push(data.name);
+    }
+    if (data.age !== undefined) {
+      updates.push('age = ?');
+      values.push(data.age);
+    }
+    if (data.position !== undefined) {
+      updates.push('position = ?');
+      values.push(data.position);
+    }
+    if (data.bio !== undefined) {
+      updates.push('bio = ?');
+      values.push(data.bio);
+    }
+    if (data.key_behaviours !== undefined) {
+      updates.push('key_behaviours = ?');
+      values.push(JSON.stringify(data.key_behaviours));
+    }
+    if (data.negative_behaviours !== undefined) {
+      updates.push('negative_behaviours = ?');
+      values.push(JSON.stringify(data.negative_behaviours));
+    }
+    if (data.initial_status !== undefined) {
+      updates.push('initial_status = ?');
+      values.push(JSON.stringify(data.initial_status));
+    }
+    if (data.first_line !== undefined) {
+      updates.push('first_line = ?');
+      values.push(data.first_line);
+    }
+
+    if (updates.length > 0) {
+      updates.push('updated_at = ?');
+      values.push(now);
+      values.push(id);
+
+      await db.run(
+        `UPDATE manasim_partners SET ${updates.join(', ')} WHERE id = ?`,
+        values
+      );
+    }
+  }
+
+  /**
+   * 删除场景（级联删除陪练角色）
+   */
+  async deleteScenario(id: string): Promise<void> {
+    const existing = await db.get<ManasimScenarioRow>(
+      'SELECT * FROM manasim_scenarios WHERE id = ?',
+      [id]
+    );
+
+    if (!existing) {
+      throw new Error(`场景 ${id} 不存在`);
+    }
+
+    await db.run('DELETE FROM manasim_scenarios WHERE id = ?', [id]);
+  }
+
+  /**
+   * 映射数据库行到场景对象
+   */
+  private mapRowToScenario(row: ManasimScenarioRow): ManasimScenario {
+    // 解析 TMIP 定义
+    let tmipDefinition: TMIPDefinition | undefined;
+    if (row.tmip_definition) {
+      try {
+        tmipDefinition = JSON.parse(row.tmip_definition);
+      } catch {
+        console.error('[ManaSim] 解析 TMIP 定义失败:', row.id);
+      }
+    }
+
+    const scenario: ManasimScenario = {
+      id: row.id,
+      task_title: row.task_title,
+      background: row.background,
+      background_thirdperson: row.background_thirdperson,
+      learner_goal: row.learner_goal,
+      key_strategies: row.key_strategies || '',
+      ai_partner_intro: row.ai_partner_intro || '',
+      is_active: Boolean(row.is_active),
+      created_at: new Date(row.created_at),
+      updated_at: new Date(row.updated_at)
+    };
+
+    // 只有有值时才添加 tmip_definition
+    if (tmipDefinition) {
+      scenario.tmip_definition = tmipDefinition;
+    }
+
+    return scenario;
+  }
+
+  /**
+   * 映射数据库行到陪练角色对象
+   */
+  private mapRowToPartner(row: ManasimPartnerRow): ManasimPartner {
+    let keyBehaviours: PositiveKeyBehavior[] = [];
+    let negativeBehaviours: NegativeKeyBehavior[] = [];
+    let initialStatus: ManasimInitialStatus = {
+      trust_level: 3,
+      emotional_state: '中立',
+      concerns: []
+    };
+
+    try {
+      keyBehaviours = JSON.parse(row.key_behaviours);
+    } catch {
+      // 解析失败使用空数组
+    }
+
+    try {
+      negativeBehaviours = JSON.parse(row.negative_behaviours);
+    } catch {
+      // 解析失败使用空数组
+    }
+
+    try {
+      initialStatus = JSON.parse(row.initial_status);
+    } catch {
+      // 解析失败使用默认值
+    }
+
+    return {
+      id: row.id,
+      scenario_id: row.scenario_id,
+      name: row.name,
+      age: row.age,
+      position: row.position || '',
+      career_length: row.career_length || '',
+      tenure: row.tenure || '',
+      bio: row.bio,
+      leader_role: row.leader_role || '',
+      verbal_language_styles: row.verbal_language_styles || '',
+      non_verbal_language_styles: row.non_verbal_language_styles || '',
+      key_behaviours: keyBehaviours,
+      negative_behaviours: negativeBehaviours,
+      initial_status: initialStatus,
+      first_line: row.first_line || '',
+      created_at: new Date(row.created_at),
+      updated_at: new Date(row.updated_at)
+    };
+  }
+
+  /**
+   * 从文本描述智能生成场景配置
+   */
+  async generateScenarioFromText(userInput: string, model?: string): Promise<{
+    scenario: Partial<ManasimScenario>;
+    partner: Partial<ManasimPartner>;
+  }> {
+    console.log('[ManaSim] 开始智能生成场景，输入长度:', userInput.length);
+
+    // 获取模型配置
+    const actualModel = model || await systemSettingsService.getDefaultModel();
+
+    // 获取场景生成提示词
+    const prompt = await manasimPromptService.getPromptByType('scenario_generator');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      user_input: userInput
+    });
+
+    // 调用 AI
+    const client = openaiService.getClient(actualModel);
+    const completion = await client.chat.completions.create({
+      model: actualModel,
+      messages: [
+        { role: 'system', content: renderedPrompt },
+        { role: 'user', content: '请根据以上描述生成场景配置' }
+      ],
+      temperature: 0.7
+    });
+
+    const rawResponse = completion.choices[0]?.message?.content || '';
+    console.log('[ManaSim] AI 响应长度:', rawResponse.length);
+
+    // 解析 JSON
+    const result = this.parseScenarioGeneratorResponse(rawResponse);
+    console.log('[ManaSim] 场景生成成功:', result.scenario.task_title);
+
+    return result;
+  }
+
+  /**
+   * 解析场景生成器的 AI 响应
+   */
+  private parseScenarioGeneratorResponse(rawResponse: string): {
+    scenario: Partial<ManasimScenario>;
+    partner: Partial<ManasimPartner>;
+  } {
+    try {
+      // 尝试从 markdown 代码块中提取 JSON
+      const codeBlockMatch = rawResponse.match(/```(?:json)?\s*([\s\S]*?)```/);
+      let jsonStr = rawResponse;
+      if (codeBlockMatch && codeBlockMatch[1]) {
+        jsonStr = codeBlockMatch[1].trim();
+      } else {
+        // 尝试直接提取 JSON 对象
+        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          jsonStr = jsonMatch[0];
+        }
+      }
+
+      const parsed = JSON.parse(jsonStr);
+
+      // 构建场景数据
+      // 处理 key_strategies：可能是字符串、数组或对象
+      let keyStrategies = parsed.scenario?.key_strategies || '';
+      if (Array.isArray(keyStrategies)) {
+        keyStrategies = keyStrategies.join('\n');
+      } else if (typeof keyStrategies === 'object') {
+        keyStrategies = JSON.stringify(keyStrategies, null, 2);
+      }
+
+      const scenario: Partial<ManasimScenario> = {
+        task_title: parsed.scenario?.task_title || '未命名场景',
+        background: parsed.scenario?.background || '',
+        background_thirdperson: parsed.scenario?.background_thirdperson || '',
+        learner_goal: parsed.scenario?.learner_goal || '',
+        key_strategies: keyStrategies,
+        ai_partner_intro: parsed.scenario?.ai_partner_intro || ''
+      };
+
+      // 构建陪练角色数据
+      const partner: Partial<ManasimPartner> = {
+        name: parsed.partner?.name || '未命名角色',
+        age: parsed.partner?.age || 30,
+        position: parsed.partner?.position || '',
+        career_length: parsed.partner?.career_length || '',
+        tenure: parsed.partner?.tenure || '',
+        bio: parsed.partner?.bio || '',
+        leader_role: parsed.partner?.leader_role || '',
+        verbal_language_styles: parsed.partner?.verbal_language_styles || '',
+        non_verbal_language_styles: parsed.partner?.non_verbal_language_styles || '',
+        initial_status: {
+          trust_level: parsed.partner?.initial_status?.trust_level || 2,
+          emotional_state: parsed.partner?.initial_status?.emotional_state || '警惕/观望',
+          concerns: parsed.partner?.initial_status?.concerns || []
+        },
+        first_line: parsed.partner?.first_line || '您好，领导。',
+        key_behaviours: [],
+        negative_behaviours: []
+      };
+
+      return { scenario, partner };
+    } catch (error) {
+      console.error('[ManaSim] 解析场景生成响应失败:', error);
+      throw new Error('AI 响应解析失败，请重试');
+    }
+  }
+
+  /**
+   * 根据场景和角色描述生成 TMIP 模型定义
+   */
+  async generateTMIPFromScenario(
+    scenarioId: string,
+    model?: string
+  ): Promise<{ tmip: any; rawResponse: string }> {
+    // 1. 获取场景和角色信息
+    const { scenario, partner } = await this.getScenarioById(scenarioId);
+    
+    if (!partner) {
+      throw new Error('场景没有配置陪练角色，无法生成 TMIP');
+    }
+
+    // 2. 获取并渲染提示词
+    const prompt = await manasimPromptService.getPromptByType('scenario_to_tmip');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      scenario_background: `
+场景标题：${scenario.task_title}
+
+场景背景：
+${scenario.background}
+
+学员目标：${scenario.learner_goal}
+`,
+      partner_description: `
+姓名：${partner.name}
+年龄：${partner.age}岁
+职位：${partner.position}
+工龄：${partner.career_length || '未知'}
+司龄：${partner.tenure || '未知'}
+
+角色说明：
+${partner.bio}
+
+语言风格：${partner.verbal_language_styles || '普通'}
+非语言表达：${partner.non_verbal_language_styles || '普通'}
+`,
+      initial_status: JSON.stringify(partner.initial_status, null, 2)
+    });
+
+    // 3. 调用 AI
+    const actualModel = model || await systemSettingsService.getDefaultModel();
+    console.log('[ManaSim] 生成 TMIP，使用模型:', actualModel);
+    const startTime = Date.now();
+
+    const client = openaiService.getClient(actualModel);
+    const completion = await client.chat.completions.create({
+      model: actualModel,
+      messages: [
+        { role: 'system', content: renderedPrompt },
+        { role: 'user', content: '请根据上述场景信息，设计该场景特有的 TMIP 心理状态模型。' }
+      ],
+      temperature: 0.7
+    });
+
+    const rawResponse = completion.choices[0]?.message?.content || '';
+    const durationMs = Date.now() - startTime;
+    console.log('[ManaSim] TMIP 生成完成，响应长度:', rawResponse.length, '耗时:', durationMs, 'ms');
+
+    // 4. 解析 JSON 响应
+    const tmip = this.parseTMIPResponse(rawResponse);
+
+    // 5. 记录审计日志
+    await auditService.logAIInteraction({
+      systemPrompt: renderedPrompt,
+      userInput: '请根据上述场景信息，设计该场景特有的 TMIP 心理状态模型。',
+      aiRawOutput: rawResponse,
+      aiParsedOutput: JSON.stringify(tmip),
+      modelUsed: actualModel,
+      isParsingSuccessful: true,
+      promptTokens: completion.usage?.prompt_tokens || 0,
+      completionTokens: completion.usage?.completion_tokens || 0,
+      totalTokens: completion.usage?.total_tokens || 0,
+      responseTimeMs: durationMs,
+      callType: 'manasim_scenario_to_tmip',
+      promptId: prompt.id,
+      promptName: prompt.name
+    });
+
+    return { tmip, rawResponse };
+  }
+
+  /**
+   * 保存场景的 TMIP 定义
+   */
+  async saveTMIPDefinition(scenarioId: string, tmip: TMIPDefinition): Promise<void> {
+    const now = new Date().toISOString();
+    await db.run(
+      'UPDATE manasim_scenarios SET tmip_definition = ?, updated_at = ? WHERE id = ?',
+      [JSON.stringify(tmip), now, scenarioId]
+    );
+    console.log('[ManaSim] TMIP 定义已保存:', scenarioId);
+  }
+
+  /**
+   * 解析 TMIP 生成响应
+   * 
+   * 新结构：
+   * {
+   *   "trust": { definition, levels },
+   *   "mindset": { definition, levels },
+   *   "posture_patterns": { patterns: [...] }
+   * }
+   */
+  private parseTMIPResponse(rawResponse: string): any {
+    try {
+      // 尝试提取 JSON 块
+      const jsonMatch = rawResponse.match(/```json\s*([\s\S]*?)\s*```/);
+      let jsonStr: string = jsonMatch && jsonMatch[1] ? jsonMatch[1] : rawResponse;
+
+      // 清理可能的非 JSON 内容
+      const startIdx = jsonStr.indexOf('{');
+      const endIdx = jsonStr.lastIndexOf('}');
+      if (startIdx !== -1 && endIdx !== -1) {
+        jsonStr = jsonStr.substring(startIdx, endIdx + 1);
+      }
+
+      // 修复常见的 JSON 格式问题
+      // 1. 替换中文引号为英文引号
+      jsonStr = jsonStr.replace(/[""]/g, '"');
+      jsonStr = jsonStr.replace(/['']/g, "'");
+      
+      // 2. 修复可能的尾部逗号问题
+      jsonStr = jsonStr.replace(/,\s*}/g, '}');
+      jsonStr = jsonStr.replace(/,\s*]/g, ']');
+
+      const parsed = JSON.parse(jsonStr);
+
+      // 验证固定四维度：trust, mindset, interest, posture_patterns
+      const requiredDimensions = ['trust', 'mindset', 'interest'];
+      for (const dim of requiredDimensions) {
+        if (!parsed[dim]) {
+          throw new Error(`TMIP 缺少必需维度: ${dim}`);
+        }
+        if (!parsed[dim].definition || typeof parsed[dim].definition !== 'string') {
+          throw new Error(`维度 ${dim} 缺少 definition`);
+        }
+        if (!parsed[dim].levels || !Array.isArray(parsed[dim].levels)) {
+          throw new Error(`维度 ${dim} 缺少 levels 数组`);
+        }
+      }
+
+      // 验证 posture_patterns
+      if (!parsed.posture_patterns || !Array.isArray(parsed.posture_patterns.patterns)) {
+        throw new Error('TMIP 缺少 posture_patterns.patterns 数组');
+      }
+
+      // 验证 initial_state
+      if (!parsed.initial_state) {
+        throw new Error('TMIP 缺少 initial_state');
+      }
+      const requiredInitialKeys = ['trust', 'mindset', 'interest'];
+      for (const key of requiredInitialKeys) {
+        if (!parsed.initial_state[key]) {
+          throw new Error(`initial_state 缺少 ${key}`);
+        }
+        
+        // 验证 initial_state 的值必须在对应维度的 levels 中
+        const dimension = parsed[key];
+        if (dimension && dimension.levels && Array.isArray(dimension.levels)) {
+          const validLabels = dimension.levels.map((lv: any) => lv.label);
+          const initialValue = parsed.initial_state[key];
+          if (!validLabels.includes(initialValue)) {
+            console.error(`[ManaSim] initial_state.${key} = "${initialValue}" 不在 ${key}.levels 的有效值 [${validLabels.join(', ')}] 中`);
+            throw new Error(`initial_state.${key} 的值 "${initialValue}" 无效，必须是 [${validLabels.join(', ')}] 之一`);
+          }
+        }
+      }
+
+      console.log('[ManaSim] TMIP 解析成功，五维度齐全且 initial_state 值有效');
+      console.log('[ManaSim] 初始状态:', parsed.initial_state);
+      return parsed;
+    } catch (error) {
+      console.error('[ManaSim] 解析 TMIP 响应失败:', error);
+      console.error('[ManaSim] 原始响应前500字符:', rawResponse.substring(0, 500));
+      throw new Error('TMIP 生成结果解析失败，请重试');
+    }
+  }
+}
+
+export const manasimScenarioService = new ManasimScenarioService();
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,180 @@
+/**
+ * ManaSim 提示词服务
+ * 
+ * 负责：
+ * 1. 提示词 CRUD
+ * 2. 提示词渲染（变量替换）
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import { db } from '../models/database';
+import {
+  ManasimPrompt,
+  ManasimPromptRow,
+  ManasimPromptType
+} from '../types/manasim';
+
+class ManasimPromptService {
+  /**
+   * 按类型获取激活的提示词
+   */
+  async getPromptByType(promptType: ManasimPromptType): Promise<ManasimPrompt> {
+    const row = await db.get<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = ?',
+      [promptType, 1]
+    );
+
+    if (!row) {
+      throw new Error(`提示词类型 ${promptType} 不存在或未激活`);
+    }
+
+    return this.mapRowToPrompt(row);
+  }
+
+  /**
+   * 获取所有提示词
+   */
+  async getAllPrompts(): Promise<ManasimPrompt[]> {
+    const rows = await db.all<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts ORDER BY prompt_type, version DESC'
+    );
+    return rows.map(this.mapRowToPrompt);
+  }
+
+  /**
+   * 渲染提示词（变量替换）
+   * 将 {{变量名}} 替换为实际值
+   */
+  renderPrompt(template: string, variables: Record<string, string>): string {
+    let result = template;
+
+    for (const [key, value] of Object.entries(variables)) {
+      // 使用全局替换
+      const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+      result = result.replace(regex, value);
+    }
+
+    return result;
+  }
+
+  /**
+   * 更新提示词
+   */
+  async updatePrompt(id: string, data: Partial<ManasimPrompt>): Promise<void> {
+    const existing = await db.get<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts WHERE id = ?',
+      [id]
+    );
+
+    if (!existing) {
+      throw new Error(`提示词 ${id} 不存在`);
+    }
+
+    const now = new Date().toISOString();
+    const updates: string[] = [];
+    const values: any[] = [];
+
+    if (data.name !== undefined) {
+      updates.push('name = ?');
+      values.push(data.name);
+    }
+    if (data.template !== undefined) {
+      updates.push('template = ?');
+      values.push(data.template);
+    }
+    if (data.variables !== undefined) {
+      updates.push('variables = ?');
+      values.push(JSON.stringify(data.variables));
+    }
+    if (data.is_active !== undefined) {
+      updates.push('is_active = ?');
+      values.push(data.is_active ? 1 : 0);
+    }
+
+    if (updates.length > 0) {
+      updates.push('updated_at = ?');
+      values.push(now);
+      values.push(id);
+
+      await db.run(
+        `UPDATE manasim_prompts SET ${updates.join(', ')} WHERE id = ?`,
+        values
+      );
+    }
+  }
+
+  /**
+   * 创建提示词
+   */
+  async createPrompt(data: {
+    name: string;
+    prompt_type: ManasimPromptType;
+    template: string;
+    variables?: string[];
+  }): Promise<string> {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+
+    await db.run(
+      `INSERT INTO manasim_prompts 
+       (id, name, prompt_type, template, variables, is_active, version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        data.name,
+        data.prompt_type,
+        data.template,
+        JSON.stringify(data.variables || []),
+        1,
+        1,
+        now,
+        now
+      ]
+    );
+
+    return id;
+  }
+
+  /**
+   * 映射数据库行到提示词对象
+   */
+  private mapRowToPrompt(row: ManasimPromptRow): ManasimPrompt {
+    let variables: string[] = [];
+    try {
+      variables = JSON.parse(row.variables);
+    } catch {
+      // 解析失败使用空数组
+    }
+
+    return {
+      id: row.id,
+      name: row.name,
+      prompt_type: row.prompt_type as ManasimPromptType,
+      template: row.template,
+      variables,
+      is_active: Boolean(row.is_active),
+      version: row.version,
+      created_at: new Date(row.created_at),
+      updated_at: new Date(row.updated_at)
+    };
+  }
+}
+
+export const manasimPromptService = new ManasimPromptService();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

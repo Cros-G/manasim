@@ -15,4 +15,5 @@ router.put('/:id', conversationController_1.conversationController.updateConvers
 router.delete('/:id', conversationController_1.conversationController.deleteConversation);
 router.post('/:id/messages', conversationController_1.conversationController.sendMessage);
 router.post('/:id/chat', conversationController_1.conversationController.sendMessageWithAI);
+router.post('/:id/regenerate', conversationController_1.conversationController.regenerateLastMessage);
 //# sourceMappingURL=conversationRoutes.js.map

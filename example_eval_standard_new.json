@@ -1,0 +1,197 @@
+{
+  "standard": {
+    "name": "医药销售拜访评估标准（新版）",
+    "description": "基于环节-评分要点模式的医药销售拜访评估标准，支持细粒度评估",
+    "is_active": true
+  },
+  "sections": [
+    {
+      "section_name": "开场",
+      "section_type": "opening",
+      "section_weight": 0.15,
+      "order_index": 1,
+      "scoring_points": [
+        {
+          "point_name": "建立融洽气氛",
+          "point_description": "利用有效话题，建立融洽的开场氛围",
+          "point_weight": 0.4,
+          "order_index": 1
+        },
+        {
+          "point_name": "维持客户兴趣",
+          "point_description": "通过既往反馈、项目进展、典型患者病例等维持客户的注意力和兴趣",
+          "point_weight": 0.3,
+          "order_index": 2
+        },
+        {
+          "point_name": "过渡到业务",
+          "point_description": "有效过渡到业务，确定今天拜访议题，体现对客户的价值",
+          "point_weight": 0.3,
+          "order_index": 3
+        }
+      ]
+    },
+    {
+      "section_name": "探询",
+      "section_type": "probing",
+      "section_weight": 0.2,
+      "order_index": 2,
+      "scoring_points": [
+        {
+          "point_name": "锁定患者群",
+          "point_description": "就疾病认知、观念分级、竞品区隔询问客户的诊疗行为，找到GAP点",
+          "point_weight": 0.3,
+          "order_index": 1
+        },
+        {
+          "point_name": "深挖行为原因",
+          "point_description": "深挖客户疾病认知、观念分级、竞品区隔的行为背后的原因和观念",
+          "point_weight": 0.35,
+          "order_index": 2
+        },
+        {
+          "point_name": "引发客户自我发现",
+          "point_description": "引发客户自我发现目前诊疗现状和精准营销目标之间的GAP，并通过临床案例的讨论验证真伪",
+          "point_weight": 0.35,
+          "order_index": 3
+        }
+      ]
+    },
+    {
+      "section_name": "信息传递",
+      "section_type": "info_delivery",
+      "section_weight": 0.25,
+      "order_index": 3,
+      "scoring_points": [
+        {
+          "point_name": "信息传递正确性",
+          "point_description": "就客户的疾病认知、观念分级、竞品区隔的现状，进行正确的信息传递",
+          "point_weight": 0.4,
+          "order_index": 1
+        },
+        {
+          "point_name": "信息传递清晰度",
+          "point_description": "精准的传递信息，清晰有条理，特征利益转化生动有画面感，能够打动客户",
+          "point_weight": 0.35,
+          "order_index": 2
+        },
+        {
+          "point_name": "临床案例分享",
+          "point_description": "为客户分享更多的临床体验和病例，让客户的体验更加深刻，为顺利缔结做好铺垫",
+          "point_weight": 0.25,
+          "order_index": 3
+        }
+      ]
+    },
+    {
+      "section_name": "异议处理",
+      "section_type": "objection_handling",
+      "section_weight": 0.2,
+      "order_index": 4,
+      "scoring_points": [
+        {
+          "point_name": "理解并回应",
+          "point_description": "理解并回应客户的问题，传递正确的精准营销信息",
+          "point_weight": 0.3,
+          "order_index": 1
+        },
+        {
+          "point_name": "澄清技巧",
+          "point_description": "运用澄清技巧了解反对意见背后的真正原因，从而提供有效解决方案",
+          "point_weight": 0.4,
+          "order_index": 2
+        },
+        {
+          "point_name": "转化为机会",
+          "point_description": "把态度回应当成机会，获得客户认可，及时缔结到精准营销相关患者群",
+          "point_weight": 0.3,
+          "order_index": 3
+        }
+      ]
+    },
+    {
+      "section_name": "收尾",
+      "section_type": "closing",
+      "section_weight": 0.15,
+      "order_index": 5,
+      "scoring_points": [
+        {
+          "point_name": "明确缔结",
+          "point_description": "有缔结，能够提及跟进的时间及计划",
+          "point_weight": 0.3,
+          "order_index": 1
+        },
+        {
+          "point_name": "自然衔接",
+          "point_description": "缔结的患者群能自然衔接到提供解决方案过程中分享的病例体验，要求承诺和跟进计划",
+          "point_weight": 0.4,
+          "order_index": 2
+        },
+        {
+          "point_name": "真实承诺",
+          "point_description": "取得客户真实承诺，就客户愿意后续分享病例体验达成共识",
+          "point_weight": 0.3,
+          "order_index": 3
+        }
+      ]
+    },
+    {
+      "section_name": "沟通技巧",
+      "section_type": "other",
+      "section_weight": 0.05,
+      "order_index": 6,
+      "scoring_points": [
+        {
+          "point_name": "倾听能力",
+          "point_description": "积极倾听客户的需求和关切，不打断，适时回应",
+          "point_weight": 0.5,
+          "order_index": 1
+        },
+        {
+          "point_name": "语言表达",
+          "point_description": "表达清晰，用词专业，语速适中，避免使用过多专业术语",
+          "point_weight": 0.5,
+          "order_index": 2
+        }
+      ]
+    }
+  ],
+  "notes": {
+    "weight_validation": {
+      "section_weights_sum": "0.15 + 0.2 + 0.25 + 0.2 + 0.15 + 0.05 = 1.0 ✓",
+      "opening_points_sum": "0.4 + 0.3 + 0.3 = 1.0 ✓",
+      "probing_points_sum": "0.3 + 0.35 + 0.35 = 1.0 ✓",
+      "info_delivery_points_sum": "0.4 + 0.35 + 0.25 = 1.0 ✓",
+      "objection_handling_points_sum": "0.3 + 0.4 + 0.3 = 1.0 ✓",
+      "closing_points_sum": "0.3 + 0.4 + 0.3 = 1.0 ✓",
+      "other_points_sum": "0.5 + 0.5 = 1.0 ✓"
+    },
+    "section_types": {
+      "opening": "开场环节，建立良好氛围",
+      "probing": "探询环节，了解客户需求和现状",
+      "info_delivery": "信息传递环节，需要结合场景中的keyMessages进行评估",
+      "objection_handling": "异议处理环节，需要结合场景中的objectionQA进行评估",
+      "closing": "收尾环节，确保有效缔结",
+      "other": "其他环节，如沟通技巧、专业形象等"
+    },
+    "scoring_logic": {
+      "total_score": "总分 = Σ(环节权重 × 环节得分) × 100",
+      "section_score": "环节得分 = Σ(要点权重 × 要点是否符合)",
+      "point_met": "要点是否符合 = 1（符合）或 0（不符合）",
+      "score_range": "总分范围：0-100"
+    },
+    "evaluation_process": {
+      "step1": "信息传递评估：对每条keyMessage应用所有评分要点",
+      "step2": "异议处理评估：对每个objectionQA应用所有评分要点",
+      "step3": "其他环节评估：对开场、探询、收尾等环节应用评分要点",
+      "step4": "汇总结果：计算总分（0-100）"
+    }
+  }
+}
+
+
+
+
+
+
+

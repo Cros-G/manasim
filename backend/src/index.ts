@@ -5,8 +5,7 @@ import dotenv from 'dotenv';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
 import { promptService } from './services/promptService';
-import { variableService } from './services/variableService';
-import { taskRoutes } from './routes/taskRoutes';
+import { sceneRoutes } from './routes/sceneRoutes';
 import { roleRoutes } from './routes/roleRoutes';
 import { templateRoutes } from './routes/templateRoutes';
 import { conversationRoutes } from './routes/conversationRoutes';
@@ -15,17 +14,34 @@ import { variableRoutes } from './routes/variableRoutes';
 import { settingsRoutes } from './routes/settingsRoutes';
 import auditRoutes from './routes/auditRoutes';
 import { evaluationRoutes } from './routes/evaluationRoutes';
+import { evaluationStandardRoutes } from './routes/evaluationStandardRoutes';
+import { testScenarioRoutes } from './routes/testScenarioRoutes';
+import { testRoutes } from './routes/testRoutes';
+// MA (Multi-Agent) Routes
+import { maBehaviorPrinciplesRoutes } from './routes/maBehaviorPrinciplesRoutes';
+import { maPromptRoutes } from './routes/maPromptRoutes';
+import { maConversationRoutes } from './routes/maConversationRoutes';
+import { maTestScenarioRoutes } from './routes/maTestScenarioRoutes';
+// ManaSim Routes
+import manasimRoutes from './routes/manasimRoutes';
 
 // Load environment variables
-dotenv.config({ path: '../env' });
+dotenv.config();
 
 const app = express();
-const PORT = process.env['PORT'] || 3001;
+const PORT = Number(process.env['PORT']) || 3001;
 
 // Middleware
 app.use(helmet());
 app.use(cors({
-  origin: process.env['FRONTEND_URL'] || 'http://localhost:3000',
+  origin: (origin, callback) => {
+    // 允许无 origin（如 curl）和所有 localhost/局域网 IP
+    if (!origin || origin.includes('localhost') || origin.includes('127.0.0.1') || /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(origin)) {
+      callback(null, true);
+    } else {
+      callback(null, true); // 开发环境允许所有
+    }
+  },
   credentials: true
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -38,7 +54,7 @@ app.get('/health', (_req, res) => {
 });
 
 // API Routes
-app.use('/api/tasks', taskRoutes);
+app.use('/api/scenes', sceneRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/conversations', conversationRoutes);
@@ -47,6 +63,18 @@ app.use('/api/variables', variableRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/evaluations', evaluationRoutes);
+app.use('/api/evaluation-standards', evaluationStandardRoutes);
+app.use('/api/scenarios', testScenarioRoutes);
+app.use('/api/test', testRoutes);
+
+// MA (Multi-Agent) Routes
+app.use('/api/ma/behavior-principles', maBehaviorPrinciplesRoutes);
+app.use('/api/ma/prompts', maPromptRoutes);
+app.use('/api/ma/conversations', maConversationRoutes);
+app.use('/api/ma/scenarios', maTestScenarioRoutes);
+
+// ManaSim Routes
+app.use('/api/manasim', manasimRoutes);
 
 // Error handling
 app.use(errorHandler);
@@ -61,8 +89,8 @@ app.use('*', (_req, res) => {
   });
 });
 
-app.listen(PORT, async () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+app.listen(PORT, '0.0.0.0', async () => {
+  console.log(`🚀 Server running on port ${PORT} (0.0.0.0)`);
   console.log(`📊 Health check: http://localhost:${PORT}/health`);
   
   // 初始化默认提示词和变量配置
@@ -70,8 +98,8 @@ app.listen(PORT, async () => {
     await promptService.initializeDefaultPrompts();
     console.log(`✅ Default prompts initialized`);
     
-    await variableService.initializeDefaultVariables();
-    console.log(`✅ Default variables initialized`);
+    // 变量配置已通过数据库初始化
+    console.log(`✅ Variables table ready`);
   } catch (error) {
     console.error('❌ Failed to initialize defaults:', error);
   }

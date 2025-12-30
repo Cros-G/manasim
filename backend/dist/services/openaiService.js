@@ -10,12 +10,11 @@ const promptService_1 = require("./promptService");
 dotenv_1.default.config({ path: '/Users/gongqipeng/Desktop/chatbot-demo/env' });
 class OpenAIService {
     constructor() {
-        const openaiApiKey = process.env['OPENAI_API_KEY'];
-        if (!openaiApiKey) {
-            throw new Error('OpenAI API key not found in environment variables');
-        }
+        const apiKey = 'sk-nlAgWW-C3lIX4AUfRMMT3Q';
+        const baseURL = 'http://10.121.4.15:32125/v1';
         this.openaiClient = new openai_1.default({
-            apiKey: openaiApiKey,
+            apiKey: apiKey,
+            baseURL: baseURL,
         });
         const aliyunApiKey = process.env['ALI_API_KEY'];
         if (aliyunApiKey) {
@@ -34,18 +33,19 @@ class OpenAIService {
         }
         return this.openaiClient;
     }
-    async generateResponse(task, role, messages, memoryWindowSize = 10, model = 'gpt-4o-mini', customSystemPrompt) {
+    async generateResponse(task, role, messages, memoryWindowSize = 10, model = 'chatbot-roleplay-gpt-5-1', customSystemPrompt) {
         try {
             const systemPrompt = customSystemPrompt || await promptService_1.promptService.buildSystemPrompt(task, role);
             const conversationHistory = this.buildConversationHistory(messages, memoryWindowSize);
             const client = this.getClient(model);
+            const temperature = model.includes('gpt-5') ? 1 : 0.3;
             const completion = await client.chat.completions.create({
                 model: model,
                 messages: [
                     { role: 'system', content: systemPrompt },
                     ...conversationHistory
                 ],
-                temperature: 0.3,
+                temperature: temperature,
                 top_p: 1,
                 frequency_penalty: 0,
                 presence_penalty: 0,
@@ -82,7 +82,7 @@ class OpenAIService {
     async healthCheck() {
         try {
             const completion = await this.openaiClient.chat.completions.create({
-                model: 'gpt-4o',
+                model: 'chatbot-faq-azure-gpt-4o',
                 messages: [{ role: 'user', content: 'Hello' }],
                 max_tokens: 5,
             });
@@ -91,6 +91,25 @@ class OpenAIService {
         catch (error) {
             console.error('OpenAI health check failed:', error);
             return false;
+        }
+    }
+    async *chatStream(model, systemPrompt, userMessage) {
+        const client = this.getClient(model);
+        const temperature = model.includes('gpt-5') ? 1 : 0.3;
+        const stream = await client.chat.completions.create({
+            model,
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userMessage }
+            ],
+            temperature,
+            stream: true
+        });
+        for await (const chunk of stream) {
+            const content = chunk.choices[0]?.delta?.content;
+            if (content) {
+                yield content;
+            }
         }
     }
 }

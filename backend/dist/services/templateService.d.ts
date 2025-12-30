@@ -6,6 +6,8 @@ declare class TemplateService {
     updateTemplate(id: string, templateData: TemplateCreateRequest): Promise<Template>;
     deleteTemplate(id: string): Promise<void>;
     private buildTemplateFromRow;
+    private buildSceneFromRow;
+    private buildRoleFromRow;
 }
 export declare const templateService: TemplateService;
 export {};

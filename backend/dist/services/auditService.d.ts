@@ -12,6 +12,15 @@ declare class AuditService {
         isParsingSuccessful: boolean;
         parsingError?: string | undefined;
         retryCount?: number;
+        apiRequestFull?: any;
+        apiResponseFull?: any;
+        promptTokens?: number;
+        completionTokens?: number;
+        totalTokens?: number;
+        responseTimeMs?: number;
+        callType?: string;
+        promptId?: string | undefined;
+        promptName?: string | undefined;
     }): Promise<string>;
     getAllAuditLogs(): Promise<AIAuditLog[]>;
     getAuditLogsByConversation(conversationId: string): Promise<AIAuditLog[]>;

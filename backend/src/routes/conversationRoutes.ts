@@ -24,4 +24,7 @@ router.post('/:id/messages', conversationController.sendMessage);
 // POST /api/conversations/:id/chat - 发送消息并获取AI回复
 router.post('/:id/chat', conversationController.sendMessageWithAI);
 
+// POST /api/conversations/:id/regenerate - 重新生成最后一条AI回复
+router.post('/:id/regenerate', conversationController.regenerateLastMessage);
+
 export { router as conversationRoutes };

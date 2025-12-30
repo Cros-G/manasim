@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TMI 认知状态模型</title>
+    <style>
+        :root {
+            --bg-primary: #FFFFFF;
+            --bg-secondary: #FAFAFA;
+            --text-primary: #1A1A1A;
+            --text-secondary: #666666;
+            --text-muted: #999999;
+            --accent-pink: #EC4899;
+            --accent-purple: #8B5CF6;
+            --accent-link: #6366F1;
+            --success: #10B981;
+            --warning: #F59E0B;
+            --error: #EF4444;
+            --border: #E5E7EB;
+            --trust: #3B82F6;
+            --mindset: #8B5CF6;
+            --interest: #10B981;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            padding: 48px 24px;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
+        header { text-align: center; margin-bottom: 48px; }
+        h1 {
+            font-size: 32px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            background: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .lead { font-size: 16px; color: var(--text-secondary); }
+        .section {
+            background: var(--bg-primary);
+            border-radius: 12px;
+            padding: 32px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .section-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .section-title { font-size: 20px; font-weight: 600; }
+        .scenario-picker { margin-bottom: 24px; }
+        .scenario-picker select {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 16px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-primary);
+            cursor: pointer;
+        }
+        .scenario-picker select:focus {
+            outline: none;
+            border-color: var(--accent-link);
+        }
+        .scenario-card {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .scenario-row {
+            display: grid;
+            grid-template-columns: 140px 1fr;
+            border-bottom: 1px solid var(--border);
+        }
+        .scenario-row:last-child { border-bottom: none; }
+        .scenario-key {
+            padding: 14px 16px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            background: rgba(0,0,0,0.02);
+            border-right: 1px solid var(--border);
+        }
+        .scenario-val {
+            padding: 14px 16px;
+            font-size: 15px;
+            color: var(--text-primary);
+        }
+        .scenario-val.goal {
+            color: var(--success);
+            font-weight: 500;
+        }
+        .model-intro {
+            margin-bottom: 24px;
+            padding: 16px 20px;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 15px;
+            border-left: 4px solid var(--accent-purple);
+        }
+        .model-intro strong { color: var(--text-primary); }
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid var(--border);
+            margin-bottom: 0;
+        }
+        .tab {
+            flex: 1;
+            padding: 14px 16px;
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            background: none;
+            border: none;
+            cursor: pointer;
+            transition: all 200ms;
+            position: relative;
+        }
+        .tab:hover { color: var(--text-primary); background: var(--bg-secondary); }
+        .tab.active { color: var(--accent-link); }
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: var(--accent-link);
+        }
+        .tab-icon { margin-right: 6px; }
+        .tab-content { display: none; padding-top: 24px; }
+        .tab-content.active { display: block; }
+        .dim-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        .dim-icon { font-size: 28px; }
+        .dim-info h3 { font-size: 18px; font-weight: 600; margin-bottom: 2px; }
+        .dim-info h3.trust { color: var(--trust); }
+        .dim-info h3.mindset { color: var(--mindset); }
+        .dim-info h3.interest { color: var(--interest); }
+        .dim-question {
+            font-size: 15px;
+            color: var(--text-secondary);
+            font-style: italic;
+            margin-bottom: 24px;
+            padding-left: 40px;
+        }
+        .level-progression {
+            position: relative;
+            padding-left: 32px;
+        }
+        .level-progression::before {
+            content: '';
+            position: absolute;
+            left: 11px;
+            top: 24px;
+            bottom: 24px;
+            width: 2px;
+            background: linear-gradient(to bottom, var(--error), var(--warning), var(--success));
+            border-radius: 1px;
+        }
+        .level-item {
+            position: relative;
+            margin-bottom: 16px;
+            padding: 20px;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            transition: all 200ms;
+        }
+        .level-item:last-child { margin-bottom: 0; }
+        .level-item:hover {
+            border-color: var(--accent-link);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .level-node {
+            position: absolute;
+            left: -32px;
+            top: 24px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--bg-primary);
+            border: 3px solid;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .level-item.low .level-node { border-color: var(--error); }
+        .level-item.mid .level-node { border-color: var(--warning); }
+        .level-item.high .level-node { border-color: var(--success); }
+        .level-node-inner {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        .level-item.low .level-node-inner { background: var(--error); }
+        .level-item.mid .level-node-inner { background: var(--warning); }
+        .level-item.high .level-node-inner { background: var(--success); }
+        .level-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .level-badge {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .level-item.low .level-badge { background: rgba(239,68,68,0.1); color: var(--error); }
+        .level-item.mid .level-badge { background: rgba(245,158,11,0.1); color: var(--warning); }
+        .level-item.high .level-badge { background: rgba(16,185,129,0.1); color: var(--success); }
+        .level-cn {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+        .level-desc {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            padding-left: 2px;
+        }
+        .level-triggers {
+            padding: 12px;
+            background: var(--bg-primary);
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+        .level-triggers-title {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        .level-triggers ul {
+            list-style: none;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .level-triggers li {
+            padding: 3px 0 3px 14px;
+            position: relative;
+        }
+        .level-triggers li::before {
+            content: "→";
+            position: absolute;
+            left: 0;
+            color: var(--text-muted);
+            font-size: 11px;
+        }
+        .progression-hint {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 20px;
+            padding: 12px;
+            background: linear-gradient(90deg, rgba(239,68,68,0.05), rgba(245,158,11,0.05), rgba(16,185,129,0.05));
+            border-radius: 6px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .progression-hint .arrow { color: var(--accent-link); }
+        .transform-intro {
+            margin-bottom: 24px;
+            color: var(--text-secondary);
+            font-size: 15px;
+        }
+        .transform-intro strong { color: var(--text-primary); }
+        .transform-visual {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 20px;
+            align-items: center;
+        }
+        @media (max-width: 700px) {
+            .transform-visual { grid-template-columns: 1fr; text-align: center; }
+        }
+        .state-card {
+            padding: 24px;
+            border-radius: 12px;
+        }
+        .state-card.initial {
+            background: rgba(239, 68, 68, 0.04);
+            border: 2px solid rgba(239, 68, 68, 0.15);
+        }
+        .state-card.target {
+            background: rgba(16, 185, 129, 0.04);
+            border: 2px solid rgba(16, 185, 129, 0.15);
+        }
+        .state-card-header {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+        .state-card.initial .state-card-header { color: var(--error); }
+        .state-card.target .state-card-header { color: var(--success); }
+        .state-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+        }
+        .state-dim {
+            font-size: 14px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .state-dim-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+        .state-dim-dot.trust { background: var(--trust); }
+        .state-dim-dot.mindset { background: var(--mindset); }
+        .state-dim-dot.interest { background: var(--interest); }
+        .state-level {
+            font-size: 13px;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        .state-level.low { background: rgba(239,68,68,0.1); color: var(--error); }
+        .state-level.mid { background: rgba(245,158,11,0.1); color: var(--warning); }
+        .state-level.high { background: rgba(16,185,129,0.1); color: var(--success); }
+        .state-posture {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px dashed var(--border);
+            text-align: center;
+        }
+        .state-posture-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        .state-posture-name { font-size: 18px; font-weight: 600; }
+        .state-card.initial .state-posture-name { color: var(--error); }
+        .state-card.target .state-posture-name { color: var(--success); }
+        .transform-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            padding: 20px;
+        }
+        .transform-arrow .arrow { font-size: 32px; color: var(--accent-link); }
+        .transform-arrow .label { font-size: 12px; color: var(--text-muted); text-align: center; }
+        @media (max-width: 700px) {
+            .transform-arrow .arrow { transform: rotate(90deg); }
+        }
+        .summary {
+            margin-top: 24px;
+            padding: 16px 20px;
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.04), rgba(139, 92, 246, 0.04));
+            border-radius: 8px;
+            border-left: 4px solid var(--accent-purple);
+        }
+        .summary-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--accent-purple);
+            margin-bottom: 8px;
+        }
+        .summary-text { font-size: 14px; color: var(--text-secondary); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>TMI 认知状态模型</h1>
+            <p class="lead">理解下属心理，实现认知转化</p>
+        </header>
+        
+        <!-- Part 1: 情境设置 -->
+        <div class="section">
+            <div class="section-header">
+                <div class="section-number">1</div>
+                <div class="section-title">情境设置</div>
+            </div>
+            
+            <div class="scenario-picker">
+                <select id="scenarioSelect" onchange="updatePage()">
+                    <option value="cross_dept">场景：跨部门协调任务委派</option>
+                    <option value="performance">场景：绩效面谈（低绩效员工）</option>
+                    <option value="promotion">场景：晋升谈话（有顾虑员工）</option>
+                </select>
+            </div>
+            
+            <div class="scenario-card">
+                <div class="scenario-row">
+                    <div class="scenario-key">角色背景</div>
+                    <div class="scenario-val" id="cfg-bio">-</div>
+                </div>
+                <div class="scenario-row">
+                    <div class="scenario-key">对领导的看法</div>
+                    <div class="scenario-val" id="cfg-leader">-</div>
+                </div>
+                <div class="scenario-row">
+                    <div class="scenario-key">初始心理状态</div>
+                    <div class="scenario-val" id="cfg-initial">-</div>
+                </div>
+                <div class="scenario-row">
+                    <div class="scenario-key">练习目标</div>
+                    <div class="scenario-val goal" id="cfg-goal">-</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Part 2: TMI 模型 -->
+        <div class="section">
+            <div class="section-header">
+                <div class="section-number">2</div>
+                <div class="section-title">下属的三重心理判断</div>
+            </div>
+            
+            <div class="model-intro">
+                当下属面对领导分配任务时，内心会同时运转 <strong>三个判断模块</strong>。只有三个模块都「通过」，下属才会真正接受任务。
+            </div>
+            
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('trust')">
+                    <span class="tab-icon">🛡️</span>信任判断
+                </button>
+                <button class="tab" onclick="switchTab('mindset')">
+                    <span class="tab-icon">💭</span>心态判断
+                </button>
+                <button class="tab" onclick="switchTab('interest')">
+                    <span class="tab-icon">⚖️</span>利益判断
+                </button>
+            </div>
+            
+            <!-- Trust Tab -->
+            <div id="tab-trust" class="tab-content active">
+                <div class="dim-header">
+                    <div class="dim-icon">🛡️</div>
+                    <div class="dim-info"><h3 class="trust">信任判断 (Trust)</h3></div>
+                </div>
+                <div class="dim-question">"领导找我谈话，是想帮我，还是想坑我？"</div>
+                <div class="level-progression">
+                    <div class="level-item low">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">低</span>
+                            <span class="level-cn">警惕防御</span>
+                        </div>
+                        <div class="level-desc">心门紧闭，觉得这事是麻烦，准备找理由推脱。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>一上来就直接派活，没有任何铺垫</li>
+                                <li>用命令式语气，忽视下属正忙的事实</li>
+                                <li>用"为了锻炼你"等空话套路</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item mid">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">中</span>
+                            <span class="level-cn">职业观望</span>
+                        </div>
+                        <div class="level-desc">中立状态。觉得领导还算尊重人，愿意听听逻辑，但保持距离。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>进行了寒暄或破冰，承认下属的资历</li>
+                                <li>先询问当前的工作负荷</li>
+                                <li>表现出商量的态度，而非单方面通知</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item high">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">高</span>
+                            <span class="level-cn">心理安全</span>
+                        </div>
+                        <div class="level-desc">开放状态。觉得被理解、被尊重，愿意卸下防备谈真话。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>准确说出下属的顾虑（如"我知道跨部门很难搞"）</li>
+                                <li>对下属的辛苦表示真诚的共情和认可</li>
+                                <li>把下属当"专家"而非"执行者"对待</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="progression-hint">
+                    <span>警惕防御</span><span class="arrow">→</span><span>职业观望</span><span class="arrow">→</span><span>心理安全</span>
+                    <span style="margin-left: 8px; color: var(--success);">✓ 防线突破</span>
+                </div>
+            </div>
+            
+            <!-- Mindset Tab -->
+            <div id="tab-mindset" class="tab-content">
+                <div class="dim-header">
+                    <div class="dim-icon">💭</div>
+                    <div class="dim-info"><h3 class="mindset">心态判断 (Mindset)</h3></div>
+                </div>
+                <div class="dim-question">"这个任务对我来说意味着什么？是负担还是机会？"</div>
+                <div class="level-progression">
+                    <div class="level-item low">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">低</span>
+                            <span class="level-cn">视为负担</span>
+                        </div>
+                        <div class="level-desc">认为这就是额外工作，不在职责范围内，纯属干扰。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>把任务描述得很笼统、很官方</li>
+                                <li>强调是"公司安排"或"必须完成"</li>
+                                <li>没有解释"为什么找我而不是别人"</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item mid">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">中</span>
+                            <span class="level-cn">理解困境</span>
+                        </div>
+                        <div class="level-desc">承认这事确实难，客观上需要人做，理解领导的难处。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>清晰阐述了任务的背景和痛点</li>
+                                <li>用客观事实证明了任务的必要性</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item high">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">高</span>
+                            <span class="level-cn">自我认同</span>
+                        </div>
+                        <div class="level-desc">认为这事"非我不可"，与自己的资深能力和价值挂钩。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>强调只有下属的资历、人脉才能搞定</li>
+                                <li>把任务定义为"只有专家能解决的挑战"</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="progression-hint">
+                    <span>视为负担</span><span class="arrow">→</span><span>理解困境</span><span class="arrow">→</span><span>自我认同</span>
+                    <span style="margin-left: 8px; color: var(--success);">✓ 防线突破</span>
+                </div>
+            </div>
+            
+            <!-- Interest Tab -->
+            <div id="tab-interest" class="tab-content">
+                <div class="dim-header">
+                    <div class="dim-icon">⚖️</div>
+                    <div class="dim-info"><h3 class="interest">利益判断 (Interest)</h3></div>
+                </div>
+                <div class="dim-question">"做这件事，对我有什么好处？值不值得投入？"</div>
+                <div class="level-progression">
+                    <div class="level-item low">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">低</span>
+                            <span class="level-cn">感觉亏损</span>
+                        </div>
+                        <div class="level-desc">觉得接了就是背锅，或者累死也没好处。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>领导直接教下属做事（微管理）</li>
+                                <li>没有提供任何资源或支持的承诺</li>
+                                <li>让下属觉得只有责任没有权力</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item mid">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">中</span>
+                            <span class="level-cn">可以商量</span>
+                        </div>
+                        <div class="level-desc">如果有资源支持、有权限，可以考虑，追求盈亏平衡。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>主动提出给予资源支持（人手、预算）</li>
+                                <li>承诺会为下属"挡枪"或分担琐事</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="level-item high">
+                        <div class="level-node"><div class="level-node-inner"></div></div>
+                        <div class="level-header">
+                            <span class="level-badge">高</span>
+                            <span class="level-cn">掌控成就</span>
+                        </div>
+                        <div class="level-desc">觉得能按自己的方式做事，且能证明自己的价值和地位。</div>
+                        <div class="level-triggers">
+                            <div class="level-triggers-title">什么情况会让下属进入这个状态？</div>
+                            <ul>
+                                <li>给予充分授权（"你觉得该怎么做？"）</li>
+                                <li>让下属主导方案的制定</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="progression-hint">
+                    <span>感觉亏损</span><span class="arrow">→</span><span>可以商量</span><span class="arrow">→</span><span>掌控成就</span>
+                    <span style="margin-left: 8px; color: var(--success);">✓ 防线突破</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Part 3: 认知转化 -->
+        <div class="section">
+            <div class="section-header">
+                <div class="section-number">3</div>
+                <div class="section-title">认知状态转化</div>
+            </div>
+            
+            <div class="transform-intro">
+                练习的本质是 <strong>改变下属的认知状态</strong>：通过对话，逐步突破三道心理防线，让下属从抵触走向主动。
+            </div>
+            
+            <div class="transform-visual">
+                <div class="state-card initial">
+                    <div class="state-card-header">初始认知状态</div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot trust"></span>信任</div>
+                        <span class="state-level" id="init-trust">-</span>
+                    </div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot mindset"></span>心态</div>
+                        <span class="state-level" id="init-mindset">-</span>
+                    </div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot interest"></span>利益</div>
+                        <span class="state-level" id="init-interest">-</span>
+                    </div>
+                    <div class="state-posture">
+                        <div class="state-posture-label">外在表现</div>
+                        <div class="state-posture-name" id="init-posture">-</div>
+                    </div>
+                </div>
+                
+                <div class="transform-arrow">
+                    <div class="arrow">→</div>
+                    <div class="label">学员沟通<br>突破防线</div>
+                </div>
+                
+                <div class="state-card target">
+                    <div class="state-card-header">目标认知状态</div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot trust"></span>信任</div>
+                        <span class="state-level" id="target-trust">-</span>
+                    </div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot mindset"></span>心态</div>
+                        <span class="state-level" id="target-mindset">-</span>
+                    </div>
+                    <div class="state-row">
+                        <div class="state-dim"><span class="state-dim-dot interest"></span>利益</div>
+                        <span class="state-level" id="target-interest">-</span>
+                    </div>
+                    <div class="state-posture">
+                        <div class="state-posture-label">外在表现</div>
+                        <div class="state-posture-name" id="target-posture">-</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="summary">
+                <div class="summary-title">💡 核心洞察</div>
+                <div class="summary-text" id="summary-text">-</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 数据
+        var DATA = {
+            cross_dept: {
+                bio: '资深员工，能力强，对额外任务抵触，不愿承担职责范围外的事',
+                leader: '新领导刚上任三个月，风格不明，先观望',
+                initial: '略带警惕，第一反应是"又要派活了"，心里有些抵触',
+                goal: '让下属从抵触转变为主动接受任务，并愿意承担责任',
+                init_trust: '警惕防御',
+                init_trust_level: 'low',
+                init_mindset: '视为负担',
+                init_mindset_level: 'low',
+                init_interest: '感觉亏损',
+                init_interest_level: 'low',
+                init_posture: '🧱 礼貌推脱',
+                target_trust: '心理安全',
+                target_trust_level: 'high',
+                target_mindset: '自我认同',
+                target_mindset_level: 'high',
+                target_interest: '掌控成就',
+                target_interest_level: 'high',
+                target_posture: '🚀 主动承担',
+                summary: '下属的外在表现（礼貌推脱→主动承担）是认知状态的反映。学员要做的不是「说服」，而是「转化认知」——让下属自己得出「我应该做这件事」的结论。'
+            },
+            performance: {
+                bio: '入职两年，之前表现不错。最近因家庭原因精力分散，内心焦虑',
+                leader: '领导平时对自己还算照顾，但担心这次会被借机批评',
+                initial: '紧张不安，担心被批评或影响年终奖',
+                goal: '让员工正视问题，制定改进计划，重建工作信心',
+                init_trust: '职业观望',
+                init_trust_level: 'mid',
+                init_mindset: '理解困境',
+                init_mindset_level: 'mid',
+                init_interest: '感觉亏损',
+                init_interest_level: 'low',
+                init_posture: '🪤 被动应付',
+                target_trust: '心理安全',
+                target_trust_level: 'high',
+                target_mindset: '自我认同',
+                target_mindset_level: 'high',
+                target_interest: '可以商量',
+                target_interest_level: 'mid',
+                target_posture: '🤝 愿意配合',
+                summary: '绩效面谈的目标不是「批评」，而是「帮助员工重建对自己的信心」。当员工感受到支持而非威胁时，才会从被动应付转向主动改进。'
+            },
+            promotion: {
+                bio: '团队明星员工，工作积极主动，但担心新岗位压力太大',
+                leader: '领导一直很欣赏自己，是职业发展的重要支持者',
+                initial: '期待又紧张，想要这个机会但担心自己能力不足',
+                goal: '消除员工顾虑，让员工有信心接受新的挑战',
+                init_trust: '心理安全',
+                init_trust_level: 'high',
+                init_mindset: '理解困境',
+                init_mindset_level: 'mid',
+                init_interest: '可以商量',
+                init_interest_level: 'mid',
+                init_posture: '🤝 犹豫观望',
+                target_trust: '心理安全',
+                target_trust_level: 'high',
+                target_mindset: '自我认同',
+                target_mindset_level: 'high',
+                target_interest: '掌控成就',
+                target_interest_level: 'high',
+                target_posture: '🚀 主动承担',
+                summary: '晋升谈话的重点是「强化员工的自我认同」。不是告诉她"你行"，而是让她自己意识到"这个机会是我应得的，我能胜任"。'
+            }
+        };
+        
+        // 更新页面
+        function updatePage() {
+            var select = document.getElementById('scenarioSelect');
+            var key = select.value;
+            var d = DATA[key];
+            
+            // Part 1: 情境
+            document.getElementById('cfg-bio').innerText = d.bio;
+            document.getElementById('cfg-leader').innerText = d.leader;
+            document.getElementById('cfg-initial').innerText = d.initial;
+            document.getElementById('cfg-goal').innerText = d.goal;
+            
+            // Part 3: 初始状态
+            var initTrust = document.getElementById('init-trust');
+            initTrust.innerText = d.init_trust;
+            initTrust.className = 'state-level ' + d.init_trust_level;
+            
+            var initMindset = document.getElementById('init-mindset');
+            initMindset.innerText = d.init_mindset;
+            initMindset.className = 'state-level ' + d.init_mindset_level;
+            
+            var initInterest = document.getElementById('init-interest');
+            initInterest.innerText = d.init_interest;
+            initInterest.className = 'state-level ' + d.init_interest_level;
+            
+            document.getElementById('init-posture').innerText = d.init_posture;
+            
+            // Part 3: 目标状态
+            var targetTrust = document.getElementById('target-trust');
+            targetTrust.innerText = d.target_trust;
+            targetTrust.className = 'state-level ' + d.target_trust_level;
+            
+            var targetMindset = document.getElementById('target-mindset');
+            targetMindset.innerText = d.target_mindset;
+            targetMindset.className = 'state-level ' + d.target_mindset_level;
+            
+            var targetInterest = document.getElementById('target-interest');
+            targetInterest.innerText = d.target_interest;
+            targetInterest.className = 'state-level ' + d.target_interest_level;
+            
+            document.getElementById('target-posture').innerText = d.target_posture;
+            
+            // 总结
+            document.getElementById('summary-text').innerText = d.summary;
+            
+            console.log('Updated to: ' + key);
+        }
+        
+        // Tab 切换
+        function switchTab(tabName) {
+            // 移除所有 active
+            var tabs = document.querySelectorAll('.tab');
+            for (var i = 0; i < tabs.length; i++) {
+                tabs[i].classList.remove('active');
+            }
+            var contents = document.querySelectorAll('.tab-content');
+            for (var i = 0; i < contents.length; i++) {
+                contents[i].classList.remove('active');
+            }
+            
+            // 添加 active
+            if (tabName === 'trust') {
+                tabs[0].classList.add('active');
+            } else if (tabName === 'mindset') {
+                tabs[1].classList.add('active');
+            } else {
+                tabs[2].classList.add('active');
+            }
+            document.getElementById('tab-' + tabName).classList.add('active');
+        }
+        
+        // 页面加载完成后初始化
+        window.onload = function() {
+            updatePage();
+            console.log('Page initialized');
+        };
+    </script>
+</body>
+</html>
+

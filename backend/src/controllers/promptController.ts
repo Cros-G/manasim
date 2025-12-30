@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { promptService, PromptCreateRequest } from '../services/promptService';
 import { variableService } from '../services/variableService';
-import { taskService } from '../services/taskService';
+import { sceneService } from '../services/sceneService';
 import { roleService } from '../services/roleService';
 import { ValidationError } from '../middleware/errorHandler';
 
@@ -38,8 +38,8 @@ class PromptController {
         throw new ValidationError('名称、分类和模板内容不能为空');
       }
 
-      if (!['system', 'evaluation'].includes(promptData.category)) {
-        throw new ValidationError('分类必须是 system 或 evaluation');
+      if (!['system', 'persona', 'evaluation'].includes(promptData.category)) {
+        throw new ValidationError('分类必须是 system、persona 或 evaluation');
       }
 
       const prompt = await promptService.createPrompt(promptData);
@@ -176,7 +176,7 @@ class PromptController {
       
       if (taskId && typeof taskId === 'string') {
         try {
-          task = await taskService.getTaskById(taskId);
+          task = await sceneService.getSceneById(taskId);
         } catch (error) {
           console.warn(`无法获取task ${taskId}:`, error);
         }

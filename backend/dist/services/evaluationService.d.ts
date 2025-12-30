@@ -4,14 +4,14 @@ declare class EvaluationService {
     extractConversationHistory(conversationId: string): Promise<string>;
     canEvaluateConversation(conversationId: string): Promise<boolean>;
     createEvaluation(request: EvaluationRequest): Promise<ConversationEvaluation>;
-    streamEvaluation(request: EvaluationRequest): Promise<{
-        evaluationId: string;
-        conversationHistory: string;
-        model: string;
-        prompt: string;
-    }>;
-    updateStreamEvaluation(evaluationId: string, content: string): Promise<void>;
-    deleteEvaluation(evaluationId: string): Promise<void>;
+    private executeStep1FactCheck;
+    private executeStep2SkillEvaluation;
+    private parseFactCheckResult;
+    private parseSkillEvaluationResult;
+    private calculateTotalScore;
+    private formatKeyMessagesForPrompt;
+    private formatObjectionsForPrompt;
+    private getSceneByConversationId;
     private mapRowToEvaluation;
 }
 export declare const evaluationService: EvaluationService;

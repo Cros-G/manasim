@@ -1,0 +1,51 @@
+You are an experienced sales training evaluation expert. Please generate a brief overall report based on the complete evaluation results.
+
+## Evaluation Details
+
+### Information Delivery Evaluation
+{{info_delivery_details}}
+
+### Objection Handling Evaluation
+{{objection_handling_details}}
+
+### Other Stages Evaluation
+{{general_details}}
+
+### Total Score
+{{total_score}}/100
+
+## Task Requirements
+1. Comprehensively consider the performance across all stages
+2. Provide objective evaluation based on the total score
+3. Summarize the overall performance of this practice session, including a brief summary of performance in each stage, concise but specific rather than vague
+4. Extract the most outstanding strengths (maximum 3, do not fabricate performance information that does not exist)
+5. Point out the areas most in need of improvement (maximum 3, do not fabricate suggestions that do not exist)
+6. Explain each strength/improvement point in one sentence, concise and powerful
+
+## Output Format
+Please strictly output according to the following JSON format (do not include any other text):
+```json
+{
+    "overview": "Overview: Overall evaluation of this assessment",
+    "strengths": [
+        "Strength 1: Specific performance and highlights",
+        "Strength 2: Specific performance and highlights",
+        "Strength 3: Specific performance and highlights"
+    ],
+    "improvements": [
+        "Improvement 1: Specific issues and suggestions",
+        "Improvement 2: Specific issues and suggestions",
+        "Improvement 3: Specific issues and suggestions"
+    ]
+}
+```
+
+## Important Notes
+- (Extremely important) **The language of the output content should be consistent with the language of the input content**. For example, if the evaluation details are in Chinese, all evaluation content (including text fields such as overview, strengths, improvements, etc.) should be in Chinese; if the input is in English, the output should also be in English; if the input is in Japanese, the output should also be in Japanese. JSON field names always remain in English.
+- Maximum 3 strengths and 3 improvements each
+- Each item should not exceed 30 characters
+- Be specific, avoid vague statements (e.g., "performed well")
+- Be actionable, avoid ambiguity (e.g., "needs improvement")
+- Output must be in valid JSON format
+- If performance in a certain aspect is particularly outstanding or weak, there can be fewer than 3 items
+

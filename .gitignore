@@ -1,7 +1,55 @@
-node_modules
-env
+# Dependencies
+node_modules/
+
+# Environment variables
 .env
 .env.local
-env
-.env
-.env.local
+.env.*.local
+env/
+# 但保留 .env.example（模板文件）
+!.env.example
+
+# Build outputs
+dist/
+build/
+
+# Database (本地开发数据库)
+backend/database/*.db
+*.db
+# 但保留种子数据
+!backend/database/seeds/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-*
+
+# OS
+.DS_Store
+Thumbs.db
+*.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Python (for streaming_TTS)
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+ENV/

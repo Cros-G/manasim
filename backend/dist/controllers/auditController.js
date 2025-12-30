@@ -5,37 +5,33 @@ const auditService_1 = require("../services/auditService");
 class AuditController {
     async getAllAuditLogs(_req, res) {
         try {
-            const logs = await auditService_1.auditService.getAllAuditLogs();
+            const auditLogs = await auditService_1.auditService.getAllAuditLogs();
             res.json({
-                data: logs,
+                data: auditLogs,
                 message: '获取审计日志成功'
             });
         }
         catch (error) {
             console.error('获取审计日志失败:', error);
             res.status(500).json({
-                error: {
-                    code: 'INTERNAL_ERROR',
-                    message: '获取审计日志失败'
-                }
+                error: '获取审计日志失败',
+                details: error instanceof Error ? error.message : '未知错误'
             });
         }
     }
     async getFailedParsingLogs(_req, res) {
         try {
-            const logs = await auditService_1.auditService.getFailedParsingLogs();
+            const failedLogs = await auditService_1.auditService.getFailedParsingLogs();
             res.json({
-                data: logs,
+                data: failedLogs,
                 message: '获取解析失败日志成功'
             });
         }
         catch (error) {
             console.error('获取解析失败日志失败:', error);
             res.status(500).json({
-                error: {
-                    code: 'INTERNAL_ERROR',
-                    message: '获取解析失败日志失败'
-                }
+                error: '获取解析失败日志失败',
+                details: error instanceof Error ? error.message : '未知错误'
             });
         }
     }
@@ -44,26 +40,21 @@ class AuditController {
             const { conversationId } = req.params;
             if (!conversationId) {
                 res.status(400).json({
-                    error: {
-                        code: 'INVALID_INPUT',
-                        message: '对话ID不能为空'
-                    }
+                    error: '对话ID不能为空'
                 });
                 return;
             }
-            const logs = await auditService_1.auditService.getAuditLogsByConversation(conversationId);
+            const auditLogs = await auditService_1.auditService.getAuditLogsByConversation(conversationId);
             res.json({
-                data: logs,
+                data: auditLogs,
                 message: '获取对话审计日志成功'
             });
         }
         catch (error) {
             console.error('获取对话审计日志失败:', error);
             res.status(500).json({
-                error: {
-                    code: 'INTERNAL_ERROR',
-                    message: '获取对话审计日志失败'
-                }
+                error: '获取对话审计日志失败',
+                details: error instanceof Error ? error.message : '未知错误'
             });
         }
     }
@@ -77,10 +68,8 @@ class AuditController {
         catch (error) {
             console.error('清理旧日志失败:', error);
             res.status(500).json({
-                error: {
-                    code: 'INTERNAL_ERROR',
-                    message: '清理旧日志失败'
-                }
+                error: '清理旧日志失败',
+                details: error instanceof Error ? error.message : '未知错误'
             });
         }
     }

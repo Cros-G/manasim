@@ -14,11 +14,14 @@ router.get('/', async (_req, res) => {
     }
 
     const settings: SystemSettings = {
-      id: row.id,
       memory_window_size: row.memory_window_size,
       evaluation_enabled: Boolean(row.evaluation_enabled),
       default_model: row.default_model,
       evaluation_default_model: row.evaluation_default_model,
+      psychological_state_model: row.psychological_state_model,
+      process_overview_model: row.process_overview_model,
+      active_ma_variant: (row.active_ma_variant || 'classic') as 'classic' | 'h',
+      active_ma_language: (row.active_ma_language || 'zh') as 'zh' | 'en',
       updated_at: new Date(row.updated_at)
     };
 
@@ -56,6 +59,26 @@ router.put('/', async (req, res) => {
       values.push(updates.evaluation_default_model);
     }
 
+    if (updates.psychological_state_model !== undefined) {
+      updateFields.push('psychological_state_model = ?');
+      values.push(updates.psychological_state_model);
+    }
+
+    if (updates.process_overview_model !== undefined) {
+      updateFields.push('process_overview_model = ?');
+      values.push(updates.process_overview_model);
+    }
+
+    if (updates.active_ma_variant !== undefined) {
+      updateFields.push('active_ma_variant = ?');
+      values.push(updates.active_ma_variant);
+    }
+
+    if (updates.active_ma_language !== undefined) {
+      updateFields.push('active_ma_language = ?');
+      values.push(updates.active_ma_language);
+    }
+
     if (updateFields.length === 0) {
       return res.status(400).json({ message: '没有需要更新的字段' });
     }
@@ -70,11 +93,15 @@ router.put('/', async (req, res) => {
     const row = await db.get<SystemSettingsRow>('SELECT * FROM system_settings WHERE id = ?', ['default']);
     
     const settings: SystemSettings = {
-      id: row!.id,
+      // id: row!.id, // 移除id字段
       memory_window_size: row!.memory_window_size,
       evaluation_enabled: Boolean(row!.evaluation_enabled),
       default_model: row!.default_model,
       evaluation_default_model: row!.evaluation_default_model,
+      psychological_state_model: row!.psychological_state_model,
+      process_overview_model: row!.process_overview_model,
+      active_ma_variant: (row!.active_ma_variant || 'classic') as 'classic' | 'h',
+      active_ma_language: (row!.active_ma_language || 'zh') as 'zh' | 'en',
       updated_at: new Date(row!.updated_at)
     };
 

@@ -1,0 +1,66 @@
+{
+  
+    "customerState": {
+      "trust": {
+        "score": 0,
+        "progressSummary": "" // 对当前客户对销售的信任状态的简要总结说明
+      },
+      "concernPoints": [
+        {
+          "id": "",
+          "concern": "",
+          "interestPoint": [""],
+          "status": "dormant", // dormant(休眠中，尚未被提及), activated(已激活，仅仅被提及), in-depth(深入中，正在进行高质量的信息传递和讨论), stalled(已停滞，讨论卡壳，无法深入), concluded(已闭环，已就此话题达成初步共识)
+          "progressSummary": ""
+        },
+        {
+          "id": "",
+          "concern": "",
+          "interestPoint": [""],
+          "status": "dormant", // dormant(休眠中，尚未被提及), activated(已激活，仅仅被提及), in-depth(深入中，正在进行高质量的信息传递和讨论), stalled(已停滞，讨论卡壳，无法深入), concluded(已闭环，已就此话题达成初步共识)
+          "progressSummary": ""
+        },
+        {
+          "id": "",
+          "concern": "",
+          "interestPoint": [""],
+          "status": "dormant", // dormant(休眠中，尚未被提及), activated(已激活，仅仅被提及), in-depth(深入中，正在进行高质量的信息传递和讨论), stalled(已停滞，讨论卡壳，无法深入), concluded(已闭环，已就此话题达成初步共识)
+          "progressSummary": ""
+        }
+      ],
+      "keyObjections": [
+        {
+          "id": "",
+          "objection": "",
+          "solutionPath": [""],
+          "status": "unvoiced", // unvoiced(尚未提出), voiced(已提出，客户将异议明确地表达了出来), mitigated(已缓解，异议得到了部分有效的回应), resolved(已解决，异议得到了完全有说服力的回应), reinforced(强化)ß
+          "progressSummary": ""
+        },
+        {
+          "id": "",
+          "objection": "",
+          "solutionPath": [""],
+          "status": "unvoiced", // unvoiced(尚未提出), voiced(已提出，客户将异议明确地表达了出来), mitigated(已缓解，异议得到了部分有效的回应), resolved(已解决，异议得到了完全有说服力的回应), reinforced(强化)
+          "progressSummary": ""
+        },
+        {
+          "id": "",
+          "objection": "",
+          "solutionPath": [""],
+          "status": "unvoiced", // unvoiced(尚未提出), voiced(已提出，客户将异议明确地表达了出来), mitigated(已缓解，异议得到了部分有效的回应), resolved(已解决，异议得到了完全有说服力的回应), reinforced(疑虑加剧，销售人员当面否定客户的经验、无法回答专业挑战、或给出的解释漏洞百出)
+          "progressSummary": ""
+        }
+      ],
+      "commitment": {
+        "willingnessStatus": "", // resistant(抗拒的, 客户明确表示反对或对改变现状持有负面态度), passive(被动的, 客户态度中立, 不主动寻求改变), considering(考虑的, 客户在考虑改变现状), intending(有意的, 意愿已经比较强烈)
+        "briefing": ""
+      }
+    },
+    "stage":{
+    "currentStage": "", // 完全来自于本次对话的具体环节、编码，比如opening_1
+    "stage_type": "", // 环节类型，比如opening, probing, value_demonstration, objection_handling, closing, ending
+    "why_current_stage": "", // 简要说明为什么当前处于这个环节实例? 严格根据环节实例的内容与切换条件来回答，确保逻辑自洽
+    "next_move": "", // 接下来的行动是什么? 严格根据环节实例的内容与切换条件来回答，确保逻辑自洽
+    "why_next_move": "" // 为什么需要采取这个行动? 严格根据环节实例的内容与切换条件来回答，确保逻辑自洽
+  }
+}

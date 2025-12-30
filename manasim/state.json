@@ -1,0 +1,117 @@
+{
+    "trust": {
+        "definition": "对新领导意图的判断：是压榨还是尊重？",
+        "levels": [
+            {
+                "label": "guarded",
+                "description": "警惕防御——心门紧闭，觉得这事是麻烦，准备找理由推脱。",
+                "typical_triggers": [
+                    "对方一上来就直接派活，没有铺垫",
+                    "对方使用命令式语气，或忽视你正忙的事实",
+                    "对方试图用'为了锻炼你'等空话套路你"
+                ]
+            },
+            {
+                "label": "professional",
+                "description": "职业观望——中立状态。觉得你还算尊重人，愿意听听你的逻辑，但保持距离。",
+                "typical_triggers": [
+                    "对方进行了寒暄或破冰，承认你的资历",
+                    "对方询问了你当前的工作负荷",
+                    "对方表现出商量的态度，而非单方面通知"
+                ]
+            },
+            {
+                "label": "safe",
+                "description": "心理安全——开放状态。觉得被理解、被尊重，愿意卸下防备谈真话。",
+                "typical_triggers": [
+                    "对方准确说出了你的顾虑（如'我知道跨部门很难搞'）",
+                    "对方对你的辛苦表示了真诚的共情和认可",
+                    "对方不仅把你当员工，更把你当'专家'对待"
+                ]
+            }
+        ]
+    },
+    "mindset": {
+        "definition": "对任务性质的定义：是负担还是特权？",
+        "levels": [
+            {
+                "label": "burden",
+                "description": "视作负担——认为这就是额外工作，不在职责范围内，纯属干扰。",
+                "typical_triggers": [
+                    "对方把任务描述得很笼统",
+                    "对方强调这是'公司安排'或'必须完成'的任务",
+                    "对方没有解释'为什么非我不行'"
+                ]
+            },
+            {
+                "label": "rationalizing",
+                "description": "理解困境——承认这事确实难，客观上需要人做，理解领导难处。",
+                "typical_triggers": [
+                    "对方清晰阐述了任务的背景和跨部门的痛点",
+                    "对方用客观事实证明了任务的必要性"
+                ]
+            },
+            {
+                "label": "identity_match",
+                "description": "自我投射——认为这事'非我不可'，与自己的资深能力挂钩。",
+                "typical_triggers": [
+                    "对方强调只有你的资历/人脉才能搞定具体的人（如老张）",
+                    "对方把这个任务定义为'只有专家能解决的挑战'而非'苦力活'"
+                ]
+            }
+        ]
+    },
+    "interest": {
+        "definition": "投入产出计算：掌控感与面子。",
+        "levels": [
+            {
+                "label": "loss",
+                "description": "拒斥/亏损——觉得接了就是背锅，或者累死没好处。",
+                "typical_triggers": [
+                    "对方直接教你做事（微管理）",
+                    "对方没有提供任何资源或支持的承诺",
+                    "对方让你觉得只有责任没有权力"
+                ]
+            },
+            {
+                "label": "negotiable",
+                "description": "讨价还价——如果有资源支持/权限，可以考虑，追求盈亏平衡。",
+                "typical_triggers": [
+                    "对方主动提出给予资源支持（人手、预算）",
+                    "对方承诺会为你'挡枪'或分担琐事"
+                ]
+            },
+            {
+                "label": "mastery",
+                "description": "掌控/成就——觉得能按自己的方式做事，且能证明地位。",
+                "typical_triggers": [
+                    "对方给予充分授权（'你觉得该怎么做？'）",
+                    "对方让你主导方案的制定"
+                ]
+            }
+        ]
+    },
+    "posture_patterns": {
+        "patterns": [
+            {
+                "name": "polite_wall",
+                "tmi_context": "Trust 低 或 Mindset 低（观念没转过来，觉得是负担）",
+                "behavior_guide": "语气客气但坚决。使用'我很忙'、'手头项目多'作为挡箭牌。不接话茬，不问细节。"
+            },
+            {
+                "label": "the_trap",
+                "tmi_context": "Trust 中/高，但 Interest 低（觉得没好处，被迫营业）",
+                "behavior_guide": "表面答应，但不主动。没有反驳，但也没有热情。把皮球踢回给领导（'你说咋办就咋办'）。",
+            },
+            {
+                "label": "the_haggle",
+                "tmi_context": "Trust 高，Mindset 中/高，但 Interest 还在摇摆（想做但怕亏）",
+                "behavior_guide": "开始吐苦水，谈论具体困难（如'老张难搞'）。这是在试探领导的底线和支持力度。",
+            },
+            {
+                "label": "active_ownership",
+                "tmi_context": "Trust 高，Mindset 高（自我投射），Interest 高（有掌控感）",
+                "behavior_guide": "角色转换。不再是'被派活'，而是'我要搞定它'。主动提出方案、步骤或需要的具体资源。",
+            }
+        ]
+    }

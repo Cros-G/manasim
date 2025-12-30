@@ -48,22 +48,39 @@ npm run setup:frontend
 
 ### 2. 环境配置
 
-确保根目录下的 `env` 文件包含以下配置：
-
+**后端配置**：
 ```bash
-# OpenAI配置
-OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_MODEL=gpt-3.5-turbo
+# 复制示例文件
+cp backend/.env.example backend/.env
 
-# 后端配置
-PORT=3001
-NODE_ENV=development
-
-# 前端配置
-REACT_APP_API_BASE_URL=http://localhost:3001/api
+# 编辑 backend/.env，填写你的 API Keys
+# 必填：OPENAI_API_KEY, ALI_API_KEY
+# 可选：ELEVENLABS_API_KEY（语音合成）
 ```
 
-### 3. 启动项目
+**前端配置**：
+```bash
+# 复制示例文件
+cp frontend/.env.example frontend/.env.local
+
+# 如果需要局域网访问，修改 API 地址为本机 IP
+# REACT_APP_API_URL=http://你的IP:3001
+```
+
+### 3. 导入预置数据（可选）
+
+如果你想使用预置的场景和提示词数据：
+
+```bash
+# 先启动一次后端，让数据库自动创建
+cd backend && npm run dev
+# 按 Ctrl+C 停止
+
+# 导入种子数据
+cd database/seeds && ./import.sh
+```
+
+### 4. 启动项目
 
 ```bash
 # 同时启动前后端
@@ -74,7 +91,7 @@ npm run dev:backend   # 后端: http://localhost:3001
 npm run dev:frontend  # 前端: http://localhost:3000
 ```
 
-### 4. 访问应用
+### 5. 访问应用
 
 - **前端界面**: http://localhost:3000
 - **后端API**: http://localhost:3001

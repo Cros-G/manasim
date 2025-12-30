@@ -33,8 +33,8 @@ class VariableController {
         throw new ValidationError('变量ID不能为空');
       }
       
-      const { sample_value, description } = req.body;
-      const variable = await variableService.updateVariable(id, { sample_value, description });
+      const { default_value, description } = req.body;
+      const variable = await variableService.updateVariable(id, { default_value, description });
       
       res.json({ 
         data: variable, 
@@ -48,11 +48,11 @@ class VariableController {
   async getVariablesByCategory(req: Request, res: Response, next: NextFunction) {
     try {
       const { category } = req.params;
-      if (!category || !['role', 'task', 'system'].includes(category)) {
-        throw new ValidationError('分类必须是 role、task 或 system');
+      if (!category || !['role', 'scene', 'system', 'evaluation'].includes(category)) {
+        throw new ValidationError('分类必须是 role、scene、system 或 evaluation');
       }
       
-      const variables = await variableService.getVariablesByCategory(category as 'role' | 'task' | 'system');
+      const variables = await variableService.getVariablesByCategory(category as 'role' | 'scene' | 'system' | 'evaluation');
       res.json({ data: variables });
     } catch (error) {
       next(error);

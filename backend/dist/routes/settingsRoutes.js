@@ -15,11 +15,14 @@ router.get('/', async (_req, res) => {
             return res.status(404).json({ message: '系统设置不存在' });
         }
         const settings = {
-            id: row.id,
             memory_window_size: row.memory_window_size,
             evaluation_enabled: Boolean(row.evaluation_enabled),
             default_model: row.default_model,
             evaluation_default_model: row.evaluation_default_model,
+            psychological_state_model: row.psychological_state_model,
+            process_overview_model: row.process_overview_model,
+            active_ma_variant: (row.active_ma_variant || 'classic'),
+            active_ma_language: (row.active_ma_language || 'zh'),
             updated_at: new Date(row.updated_at)
         };
         return res.json({ data: settings, message: '获取系统设置成功' });
@@ -50,6 +53,22 @@ router.put('/', async (req, res) => {
             updateFields.push('evaluation_default_model = ?');
             values.push(updates.evaluation_default_model);
         }
+        if (updates.psychological_state_model !== undefined) {
+            updateFields.push('psychological_state_model = ?');
+            values.push(updates.psychological_state_model);
+        }
+        if (updates.process_overview_model !== undefined) {
+            updateFields.push('process_overview_model = ?');
+            values.push(updates.process_overview_model);
+        }
+        if (updates.active_ma_variant !== undefined) {
+            updateFields.push('active_ma_variant = ?');
+            values.push(updates.active_ma_variant);
+        }
+        if (updates.active_ma_language !== undefined) {
+            updateFields.push('active_ma_language = ?');
+            values.push(updates.active_ma_language);
+        }
         if (updateFields.length === 0) {
             return res.status(400).json({ message: '没有需要更新的字段' });
         }
@@ -59,11 +78,14 @@ router.put('/', async (req, res) => {
         await database_1.db.run(sql, values);
         const row = await database_1.db.get('SELECT * FROM system_settings WHERE id = ?', ['default']);
         const settings = {
-            id: row.id,
             memory_window_size: row.memory_window_size,
             evaluation_enabled: Boolean(row.evaluation_enabled),
             default_model: row.default_model,
             evaluation_default_model: row.evaluation_default_model,
+            psychological_state_model: row.psychological_state_model,
+            process_overview_model: row.process_overview_model,
+            active_ma_variant: (row.active_ma_variant || 'classic'),
+            active_ma_language: (row.active_ma_language || 'zh'),
             updated_at: new Date(row.updated_at)
         };
         return res.json({ data: settings, message: '更新系统设置成功' });

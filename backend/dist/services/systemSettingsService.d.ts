@@ -1,10 +1,17 @@
-import { SystemSettings } from '../types';
+import { SystemSettings, SystemSettingsUpdateRequest } from '../types';
 declare class SystemSettingsService {
     getSettings(): Promise<SystemSettings>;
+    updateSettings(settings: SystemSettingsUpdateRequest): Promise<SystemSettings>;
     getDefaultModel(): Promise<string>;
     getMemoryWindowSize(): Promise<number>;
-    getEvaluationDefaultModel(): Promise<string>;
+    getPsychologicalStateModel(): Promise<string>;
     isEvaluationEnabled(): Promise<boolean>;
+    getEvaluationDefaultModel(): Promise<string>;
+    getProcessOverviewModel(): Promise<string>;
+    getActiveMAVariant(): Promise<'classic' | 'h'>;
+    setActiveMAVariant(variant: 'classic' | 'h'): Promise<void>;
+    getActiveMALanguage(): Promise<'zh' | 'en'>;
+    setActiveMALanguage(language: 'zh' | 'en'): Promise<void>;
 }
 export declare const systemSettingsService: SystemSettingsService;
 export {};

@@ -1,160 +1,617 @@
-import { PsychologicalState, ProgressStatus, KeyPointsUpdate } from '../types';
+import { 
+  PsychologicalState, 
+  CustomerState, 
+  PsychologicalStateUpdate,
+  ConcernPoint,
+  KeyObjection,
+  // 保留旧类型用于向后兼容
+  ProgressStatus, 
+  KeyPointsUpdate 
+} from '../types';
 
 /**
- * 心理状态管理器 - Linus风格：简单、直接、可靠
+ * 新的心理状态管理器 - Linus风格：简单、直接、可靠
  * 
  * 负责：
- * 1. 从system prompt初始化心理状态
- * 2. 更新关注点（覆盖+追加逻辑）
- * 3. 更新进度感
+ * 1. 从system prompt初始化新的心理状态结构
+ * 2. 更新客户状态（信任、关注点、异议、承诺意愿）
+ * 3. 更新阶段感
  * 4. 生成下次对话的心理状态文本
+ * 5. 向后兼容旧的关注点模式
  */
 export class PsychologicalStateManager {
 
   /**
    * 从system prompt初始化心理状态
-   * 直接提取<当前心理状态>标签中的原始JSON内容
+   * 支持新的客户状态结构
    */
   initializeFromPrompt(systemPrompt: string): PsychologicalState {
+    console.log('=== 初始化心理状态调试 ===');
+    console.log('系统提示词长度:', systemPrompt.length);
+    
     try {
-      // 提取<当前心理状态>...</当前心理状态>中的内容
-      const match = systemPrompt.match(/<当前心理状态>\s*([\s\S]*?)\s*<\/当前心理状态>/i);
-      if (!match || !match[1]) {
-        console.warn('未找到<当前心理状态>标签，使用空状态');
-        return {};
+      // 按优先级尝试多种标签格式（向后兼容）
+      let match = null;
+      let tagName = '';
+      let stateContent = '';
+      
+      // 1. 尝试 <此前的心理状态>
+      match = systemPrompt.match(/<此前的心理状态>\s*([\s\S]*?)\s*<\/此前的心理状态>/i);
+      if (match && match[1]) {
+        tagName = '此前的心理状态';
+        stateContent = match[1].trim();
       }
-
-      const stateContent = match[1].trim();
       
-      // 直接解析为JSON数组 - 不做任何转换！
-      const parsedState = this.parseRawJsonContent(stateContent);
-      console.log(`成功初始化心理状态，包含 ${Array.isArray(parsedState) ? parsedState.length : Object.keys(parsedState).length} 个关注点`);
+      // 2. 尝试 <你此前的认知状态>
+      if (!stateContent) {
+        match = systemPrompt.match(/<你此前的认知状态>\s*([\s\S]*?)\s*<\/你此前的认知状态>/i);
+        if (match && match[1]) {
+          tagName = '你此前的认知状态';
+          stateContent = match[1].trim();
+        }
+      }
       
-      return parsedState;
+      // 3. 尝试 <角色此前心理状态>
+      if (!stateContent) {
+        match = systemPrompt.match(/<角色此前心理状态>\s*([\s\S]*?)\s*<\/角色此前心理状态>/i);
+        if (match && match[1]) {
+          tagName = '角色此前心理状态';
+          stateContent = match[1].trim();
+        }
+      }
+      
+      // 4. 尝试旧标签 <当前心理状态>
+      if (!stateContent) {
+        match = systemPrompt.match(/<当前心理状态>\s*([\s\S]*?)\s*<\/当前心理状态>/i);
+        if (match && match[1]) {
+          tagName = '当前心理状态';
+          stateContent = match[1].trim();
+        }
+      }
+      
+      // 如果所有标签都没找到，使用默认状态
+      if (!stateContent) {
+        console.warn('未找到任何心理状态标签，使用默认状态');
+        console.log('系统提示词片段:', systemPrompt.substring(0, 500) + '...');
+        return this.createDefaultState();
+      }
+      
+      console.log(`✅ 找到<${tagName}>标签`);
+      console.log('提取的心理状态内容长度:', stateContent.length);
+      console.log('心理状态内容片段:', stateContent.substring(0, 200) + '...');
+      
+      // 尝试解析新的心理状态结构
+      const parsedState = this.parseNewStateContent(stateContent);
+      if (parsedState) {
+        console.log('✅ 成功解析新格式心理状态');
+        console.log('包含字段:', Object.keys(parsedState));
+        if (parsedState.customerState) {
+          console.log('customerState字段:', Object.keys(parsedState.customerState));
+          console.log('concernPoints数量:', parsedState.customerState.concernPoints?.length || 0);
+          console.log('keyObjections数量:', parsedState.customerState.keyObjections?.length || 0);
+        }
+        return parsedState;
+      }
+      
+      // 如果解析失败，尝试解析旧格式（向后兼容）
+      const legacyState = this.parseRawJsonContent(stateContent);
+      console.log('使用旧格式心理状态，包含字段数量:', Object.keys(legacyState).length);
+      return legacyState;
 
     } catch (error) {
       console.error('初始化心理状态失败:', error);
-      return {};
+      console.log('返回默认状态');
+      return this.createDefaultState();
+    } finally {
+      console.log('=======================================');
     }
   }
 
   /**
-   * 更新关注点
-   * - 回应程度：覆盖式更新
-   * - 回应情况总结：追加式更新（用"---\n"分隔）
-   * 直接操作原始JSON对象结构
+   * 创建默认的新心理状态结构
    */
-  updateKeyPoints(currentState: PsychologicalState, update: KeyPointsUpdate): PsychologicalState {
-    // 深拷贝当前状态
-    const newState = { ...currentState };
-    
-    // 查找对应的关注点（关注点编号从1开始，索引从0开始）
-    const targetIndex = (parseInt(update.关注点编号) - 1).toString();
-    
-    if (newState[targetIndex]) {
-      // 更新现有关注点
-      const existing = newState[targetIndex];
-      newState[targetIndex] = {
-        ...existing,
-        回应程度: update.回应程度, // 覆盖式更新
-        回应情况总结: this.appendSummary(existing.回应情况总结 || '', update.回应情况总结) // 追加式更新
-      };
-      console.log(`更新关注点 ${update.关注点编号}: 回应程度=${update.回应程度}`);
-    } else {
-      console.warn(`未找到关注点编号 ${update.关注点编号}，索引 ${targetIndex}`);
-      console.log('当前状态keys:', Object.keys(newState));
-    }
-
-    return newState;
-  }
-
-  /**
-   * 更新进度感
-   */
-  updateProgressStatus(currentState: PsychologicalState, progress: ProgressStatus): PsychologicalState {
+  private createDefaultState(): PsychologicalState {
     return {
-      ...currentState,
-      当前进度感: progress,
-      最后更新时间: new Date().toISOString()
+      stage: {
+        currentStage: 'opening',
+        why_current_stage: '',
+        principles: ''
+      },
+      customerState: {
+        trust: {
+          score: 0,
+          progressSummary: ''
+        },
+        concernPoints: [],
+        keyObjections: [],
+        commitment: {
+          willingnessStatus: '',
+          briefing: ''
+        }
+      }
     };
   }
 
   /**
-   * 生成下次对话的心理状态文本
-   * 直接返回JSON字符串，用于替换system prompt中的<当前心理状态>标签
+   * 解析新的心理状态内容（增强解析能力）
+   */
+  private parseNewStateContent(content: string): PsychologicalState | null {
+    try {
+      console.log('尝试解析新格式心理状态，内容前100字符:', content.substring(0, 100));
+      
+      // 清理内容：移除注释和多余空格
+      let cleanContent = content
+        .replace(/\/\/.*$/gm, '') // 移除单行注释
+        .replace(/\/\*[\s\S]*?\*\//g, '') // 移除多行注释
+        .trim();
+      
+      console.log('清理后内容前100字符:', cleanContent.substring(0, 100));
+      
+      // 尝试直接解析为新的心理状态结构
+      const parsed = JSON.parse(cleanContent);
+      console.log('JSON解析成功，顶级字段:', Object.keys(parsed));
+      
+      // 验证是否为新格式（优先检查 stage 对象）
+      if (parsed.stage && parsed.customerState) {
+        console.log('✅ 确认为新格式心理状态（带stage对象）');
+        console.log('currentStage:', parsed.stage.currentStage);
+        console.log('why_current_stage:', parsed.stage.why_current_stage);
+        console.log('principles:', parsed.stage.principles);
+        console.log('concernPoints数量:', parsed.customerState.concernPoints?.length || 0);
+        console.log('keyObjections数量:', parsed.customerState.keyObjections?.length || 0);
+        return parsed as PsychologicalState;
+      }
+      
+      // 向后兼容：检查旧格式（currentStage 在顶层）
+      if (parsed.currentStage && parsed.customerState) {
+        console.log('✅ 检测到旧格式心理状态（currentStage在顶层），自动转换为新格式');
+        const converted: PsychologicalState = {
+          stage: {
+            currentStage: parsed.currentStage,
+            why_current_stage: '',
+            principles: ''
+          },
+          customerState: parsed.customerState
+        };
+        return converted;
+      }
+      
+      console.log('❌ 不是新格式结构');
+      return null;
+    } catch (error) {
+      console.log('❌ JSON解析失败:', error);
+      return null;
+    }
+  }
+
+  /**
+   * 更新心理状态 - 增量更新逻辑
+   * AI返回的是需要更新的字段，应该合并到现有状态中，而不是替换
+   */
+  updatePsychologicalState(currentState: PsychologicalState, update: PsychologicalStateUpdate): PsychologicalState {
+    console.log('=== 增量更新心理状态 ===');
+    console.log('当前完整状态:', JSON.stringify(currentState, null, 2));
+    console.log('AI返回的更新字段:', JSON.stringify(update, null, 2));
+    
+    // 深拷贝当前状态，避免修改原对象
+    const newState = JSON.parse(JSON.stringify(currentState));
+    
+    // 确保新状态有基本结构，但保留现有数据
+    // 检测是否为 H 版（通过检查是否有 anger/demands/escalations 字段）
+    const isHVariant = !!(newState.customerState?.anger || newState.customerState?.demands || (newState.customerState as any)?.escalations);
+    
+    if (!newState.customerState) {
+      console.log('初始化customerState结构, isHVariant:', isHVariant);
+      if (isHVariant) {
+        // H 版初始化
+        newState.customerState = {
+          anger: { score: 4, progressSummary: '' },
+          demands: [],
+          escalations: []
+        } as any;
+      } else {
+        // Classic 版初始化
+        newState.customerState = {
+          trust: { score: 0, progressSummary: '' },
+          concernPoints: [],
+          keyObjections: [],
+          commitment: { willingnessStatus: '', briefing: '' }
+        };
+      }
+    } else {
+      console.log('保留现有customerState结构, isHVariant:', isHVariant);
+      if (isHVariant) {
+        console.log('现有demands数量:', (newState.customerState as any).demands?.length || 0);
+        console.log('现有escalations数量:', (newState.customerState as any).escalations?.length || 0);
+      } else {
+        console.log('现有concernPoints数量:', newState.customerState.concernPoints?.length || 0);
+        console.log('现有keyObjections数量:', newState.customerState.keyObjections?.length || 0);
+      }
+    }
+    
+    // 1. 更新阶段状态
+    // 确保 stage 对象存在
+    if (!newState.stage) {
+      console.log('初始化stage结构');
+      newState.stage = {
+        currentStage: 'opening',
+        why_current_stage: '',
+        principles: ''
+      };
+    }
+    
+    // 处理新格式的 stage 更新
+    if (update.stage) {
+      console.log('更新stage对象:', JSON.stringify(update.stage));
+      
+      // 合并stage，确保principles是字符串
+      newState.stage = {
+        ...newState.stage,
+        ...update.stage
+      };
+      
+      // 确保principles始终是字符串（AI可能返回对象）
+      if (newState.stage.principles && typeof newState.stage.principles !== 'string') {
+        console.warn('⚠️  principles不是字符串，转换中:', typeof newState.stage.principles);
+        // 如果是对象，转换为JSON字符串或提取关键信息
+        if (typeof newState.stage.principles === 'object') {
+          // 尝试提取对象的值并组合成字符串
+          const principlesObj = newState.stage.principles as any;
+          const parts: string[] = [];
+          
+          if (principlesObj['对方行为']) parts.push(`对方行为: ${principlesObj['对方行为']}`);
+          if (principlesObj['你的定位']) parts.push(`你的定位: ${principlesObj['你的定位']}`);
+          if (principlesObj['你的典型反应']) parts.push(`你的典型反应: ${principlesObj['你的典型反应']}`);
+          if (principlesObj['你的行为约束']) parts.push(`你的行为约束: ${principlesObj['你的行为约束']}`);
+          
+          newState.stage.principles = parts.join('; ') || JSON.stringify(principlesObj);
+          console.log('✅ 转换后的principles:', newState.stage.principles);
+        } else {
+          newState.stage.principles = String(newState.stage.principles);
+        }
+      }
+    }
+    
+    // 向后兼容：处理旧格式的 currentStage 更新（AI可能返回旧格式）
+    if (update.currentStage) {
+      console.log('检测到旧格式currentStage更新，转换为新格式');
+      console.log('更新currentStage:', newState.stage.currentStage, '->', update.currentStage);
+      newState.stage.currentStage = update.currentStage;
+    }
+    
+    // 2. 增量更新客户状态字段
+    
+    // 处理嵌套的customerState结构
+    if (update.customerState) {
+      console.log('处理嵌套的customerState更新');
+      newState.customerState = this.deepMergeCustomerState(newState.customerState, update.customerState);
+    }
+    
+    // 处理平铺的字段结构（AI直接返回trust, concernPoints等）
+    if (update.trust) {
+      console.log('增量更新trust:', newState.customerState.trust, '->', update.trust);
+      newState.customerState.trust = { ...newState.customerState.trust, ...update.trust };
+    }
+    
+    if (update.concernPoints) {
+      console.log('增量更新concernPoints:', update.concernPoints.length, '个更新');
+      newState.customerState.concernPoints = this.updateConcernPointsArray(
+        newState.customerState.concernPoints, 
+        update.concernPoints
+      );
+    }
+    
+    if (update.keyObjections) {
+      console.log('增量更新keyObjections:', update.keyObjections.length, '个更新');
+      newState.customerState.keyObjections = this.updateKeyObjectionsArray(
+        newState.customerState.keyObjections, 
+        update.keyObjections
+      );
+    }
+    
+    if (update.commitment) {
+      console.log('增量更新commitment:', newState.customerState.commitment, '->', update.commitment);
+      newState.customerState.commitment = { ...newState.customerState.commitment, ...update.commitment };
+    }
+    
+    // ========== H 版字段处理（投诉/骚扰应对场景） ==========
+    // 注意：这些字段只在 h 版中使用，不影响 classic 版
+    const updateAny = update as any;
+    const customerStateAny = newState.customerState as any;
+    
+    // 处理 anger（愤怒程度）
+    if (updateAny.anger) {
+      console.log('[H版] 增量更新anger:', customerStateAny.anger, '->', updateAny.anger);
+      customerStateAny.anger = { ...customerStateAny.anger, ...updateAny.anger };
+    }
+    
+    // 处理 demands（核心诉求）
+    if (updateAny.demands && Array.isArray(updateAny.demands)) {
+      console.log('[H版] 增量更新demands:', updateAny.demands.length, '个更新');
+      customerStateAny.demands = this.updateDemandsArray(
+        customerStateAny.demands || [], 
+        updateAny.demands
+      );
+    }
+    
+    // 处理 escalations（升级话术）
+    if (updateAny.escalations && Array.isArray(updateAny.escalations)) {
+      console.log('[H版] 增量更新escalations:', updateAny.escalations.length, '个更新');
+      customerStateAny.escalations = this.updateEscalationsArray(
+        customerStateAny.escalations || [], 
+        updateAny.escalations
+      );
+    }
+    
+    console.log('更新后的完整状态:', JSON.stringify(newState, null, 2));
+    console.log('customerState是否存在:', !!newState.customerState);
+    console.log('===============================================');
+    
+    return newState;
+  }
+
+  /**
+   * 深度合并客户状态（支持 classic 和 h 两种版本）
+   */
+  private deepMergeCustomerState(current: CustomerState, update: Partial<CustomerState>): CustomerState {
+    const merged = { ...current } as any;
+    const updateAny = update as any;
+    
+    // ========== Classic 版字段 ==========
+    if (update.trust) {
+      merged.trust = { ...merged.trust, ...update.trust };
+    }
+    
+    if (update.concernPoints) {
+      merged.concernPoints = this.updateConcernPointsArray(merged.concernPoints || [], update.concernPoints);
+    }
+    
+    if (update.keyObjections) {
+      merged.keyObjections = this.updateKeyObjectionsArray(merged.keyObjections || [], update.keyObjections);
+    }
+    
+    if (update.commitment) {
+      merged.commitment = { ...merged.commitment, ...update.commitment };
+    }
+    
+    // ========== H 版字段（投诉/骚扰应对场景） ==========
+    if (updateAny.anger) {
+      merged.anger = { ...merged.anger, ...updateAny.anger };
+    }
+    
+    if (updateAny.demands) {
+      merged.demands = this.updateDemandsArray(merged.demands || [], updateAny.demands);
+    }
+    
+    if (updateAny.escalations) {
+      merged.escalations = this.updateEscalationsArray(merged.escalations || [], updateAny.escalations);
+    }
+    
+    return merged;
+  }
+
+  /**
+   * 增量更新关注点数组 - 按ID匹配更新
+   * 注意：只更新非 undefined 的字段，保留原有数据
+   */
+  private updateConcernPointsArray(current: ConcernPoint[], updates: ConcernPoint[]): ConcernPoint[] {
+    const result = [...current];
+    
+    for (const update of updates) {
+      const existingIndex = result.findIndex(cp => cp.id === update.id);
+      if (existingIndex >= 0 && result[existingIndex]) {
+        // 增量更新现有关注点（只更新非 undefined 的字段）
+        const existing = result[existingIndex]!;
+        result[existingIndex] = {
+          id: existing.id,  // ID 不变
+          concern: update.concern !== undefined ? update.concern : existing.concern,
+          interestPoint: update.interestPoint !== undefined ? update.interestPoint : existing.interestPoint,
+          status: update.status !== undefined ? update.status : existing.status,
+          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+        };
+        console.log(`更新关注点 ${update.id}:`, result[existingIndex]);
+      } else if (existingIndex < 0) {
+        // 添加新关注点
+        result.push(update);
+        console.log(`添加新关注点 ${update.id}:`, update);
+      }
+    }
+    
+    return result;
+  }
+
+  /**
+   * 增量更新异议数组 - 按ID匹配更新
+   * 注意：只更新非 undefined 的字段，保留原有数据
+   */
+  private updateKeyObjectionsArray(current: KeyObjection[], updates: KeyObjection[]): KeyObjection[] {
+    const result = [...current];
+    
+    for (const update of updates) {
+      const existingIndex = result.findIndex(ko => ko.id === update.id);
+      if (existingIndex >= 0 && result[existingIndex]) {
+        // 增量更新现有异议（只更新非 undefined 的字段）
+        const existing = result[existingIndex]!;
+        result[existingIndex] = {
+          id: existing.id,  // ID 不变
+          objection: update.objection !== undefined ? update.objection : existing.objection,
+          solutionPath: update.solutionPath !== undefined ? update.solutionPath : existing.solutionPath,
+          linkedTo: update.linkedTo !== undefined ? update.linkedTo : existing.linkedTo,
+          status: update.status !== undefined ? update.status : existing.status,
+          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+        };
+        console.log(`更新异议 ${update.id}:`, result[existingIndex]);
+      } else if (existingIndex < 0) {
+        // 添加新异议
+        result.push(update);
+        console.log(`添加新异议 ${update.id}:`, update);
+      }
+    }
+    
+    return result;
+  }
+
+  // ========== H 版专用方法（投诉/骚扰应对场景） ==========
+
+  /**
+   * [H版] 增量更新核心诉求数组 - 按ID匹配更新
+   */
+  private updateDemandsArray(current: any[], updates: any[]): any[] {
+    const result = [...current];
+    
+    for (const update of updates) {
+      const existingIndex = result.findIndex(d => d.id === update.id);
+      if (existingIndex >= 0 && result[existingIndex]) {
+        // 增量更新现有诉求
+        const existing = result[existingIndex]!;
+        result[existingIndex] = {
+          id: existing.id,
+          demand: update.demand !== undefined ? update.demand : existing.demand,
+          status: update.status !== undefined ? update.status : existing.status,
+          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+        };
+        console.log(`[H版] 更新诉求 ${update.id}:`, result[existingIndex]);
+      } else if (existingIndex < 0) {
+        // 添加新诉求
+        result.push(update);
+        console.log(`[H版] 添加新诉求 ${update.id}:`, update);
+      }
+    }
+    
+    return result;
+  }
+
+  /**
+   * [H版] 增量更新升级话术数组 - 按ID匹配更新
+   */
+  private updateEscalationsArray(current: any[], updates: any[]): any[] {
+    const result = [...current];
+    
+    for (const update of updates) {
+      const existingIndex = result.findIndex(e => e.id === update.id);
+      if (existingIndex >= 0 && result[existingIndex]) {
+        // 增量更新现有升级话术
+        const existing = result[existingIndex]!;
+        result[existingIndex] = {
+          id: existing.id,
+          tactic: update.tactic !== undefined ? update.tactic : existing.tactic,
+          status: update.status !== undefined ? update.status : existing.status,
+          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+        };
+        console.log(`[H版] 更新升级话术 ${update.id}:`, result[existingIndex]);
+      } else if (existingIndex < 0) {
+        // 添加新升级话术
+        result.push(update);
+        console.log(`[H版] 添加新升级话术 ${update.id}:`, update);
+      }
+    }
+    
+    return result;
+  }
+
+
+
+  /**
+   * 生成心理状态文本（用于注入system prompt）
    */
   generateStateText(state: PsychologicalState): string {
+    // 如果是新格式（带 stage 对象），生成新的文本格式
+    if (state.stage && state.customerState) {
+      return JSON.stringify(state, null, 2);
+    }
+    
+    // 向后兼容：如果是旧格式（currentStage 在顶层），也生成JSON
+    if (state.currentStage && state.customerState) {
+      return JSON.stringify(state, null, 2);
+    }
+    
+    // 如果是旧格式，使用旧的生成逻辑（向后兼容）
+    return this.generateLegacyStateText(state);
+  }
+
+  /**
+   * 生成旧格式的状态文本（向后兼容）
+   */
+  private generateLegacyStateText(state: PsychologicalState): string {
     try {
-      // 直接返回格式化的JSON字符串
       return JSON.stringify(state, null, 2);
     } catch (error) {
-      console.error('生成心理状态文本失败:', error);
+      console.error('生成状态文本失败:', error);
       return '{}';
     }
   }
 
+  // ========== 向后兼容的旧方法 ==========
+
   /**
-   * 解析原始JSON内容 - 系统提示词中是6个独立的JSON对象
-   * 需要将它们解析并保持原始结构
+   * @deprecated 使用 updatePsychologicalState
    */
-  private parseRawJsonContent(content: string): PsychologicalState {
-    try {
-      // 尝试直接解析为JSON数组
-      if (content.trim().startsWith('[')) {
-        return JSON.parse(content);
-      }
-      
-      // 系统提示词中是多个独立的JSON对象，需要解析成对象结构
-      const lines = content.split('\n');
-      let currentJsonStr = '';
-      let braceCount = 0;
-      const result: any = {};
-      
-      for (const line of lines) {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) continue;
-        
-        currentJsonStr += trimmedLine;
-        
-        // 计算大括号数量
-        for (const char of trimmedLine) {
-          if (char === '{') braceCount++;
-          if (char === '}') braceCount--;
-        }
-        
-        // 当大括号平衡时，说明一个JSON对象结束了
-        if (braceCount === 0 && currentJsonStr.trim().startsWith('{')) {
-          try {
-            // 移除末尾的逗号（如果有）
-            const cleanJsonStr = currentJsonStr.replace(/,\s*$/, '');
-            const parsed = JSON.parse(cleanJsonStr);
-            
-            // 根据关注点编号作为key存储
-            if (parsed.关注点编号) {
-              const index = parseInt(parsed.关注点编号) - 1; // 转换为0-based索引
-              result[index.toString()] = parsed;
-            }
-            
-            currentJsonStr = '';
-          } catch (parseError) {
-            console.warn('解析单个JSON对象失败:', parseError);
-            currentJsonStr = '';
-          }
-        }
-      }
-      
-      console.log(`成功解析心理状态，包含 ${Object.keys(result).length} 个关注点`);
-      return result;
-      
-    } catch (error) {
-      console.warn('解析原始JSON内容失败:', error);
-      return {};
+  updateKeyPoints(currentState: PsychologicalState, update: KeyPointsUpdate): PsychologicalState {
+    console.warn('使用了废弃的 updateKeyPoints 方法，建议使用 updatePsychologicalState');
+    
+    // 如果是旧格式状态（既没有 stage 也没有 currentStage），使用旧逻辑
+    if (!currentState.stage && !currentState.currentStage) {
+      return this.legacyUpdateKeyPoints(currentState, update);
     }
+    
+    // 如果是新格式，转换为新的更新方式
+    return currentState;
   }
 
   /**
-   * 追加回应情况总结
-   * 用"---\n"分隔新旧内容
+   * @deprecated 使用 updatePsychologicalState
+   */
+  updateProgressStatus(currentState: PsychologicalState, progressStatus: ProgressStatus): PsychologicalState {
+    console.warn('使用了废弃的 updateProgressStatus 方法，建议使用 updatePsychologicalState');
+    
+    // 如果是旧格式状态（既没有 stage 也没有 currentStage），使用旧逻辑
+    if (!currentState.stage && !currentState.currentStage) {
+      return { ...currentState, 当前进度感: progressStatus };
+    }
+    
+    // 如果是新格式，可以根据进度状态映射到阶段感
+    return currentState;
+  }
+
+  /**
+   * 旧的关注点更新逻辑（向后兼容）
+   */
+  private legacyUpdateKeyPoints(currentState: PsychologicalState, update: KeyPointsUpdate): PsychologicalState {
+    const newState = { ...currentState };
+    const targetIndex = (parseInt(update.关注点编号 || '1') - 1).toString();
+    
+    if (newState[targetIndex]) {
+      const existing = newState[targetIndex];
+      newState[targetIndex] = {
+        ...existing,
+        回应程度: update.回应程度,
+        回应情况总结: this.appendSummary(existing.回应情况总结 || '', update.回应情况总结 || '')
+      };
+    }
+    
+    return newState;
+  }
+
+  /**
+   * 旧的解析逻辑（向后兼容）
+   */
+  private parseRawJsonContent(content: string): PsychologicalState {
+    try {
+      // 尝试直接解析为JSON
+      const directParsed = JSON.parse(content);
+      if (typeof directParsed === 'object') {
+        return directParsed;
+      }
+    } catch (error) {
+      // 继续尝试其他解析方式
+    }
+    
+    // 其他解析逻辑...
+    return {};
+  }
+
+  /**
+   * 追加回应情况总结（向后兼容）
    */
   private appendSummary(existing: string, newSummary: string): string {
     if (!existing || existing.trim() === '') {

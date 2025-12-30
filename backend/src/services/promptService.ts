@@ -1,12 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../models/database';
-import { Task, Role } from '../types';
+import { Scene, Role } from '../types';
+import { variableService } from './variableService';
 import { NotFoundError } from '../middleware/errorHandler';
 
 export interface Prompt {
   id: string;
   name: string;
-  category: 'system' | 'coach' | 'evaluation';
+  category: 'system' | 'persona' | 'evaluation';
   template: string;
   version: number;
   is_active: boolean;
@@ -17,7 +18,7 @@ export interface Prompt {
 
 export interface PromptCreateRequest {
   name: string;
-  category: 'system' | 'coach' | 'evaluation';
+  category: 'system' | 'persona' | 'evaluation';
   template: string;
   variables?: string[];
 }
@@ -56,10 +57,41 @@ class PromptService {
     return this.mapRowToPrompt(row);
   }
 
-  async getActivePromptByCategory(category: 'system' | 'coach' | 'evaluation'): Promise<Prompt | null> {
+  /**
+   * 根据名称获取激活的提示词
+   * @param name 提示词名称
+   * @returns 提示词对象
+   * @throws NotFoundError 如果提示词不存在或未激活
+   */
+  async getPromptByName(name: string): Promise<Prompt> {
+    const row = await db.get<PromptRow>(
+      'SELECT * FROM prompts WHERE name = ? AND is_active = 1',
+      [name]
+    );
+    
+    if (!row) {
+      throw new NotFoundError('提示词不存在或未激活', { promptName: name });
+    }
+    
+    return this.mapRowToPrompt(row);
+  }
+
+  async getActivePromptByCategory(category: 'system' | 'persona' | 'evaluation' | 'fact_check' | 'skill_evaluation' | 'process_overview'): Promise<Prompt | null> {
     const row = await db.get<PromptRow>(
       'SELECT * FROM prompts WHERE category = ? AND is_active = 1 ORDER BY version DESC LIMIT 1',
       [category]
+    );
+    
+    return row ? this.mapRowToPrompt(row) : null;
+  }
+
+  /**
+   * 通过名称获取激活的提示词
+   */
+  async getActivePromptByName(name: string): Promise<Prompt | null> {
+    const row = await db.get<PromptRow>(
+      'SELECT * FROM prompts WHERE name = ? AND is_active = 1 ORDER BY version DESC LIMIT 1',
+      [name]
     );
     
     return row ? this.mapRowToPrompt(row) : null;
@@ -190,7 +222,7 @@ class PromptService {
   /**
    * 渲染提示词模板，替换变量
    */
-  async renderPrompt(category: 'system' | 'coach' | 'evaluation', variables: Record<string, any>): Promise<string> {
+  async renderPrompt(category: 'system' | 'persona' | 'evaluation', variables: Record<string, any>): Promise<string> {
     const prompt = await this.getActivePromptByCategory(category);
     if (!prompt) {
       throw new NotFoundError(`没有找到激活的${category}类型提示词`);
@@ -200,9 +232,9 @@ class PromptService {
   }
 
   /**
-   * 构建完整的系统提示词（用于替换原有的硬编码逻辑）
+   * 构建完整的系统提示词（支持场景和动态变量）
    */
-  async buildSystemPrompt(task: Task | undefined, role: Role | undefined): Promise<string> {
+  async buildSystemPrompt(scene: Scene | undefined, role: Role | undefined, templateId?: string, initialPsychologicalState?: string): Promise<string> {
     const systemPrompt = await this.getActivePromptByCategory('system');
     
     if (!systemPrompt) {
@@ -211,17 +243,171 @@ class PromptService {
     
     // 准备变量
     const variables: Record<string, any> = {
-      'role.name': role?.name || '',
-      'role.personality': role?.personality || '',
-      'role.speaking_style': role?.speaking_style || '',
-      'role.background': role?.background || '',
-      'task.name': task?.name || '',
-      'task.description': task?.description || '',
-      'task.phases': this.formatTaskPhases(task)
+      'scene.name': scene?.name || '',
+      'scene.description': scene?.description || '',
     };
     
-    // 直接返回系统提示词，不再拼接coach提示词
-    return this.replaceVariables(systemPrompt.template, variables);
+    // 角色信息：优先使用场景中的roleInfo，向后兼容role表
+    if (scene?.roleInfo) {
+      // 新模式：从场景获取角色信息
+      variables['role.info'] = scene.roleInfo;
+      variables['role.name'] = ''; // 新模式下不再有单独的角色名称
+      variables['role.personality'] = '';
+      variables['role.speaking_style'] = '';
+      variables['role.background'] = '';
+    } else if (role) {
+      // 向后兼容：从角色表获取信息
+      variables['role.name'] = role.name || '';
+      variables['role.personality'] = role.personality || '';
+      variables['role.speaking_style'] = role.speaking_style || '';
+      variables['role.background'] = role.background || '';
+      variables['role.info'] = `${role.personality} ${role.speaking_style} ${role.background}`.trim();
+    } else {
+      // 默认值
+      variables['role.name'] = '';
+      variables['role.personality'] = '';
+      variables['role.speaking_style'] = '';
+      variables['role.background'] = '';
+      variables['role.info'] = '';
+    }
+    
+    // 添加新的场景字段变量
+    if (scene?.keyMessages) {
+      variables['scene.keyMessages'] = scene.keyMessages.join('\n');
+    } else {
+      variables['scene.keyMessages'] = '';
+    }
+    
+    if (scene?.objectionQA) {
+      variables['scene.objectionQA'] = scene.objectionQA.map(qa => 
+        `Q: ${qa.question}\nA: ${qa.answer}`
+      ).join('\n\n');
+    } else {
+      variables['scene.objectionQA'] = '';
+    }
+    
+    // 添加拜访目标变量
+    variables['scene.visitGoal'] = scene?.visitGoal || '';
+    
+    // 动态生成scene.content变量
+    if (scene?.id) {
+      try {
+        variables['scene.content'] = await variableService.generateSceneContentVariable(scene.id);
+      } catch (error) {
+        console.error('生成scene.content变量失败:', error);
+        variables['scene.content'] = '场景信息加载失败';
+      }
+    } else {
+      variables['scene.content'] = '';
+    }
+
+    // 动态生成character.psychological_state变量
+    if (templateId) {
+      try {
+        variables['character.psychological_state'] = await variableService.getTemplatePsychologicalState(templateId);
+      } catch (error) {
+        console.error('获取character.psychological_state变量失败:', error);
+        variables['character.psychological_state'] = '{}';
+      }
+    } else {
+      variables['character.psychological_state'] = '{}';
+    }
+
+    // 动态生成场景流程概述相关变量
+    if (scene?.id) {
+      try {
+        variables['scene.dialog_procedure'] = await variableService.getSceneDialogProcedure(scene.id);
+        variables['scene.stage_details'] = await variableService.getSceneStageDetails(scene.id);
+        variables['scene.ending_sign'] = await variableService.getSceneEndingSign(scene.id);
+      } catch (error) {
+        console.error('获取场景流程概述变量失败:', error);
+        variables['scene.dialog_procedure'] = '流程概述加载失败';
+        variables['scene.stage_details'] = '环节信息加载失败';
+        variables['scene.ending_sign'] = '结束标志加载失败';
+      }
+    } else {
+      variables['scene.dialog_procedure'] = '';
+      variables['scene.stage_details'] = '';
+      variables['scene.ending_sign'] = '';
+    }
+    
+    // 替换变量
+    let finalPrompt = this.replaceVariables(systemPrompt.template, variables);
+    
+    // 如果提供了初始心理状态，替换模板中的固定心理状态内容
+    if (initialPsychologicalState) {
+      console.log('🔄 使用当前心理状态替换系统提示词模板中的标签内容（支持多语言标签并存）');
+      
+      let replacedCount = 0;
+      
+      // 1. 替换所有 <此前的心理状态> 标签
+      if (finalPrompt.includes('<此前的心理状态>')) {
+        finalPrompt = finalPrompt.replace(
+          /<此前的心理状态>[\s\S]*?<\/此前的心理状态>/g,
+          `<此前的心理状态>\n${initialPsychologicalState}\n</此前的心理状态>`
+        );
+        replacedCount++;
+        console.log('✅ 替换了<此前的心理状态>标签');
+      }
+      
+      // 2. 替换所有 <你此前的认知状态> 标签
+      if (finalPrompt.includes('<你此前的认知状态>')) {
+        finalPrompt = finalPrompt.replace(
+          /<你此前的认知状态>[\s\S]*?<\/你此前的认知状态>/g,
+          `<你此前的认知状态>\n${initialPsychologicalState}\n</你此前的认知状态>`
+        );
+        replacedCount++;
+        console.log('✅ 替换了<你此前的认知状态>标签');
+      }
+      
+      // 3. 替换所有 <角色此前心理状态> 标签
+      if (finalPrompt.includes('<角色此前心理状态>')) {
+        finalPrompt = finalPrompt.replace(
+          /<角色此前心理状态>[\s\S]*?<\/角色此前心理状态>/g,
+          `<角色此前心理状态>\n${initialPsychologicalState}\n</角色此前心理状态>`
+        );
+        replacedCount++;
+        console.log('✅ 替换了<角色此前心理状态>标签');
+      }
+      
+      // 4. 替换所有旧标签 <当前心理状态>
+      if (finalPrompt.includes('<当前心理状态>')) {
+        finalPrompt = finalPrompt.replace(
+          /<当前心理状态>[\s\S]*?<\/当前心理状态>/g,
+          `<当前心理状态>\n${initialPsychologicalState}\n</当前心理状态>`
+        );
+        replacedCount++;
+        console.log('✅ 替换了<当前心理状态>标签');
+      }
+      
+      // 5. 替换所有英文标签 <Your Previous Cognitive State>
+      if (finalPrompt.includes('<Your Previous Cognitive State>')) {
+        finalPrompt = finalPrompt.replace(
+          /<Your Previous Cognitive State>[\s\S]*?<\/Your Previous Cognitive State>/g,
+          `<Your Previous Cognitive State>\n${initialPsychologicalState}\n</Your Previous Cognitive State>`
+        );
+        replacedCount++;
+        console.log('✅ 替换了<Your Previous Cognitive State>标签（英文）');
+      }
+      
+      // 6. 替换所有日文标签 <あなたの以前の認知状態>
+      if (finalPrompt.includes('<あなたの以前の認知状態>')) {
+        finalPrompt = finalPrompt.replace(
+          /<あなたの以前の認知状態>[\s\S]*?<\/あなたの以前の認知状態>/g,
+          `<あなたの以前の認知状態>\n${initialPsychologicalState}\n</あなたの以前の認知状態>`
+        );
+        replacedCount++;
+        console.log('✅ 替換了<あなたの以前の認知状態>標籤（日文）');
+      }
+      
+      if (replacedCount === 0) {
+        console.warn('⚠️ 未找到任何心理状态标签可供替换');
+      } else {
+        console.log(`✅ 总共替换了 ${replacedCount} 种语言的认知状态标签`);
+      }
+    }
+    
+    return finalPrompt;
   }
 
   private replaceVariables(template: string, variables: Record<string, any>): string {
@@ -236,46 +422,65 @@ class PromptService {
     return result;
   }
 
-  private formatTaskPhases(task: Task | undefined): string {
-    if (!task || !task.phases || task.phases.length === 0) {
-      return '';
+  /**
+   * 替换模板中的变量（支持{{variable}}格式，用于评估系统）
+   * @param template 模板字符串
+   * @param variables 变量键值对
+   * @returns 替换后的字符串
+   */
+  replaceTemplateVariables(template: string, variables: Record<string, any>): string {
+    let result = template;
+    
+    // 替换 {{variable}} 格式的变量
+    for (const [key, value] of Object.entries(variables)) {
+      const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+      result = result.replace(regex, String(value || ''));
     }
     
-    let phases = '\n## 训练要点\n';
-    task.phases.forEach((phase, index) => {
-      phases += `\n### 阶段${index + 1}：${phase.name}\n`;
-      
-      if (phase.key_behaviors && phase.key_behaviors.length > 0) {
-        phases += `关键行为：\n`;
-        phase.key_behaviors.forEach(behavior => {
-          const prefix = behavior.type === 'positive' ? '✓' : '✗';
-          phases += `${prefix} ${behavior.description}\n`;
-        });
-      }
-      
-      if (phase.key_phrases && phase.key_phrases.length > 0) {
-        phases += `关键话术：\n`;
-        phase.key_phrases.forEach(phrase => {
-          phases += `• ${phrase}\n`;
-        });
-      }
-    });
-    
-    return phases;
+    return result;
   }
+
 
   private mapRowToPrompt(row: PromptRow): Prompt {
     return {
       id: row.id,
       name: row.name,
-      category: row.category as 'system' | 'coach' | 'evaluation',
+      category: row.category as 'system' | 'persona' | 'evaluation',
       template: row.template,
       version: row.version,
       is_active: Boolean(row.is_active),
-      variables: row.variables ? JSON.parse(row.variables) : [],
+      variables: PromptService.parseVariables(row.variables),
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)
     };
+  }
+
+  /**
+   * 安全解析variables字段
+   */
+  private static parseVariables(variablesStr: string | null): string[] {
+    if (!variablesStr || variablesStr.trim() === '') {
+      return [];
+    }
+
+    try {
+      // 尝试直接解析JSON
+      return JSON.parse(variablesStr);
+    } catch (error) {
+      console.warn('Failed to parse variables as JSON:', variablesStr);
+      
+      // 如果不是JSON格式，尝试按逗号分割
+      if (typeof variablesStr === 'string' && variablesStr.includes(',')) {
+        return variablesStr.split(',').map(v => v.trim()).filter(v => v.length > 0);
+      }
+      
+      // 如果是单个变量
+      if (typeof variablesStr === 'string' && variablesStr.trim().length > 0) {
+        return [variablesStr.trim()];
+      }
+      
+      return [];
+    }
   }
 
   /**
@@ -300,19 +505,21 @@ class PromptService {
 背景信息：\${role.background}
 请严格按照这个角色的特点来回复，保持角色的一致性。
 
-## 训练任务
-当前训练任务：\${task.name}
-任务描述：\${task.description}
-\${task.phases}
+## 训练场景
+当前训练场景：\${scene.name}
+场景描述：\${scene.description}
+
+场景详细信息：
+\${scene.content}
 
 请围绕这个训练任务进行对话，帮助用户练习和提升相关技能。`,
-      variables: ['role.name', 'role.personality', 'role.speaking_style', 'role.background', 'task.name', 'task.description', 'task.phases']
+      variables: ['role.name', 'role.personality', 'role.speaking_style', 'role.background', 'scene.name', 'scene.description', 'scene.content']
     });
 
     // 创建默认的陪练提示词
     await this.createPrompt({
-      name: '基础陪练指导',
-      category: 'coach',
+      name: '基础人设模拟指导',
+      category: 'persona',
       template: `## 对话原则
 1. 保持专业和友好的态度
 2. 根据用户的回复给出建设性的反馈
