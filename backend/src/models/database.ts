@@ -716,19 +716,9 @@ class Database {
    * 初始化 ManaSim 示例场景
    */
   private async initializeManasimExampleScenario() {
-    // 检查是否已存在
-    const existing = await this.get<any>(
-      'SELECT id FROM manasim_scenarios WHERE id = ?',
-      ['manasim-scenario-susan']
-    );
-    
-    if (existing) {
-      return; // 已存在，跳过
-    }
-
-    // 插入场景
+    // 使用 INSERT OR IGNORE 避免重复插入导致的错误
     await this.run(
-      `INSERT INTO manasim_scenarios 
+      `INSERT OR IGNORE INTO manasim_scenarios 
        (id, task_title, background, background_thirdperson, learner_goal, key_strategies, ai_partner_intro, is_active, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`,
       [
@@ -850,9 +840,9 @@ class Database {
       concerns: ['职责边界', '为什么是我', '能否自主决定']
     };
 
-    // 插入陪练角色
+    // 插入陪练角色（使用 INSERT OR IGNORE 避免重复）
     await this.run(
-      `INSERT INTO manasim_partners 
+      `INSERT OR IGNORE INTO manasim_partners 
        (id, scenario_id, name, age, position, career_length, tenure, bio, hidden_info, 
         verbal_language_styles, non_verbal_language_styles, key_behaviours, negative_behaviours, 
         initial_status, first_line, created_at, updated_at)
