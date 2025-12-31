@@ -1,0 +1,385 @@
+/**
+ * ManaSim 前端类型定义
+ */
+
+// ============================================================================
+// 关键行为 (KB) 类型
+// ============================================================================
+
+export type KBLevel = '优秀' | '合格' | '待改进';
+
+export interface PositiveKeyBehavior {
+  id: string;
+  name: string;
+  levels: {
+    level: KBLevel;
+    leader_performance: string;
+    reaction: string;
+  }[];
+}
+
+export interface NegativeKeyBehavior {
+  id: string;
+  name: string;
+  trigger: string;
+  reaction: string;
+}
+
+// ============================================================================
+// 场景和角色类型
+// ============================================================================
+
+export interface ManasimScenario {
+  id: string;
+  task_title: string;
+  background: string;
+  background_thirdperson: string;
+  learner_goal: string;
+  key_strategies: string;
+  ai_partner_intro: string;
+  tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * TMIP 模型定义 - 场景特有的心理状态模型
+ * 
+ * 结构：顶级 key 是维度名（如 trust, mindset），posture_patterns 是独立部分
+ */
+export interface TMIPDefinition {
+  [key: string]: TMIPDimension | TMIPPosturePatterns | TMIPInitialState;
+  posture_patterns: TMIPPosturePatterns;
+  initial_state: TMIPInitialState;
+}
+
+/**
+ * TMIP 初始状态
+ */
+export interface TMIPInitialState {
+  trust: string;
+  mindset: string;
+  interest: string;
+  [key: string]: string;
+}
+
+/**
+ * 心理维度定义
+ */
+export interface TMIPDimension {
+  definition: string;              // 维度的核心定义
+  levels: TMIPLevel[];             // 级别列表
+}
+
+/**
+ * 维度级别
+ */
+export interface TMIPLevel {
+  label: string;                   // 英文标签
+  description: string;             // 中文描述
+  typical_triggers: string[];      // 触发因素
+}
+
+/**
+ * 姿态模式集合
+ */
+export interface TMIPPosturePatterns {
+  patterns: TMIPPosture[];
+}
+
+/**
+ * 单个姿态模式
+ */
+export interface TMIPPosture {
+  name: string;                    // 英文名称
+  tmi_context: string;             // TMI 上下文
+  behavior_guide: string;          // 行为指南
+}
+
+export interface ManasimInitialStatus {
+  trust_level: number;
+  emotional_state: string;
+  concerns: string[];
+}
+
+export interface ManasimPartner {
+  id: string;
+  scenario_id: string;
+  name: string;
+  age: number;
+  position: string;
+  career_length: string;
+  tenure: string;
+  bio: string;
+  leader_role: string;
+  verbal_language_styles: string;
+  non_verbal_language_styles: string;
+  key_behaviours: PositiveKeyBehavior[];
+  negative_behaviours: NegativeKeyBehavior[];
+  initial_status: ManasimInitialStatus;
+  first_line: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ============================================================================
+// 认知状态类型
+// ============================================================================
+
+export interface TriggeredBehavior {
+  kb_id: string;
+  kb_name: string;
+  level?: KBLevel;
+  reaction: string;
+}
+
+export interface ManasimCognitiveState {
+  trust: {
+    level: number;
+    summary: string;
+  };
+  history_info: string[];
+  triggered_behavior: TriggeredBehavior | null;
+  emotional_state: string;
+}
+
+// ============================================================================
+// 对话和消息类型
+// ============================================================================
+
+export interface ManasimConversation {
+  id: string;
+  name: string;
+  scenario_id: string;
+  cognitive_state: ManasimCognitiveState;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ManasimFacilitatorOutput {
+  info_extractor: {
+    new_info: string[];
+    reasoning: string;
+  };
+  behavior_driver: {
+    triggered: boolean;
+    kb_id?: string;
+    kb_name?: string;
+    level?: KBLevel;
+    reaction?: string;
+    reasoning: string;
+  };
+  trust_tracker: {
+    trust_level: number;
+    trust_summary: string;
+    reasoning: string;
+  };
+  timing: {
+    info_extractor_ms: number;
+    behavior_driver_ms: number;
+    trust_tracker_ms: number;
+    total_ms: number;
+  };
+}
+
+export interface ManasimMessage {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  cognitive_state?: ManasimCognitiveState;
+  facilitator_output?: ManasimFacilitatorOutput;
+  timestamp: string;
+}
+
+// ============================================================================
+// API 响应类型
+// ============================================================================
+
+export interface ManasimReplyResult {
+  facilitator_output: ManasimFacilitatorOutput;
+  manager_output: {
+    strategy: string;
+    content: string;
+    emotional_state_update: string;
+  };
+  final_content: string;
+  updated_cognitive_state: ManasimCognitiveState;
+  model_used: string;
+}
+
+export interface CreateConversationResult {
+  conversationId: string;
+  firstMessage: string;
+}
+
+// ============================================================================
+// TMI 状态模型类型 (V2)
+// ============================================================================
+
+/**
+ * Trust 级别 - 对领导意图的判断
+ */
+export type TrustLevel = 'guarded' | 'professional' | 'safe';
+
+/**
+ * Mindset 级别 - 对任务性质的定义
+ */
+export type MindsetLevel = 'burden' | 'rationalizing' | 'identity_match';
+
+/**
+ * Interest 级别 - 投入产出计算
+ */
+export type InterestLevel = 'loss' | 'negotiable' | 'mastery';
+
+/**
+ * Posture Pattern 姿态模式
+ */
+export type PosturePattern = 'polite_wall' | 'the_trap' | 'the_haggle' | 'active_ownership';
+
+/**
+ * TMI 单维度状态
+ */
+export interface TMIDimension<T extends string> {
+  level: T;
+  reason: string;
+}
+
+/**
+ * TMI 认知状态 (V2)
+ */
+export interface ManasimTMIState {
+  trust: TMIDimension<TrustLevel>;
+  mindset: TMIDimension<MindsetLevel>;
+  interest: TMIDimension<InterestLevel>;
+  current_posture: {
+    pattern: PosturePattern;
+    behavior_guide: string;
+  };
+  history_info: string[];
+}
+
+/**
+ * V2 Facilitator 输出
+ */
+export interface ManasimFacilitatorV2Output {
+  info_extractor: {
+    new_info: string[];
+    reasoning: string;
+  };
+  tmi_updater: {
+    tmi_update: {
+      trust: TMIDimension<TrustLevel> & { changed: boolean };
+      mindset: TMIDimension<MindsetLevel> & { changed: boolean };
+      interest: TMIDimension<InterestLevel> & { changed: boolean };
+    };
+    reasoning: string;
+  };
+  behavior_driver_v2: {
+    posture: {
+      pattern: PosturePattern;
+      behavior_guide: string;
+    };
+    reasoning: string;
+  };
+  timing: {
+    info_extractor_ms: number;
+    tmi_updater_ms: number;
+    behavior_driver_v2_ms: number;
+    total_ms: number;
+  };
+}
+
+/**
+ * V2 API 响应类型
+ */
+export interface ManasimReplyResultV2 {
+  facilitator_output: ManasimFacilitatorV2Output;
+  manager_output: {
+    strategy: string;
+    content: string;
+    emotional_state: string;
+  };
+  final_content: string;
+  updated_tmi_state: ManasimTMIState;
+  model_used: string;
+}
+
+// ============================================================================
+// V3 优化：TMI 更新 + 行为驱动合并
+// ============================================================================
+
+/**
+ * TMI 更新部分（只包含有变化的维度）
+ */
+export interface TMIUpdatePartial {
+  trust?: { level: TrustLevel; reason: string };
+  mindset?: { level: MindsetLevel; reason: string };
+  interest?: { level: InterestLevel; reason: string };
+}
+
+/**
+ * V3 Facilitator 输出（合并版）
+ */
+export interface ManasimFacilitatorV3Output {
+  tmi_behavior_driver: {
+    tmi_update: TMIUpdatePartial;
+    posture: PosturePattern;
+    reasoning: string;
+  };
+  info_extractor_pending: boolean;
+  timing: {
+    tmi_behavior_driver_ms: number;
+    total_ms: number;
+  };
+}
+
+/**
+ * 信息提取器输出
+ */
+export interface InfoExtractorOutput {
+  new_info: string[];
+  reasoning: string;
+}
+
+/**
+ * V3 API 响应类型
+ */
+export interface ManasimReplyResultV3 {
+  facilitator_output: ManasimFacilitatorV3Output;
+  manager_output: {
+    content: string;  // V3: 只有 content，无 strategy/emotional_state
+  };
+  final_content: string;
+  updated_tmi_state: ManasimTMIState;
+  model_used: string;
+}
+
+// TMI 级别显示配置
+export const TMI_LEVEL_LABELS: Record<string, Record<string, string>> = {
+  trust: {
+    guarded: '警惕防御',
+    professional: '职业观望',
+    safe: '心理安全'
+  },
+  mindset: {
+    burden: '视作负担',
+    rationalizing: '理解困境',
+    identity_match: '自我投射'
+  },
+  interest: {
+    loss: '拒斥/亏损',
+    negotiable: '讨价还价',
+    mastery: '掌控/成就'
+  }
+};
+
+export const POSTURE_LABELS: Record<PosturePattern, string> = {
+  polite_wall: '礼貌墙',
+  the_trap: '被动陷阱',
+  the_haggle: '讨价还价',
+  active_ownership: '主动承担'
+};
+
+

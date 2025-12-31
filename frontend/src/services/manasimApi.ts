@@ -1,0 +1,383 @@
+/**
+ * ManaSim API 服务
+ */
+
+import axios from 'axios';
+import {
+  ManasimScenario,
+  ManasimPartner,
+  ManasimConversation,
+  ManasimMessage,
+  ManasimReplyResult,
+  CreateConversationResult,
+  // V2 类型
+  ManasimReplyResultV2,
+  // V3 类型
+  ManasimReplyResultV3,
+  InfoExtractorOutput
+} from '../types/manasim';
+
+// 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
+const getApiBase = () => {
+  if (process.env.REACT_APP_API_URL) {
+    return process.env.REACT_APP_API_URL;
+  }
+  // 使用当前访问的 hostname，自动适配 localhost 和局域网 IP
+  const hostname = window.location.hostname;
+  const base = `http://${hostname}:3001`;
+  console.log('[ManaSim API] 动态获取 Base URL:', base, '(hostname:', hostname, ')');
+  return base;
+};
+
+// 创建 axios 实例，但 baseURL 通过拦截器动态设置
+const api = axios.create({
+  headers: {
+    'Content-Type': 'application/json'
+  },
+  timeout: 30000
+});
+
+// 请求拦截器 - 动态设置 baseURL
+api.interceptors.request.use(
+  (config) => {
+    // 每次请求时动态计算 baseURL
+    const baseURL = `${getApiBase()}/api/manasim`;
+    config.baseURL = baseURL;
+    console.log('[ManaSim API] 请求:', config.method?.toUpperCase(), baseURL + config.url);
+    return config;
+  },
+  (error) => {
+    console.error('[ManaSim API] 请求错误:', error);
+    return Promise.reject(error);
+  }
+);
+
+// 响应拦截器
+api.interceptors.response.use(
+  (response) => {
+    console.log('[ManaSim API] 响应:', response.status, response.config.url);
+    return response;
+  },
+  (error) => {
+    console.error('[ManaSim API] 响应错误:', error.response?.status, error.message);
+    return Promise.reject(error);
+  }
+);
+
+// ============================================================================
+// 场景 API
+// ============================================================================
+
+export const scenarioApi = {
+  /**
+   * 获取所有场景
+   */
+  getAll: () => api.get<{ success: boolean; data: ManasimScenario[] }>('/scenarios'),
+
+  /**
+   * 获取场景详情（含陪练角色）
+   */
+  getById: (id: string) => api.get<{ 
+    success: boolean; 
+    data: { scenario: ManasimScenario; partner: ManasimPartner | null } 
+  }>(`/scenarios/${id}`),
+
+  /**
+   * 创建场景
+   */
+  create: (data: { scenario: Partial<ManasimScenario>; partner?: Partial<ManasimPartner> }) =>
+    api.post<{ success: boolean; data: { id: string } }>('/scenarios', data),
+
+  /**
+   * 更新场景
+   */
+  update: (id: string, data: Partial<ManasimScenario>) =>
+    api.put<{ success: boolean; message: string }>(`/scenarios/${id}`, data),
+
+  /**
+   * 智能生成场景（从文本描述）
+   */
+  generate: (userInput: string, model?: string) =>
+    api.post<{ 
+      success: boolean; 
+      data: { 
+        scenario: Partial<ManasimScenario>; 
+        partner: Partial<ManasimPartner> 
+      } 
+    }>('/scenarios/generate', { user_input: userInput, model }),
+
+  /**
+   * 删除场景
+   */
+  delete: (id: string) => api.delete<{ success: boolean; message: string }>(`/scenarios/${id}`),
+
+  /**
+   * 更新陪练角色
+   */
+  updatePartner: (partnerId: string, data: Partial<ManasimPartner>) =>
+    api.put<{ success: boolean; message: string }>(`/partners/${partnerId}`, data),
+
+  /**
+   * 根据场景生成 TMIP 模型定义
+   */
+  generateTMIP: (scenarioId: string, model?: string) =>
+    api.post<{ success: boolean; data: { tmip: any; rawResponse: string } }>(
+      `/scenarios/${scenarioId}/generate-tmip`, 
+      { model }
+    ),
+
+  /**
+   * 保存场景的 TMIP 定义
+   */
+  saveTMIP: (scenarioId: string, tmip: any) =>
+    api.put<{ success: boolean; message: string }>(`/scenarios/${scenarioId}/tmip`, { tmip })
+};
+
+// ============================================================================
+// 对话 API
+// ============================================================================
+
+export const conversationApi = {
+  /**
+   * 获取所有对话
+   */
+  getAll: () => api.get<{ success: boolean; data: ManasimConversation[] }>('/conversations'),
+
+  /**
+   * 获取对话详情（含消息）
+   */
+  getById: (id: string) => api.get<{ 
+    success: boolean; 
+    data: { conversation: ManasimConversation; messages: ManasimMessage[] } 
+  }>(`/conversations/${id}`),
+
+  /**
+   * 创建对话
+   */
+  create: (data: { scenario_id: string; name?: string }) =>
+    api.post<{ success: boolean; data: CreateConversationResult }>('/conversations', data),
+
+  /**
+   * 发送消息 (V1)
+   */
+  sendMessage: (conversationId: string, data: { content: string; model?: string }) =>
+    api.post<{ success: boolean; data: ManasimReplyResult }>(
+      `/conversations/${conversationId}/messages`,
+      data
+    ),
+
+  /**
+   * 发送消息 (V2 - TMI 状态模型)
+   */
+  sendMessageV2: (conversationId: string, data: { content: string; model?: string }) =>
+    api.post<{ success: boolean; data: ManasimReplyResultV2 }>(
+      `/conversations/${conversationId}/messages/v2`,
+      data
+    ),
+
+  /**
+   * 发送消息 (V3 - 优化版，2次AI调用)
+   */
+  sendMessageV3: (conversationId: string, data: { content: string; model?: string }) =>
+    api.post<{ success: boolean; data: ManasimReplyResultV3 }>(
+      `/conversations/${conversationId}/messages/v3`,
+      data
+    ),
+
+  /**
+   * 发送消息 (V3 流式版) - 使用 AsyncGenerator
+   * 事件类型:
+   * - facilitator_done: Facilitator 完成，包含 TMI 状态更新
+   * - chunk: 流式内容块
+   * - done: 全部完成
+   * - error: 错误
+   */
+  sendMessageV3Stream: async function* (
+    conversationId: string,
+    data: { content: string; model?: string; history_info?: string[] }
+  ): AsyncGenerator<{ 
+    type: 'facilitator_done' | 'chunk' | 'done' | 'error'; 
+    content?: string; 
+    facilitator_output?: any;
+    updated_tmi_state?: any;
+    message?: string;
+    [key: string]: any 
+  }> {
+    const response = await fetch(
+      `${getApiBase()}/api/manasim/conversations/${conversationId}/messages/v3/stream`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error('无法获取响应流');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // 解析 SSE 事件
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // 保留未完成的行
+
+        console.log('[manasimApi] reader.read() 返回, 行数:', lines.length);
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const eventData = JSON.parse(line.slice(6));
+              console.log('[manasimApi] yield 事件:', eventData.type);
+              yield eventData;
+            } catch {
+              // 忽略解析错误
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
+
+  /**
+   * 获取信息提取器结果（V3 轮询用）
+   */
+  getInfoExtractorResult: (conversationId: string) =>
+    api.get<{ success: boolean; pending: boolean; data: InfoExtractorOutput | null }>(
+      `/conversations/${conversationId}/info-extractor`
+    ),
+
+  /**
+   * 发送消息 (V3 流式版 + TTS) - 使用 AsyncGenerator
+   * 事件类型:
+   * - facilitator_done: Facilitator 完成
+   * - text: LLM 文本 token
+   * - chunk: TTS 分块文本
+   * - audio: base64 编码的音频数据
+   * - manasim_done: 全部完成
+   * - error: 错误
+   */
+  sendMessageV3StreamTTS: async function* (
+    conversationId: string,
+    data: { 
+      content: string; 
+      model?: string; 
+      history_info?: string[];
+      tts_config?: {
+        voice_id?: string;
+        model_id?: string;
+        output_format?: string;
+      };
+    }
+  ): AsyncGenerator<{ 
+    type: 'facilitator_done' | 'text' | 'chunk' | 'audio' | 'manasim_done' | 'error'; 
+    content?: string;
+    data?: string; // base64 audio for 'audio' type
+    facilitator_output?: any;
+    updated_tmi_state?: any;
+    message?: string;
+    [key: string]: any 
+  }> {
+    const response = await fetch(
+      `${getApiBase()}/api/manasim/conversations/${conversationId}/messages/v3/stream-tts`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error('无法获取响应流');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // 解析 SSE 事件
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const eventData = JSON.parse(line.slice(6));
+              yield eventData;
+            } catch {
+              // 忽略解析错误
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
+
+  /**
+   * 重新生成最后一条回复
+   */
+  regenerate: (conversationId: string, data?: { model?: string }) =>
+    api.post<{ success: boolean; data: ManasimReplyResult }>(
+      `/conversations/${conversationId}/regenerate`,
+      data || {}
+    ),
+
+  /**
+   * 删除对话
+   */
+  delete: (id: string) => api.delete<{ success: boolean; message: string }>(`/conversations/${id}`)
+};
+
+// ============================================================================
+// 提示词 API
+// ============================================================================
+
+export const promptApi = {
+  /**
+   * 获取所有提示词
+   */
+  getAll: () => api.get<{ success: boolean; data: any[] }>('/prompts'),
+
+  /**
+   * 更新提示词
+   */
+  update: (id: string, data: { template?: string; variables?: string[] }) =>
+    api.put<{ success: boolean; message: string }>(`/prompts/${id}`, data)
+};
+
+// 导出统一的 API 对象
+export const manasimApi = {
+  scenarios: scenarioApi,
+  conversations: conversationApi,
+  prompts: promptApi
+};
+
+
+

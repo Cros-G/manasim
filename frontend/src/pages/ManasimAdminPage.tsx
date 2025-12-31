@@ -1,0 +1,1698 @@
+/**
+ * ManaSim 管理页面
+ * 
+ * 功能：
+ * - 场景管理（创建、编辑、删除）
+ * - 陪练角色管理
+ * - 提示词管理
+ */
+
+import React, { useState, useEffect } from 'react';
+import { 
+  Tabs, Card, Button, Table, Modal, Form, Input, InputNumber, 
+  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select
+} from 'antd';
+import { 
+  PlusOutlined, EditOutlined, DeleteOutlined, 
+  UserOutlined, FileTextOutlined, SettingOutlined,
+  RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined
+} from '@ant-design/icons';
+import { manasimApi } from '../services/manasimApi';
+import type { ManasimScenario, ManasimPartner } from '../types/manasim';
+
+const { TextArea } = Input;
+const { Title, Text } = Typography;
+const { TabPane } = Tabs;
+
+// ============================================================================
+// 场景管理 Tab
+// ============================================================================
+const ScenarioManagement: React.FC = () => {
+  const [scenarios, setScenarios] = useState<ManasimScenario[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingScenario, setEditingScenario] = useState<ManasimScenario | null>(null);
+  const [partnerModalVisible, setPartnerModalVisible] = useState(false);
+  const [editingPartner, setEditingPartner] = useState<ManasimPartner | null>(null);
+  const [currentScenarioId, setCurrentScenarioId] = useState<string | null>(null);
+  const [form] = Form.useForm();
+  const [partnerForm] = Form.useForm();
+  
+  // 智能创建相关状态
+  const [aiModalVisible, setAiModalVisible] = useState(false);
+  const [aiInput, setAiInput] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [generatedPartner, setGeneratedPartner] = useState<Partial<ManasimPartner> | null>(null);
+
+  // 场景详情弹窗状态
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [detailScenario, setDetailScenario] = useState<ManasimScenario | null>(null);
+  const [detailPartner, setDetailPartner] = useState<ManasimPartner | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [tmipGenerating, setTmipGenerating] = useState(false);
+  const [tmipSaving, setTmipSaving] = useState(false);
+  const [editingTmip, setEditingTmip] = useState<any>(null);
+  
+  // 场景栏编辑状态
+  const [scenarioEditMode, setScenarioEditMode] = useState(false);
+  const [scenarioEditData, setScenarioEditData] = useState<Partial<ManasimScenario> | null>(null);
+  const [scenarioSaving, setScenarioSaving] = useState(false);
+  
+  // 角色栏编辑状态
+  const [partnerEditMode, setPartnerEditMode] = useState(false);
+  const [partnerEditData, setPartnerEditData] = useState<Partial<ManasimPartner> | null>(null);
+  const [partnerSaving, setPartnerSaving] = useState(false);
+  
+  // TMIP 编辑模式状态
+  const [tmipEditMode, setTmipEditMode] = useState(false);
+  
+  // 手动创建模式（用三栏布局创建新场景）
+  const [isCreateMode, setIsCreateMode] = useState(false);
+  const [createSaving, setCreateSaving] = useState(false);
+
+  const loadScenarios = async () => {
+    try {
+      setLoading(true);
+      console.log('[ManaSim] 开始加载场景列表...');
+      const response = await manasimApi.scenarios.getAll();
+      console.log('[ManaSim] API 响应:', response);
+      console.log('[ManaSim] response.data:', response.data);
+      console.log('[ManaSim] response.data?.data:', response.data?.data);
+      const scenariosData = response.data?.data || [];
+      console.log('[ManaSim] 设置场景列表，数量:', scenariosData.length);
+      setScenarios(scenariosData);
+    } catch (error) {
+      console.error('[ManaSim] 加载场景失败:', error);
+      message.error('加载场景列表失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadScenarios();
+  }, []);
+
+  // 手动创建 - 打开空白三栏布局
+  const handleCreateScenario = () => {
+    // 初始化空白场景数据
+    const emptyScenario: Partial<ManasimScenario> = {
+      task_title: '',
+      background: '',
+      background_thirdperson: '',
+      learner_goal: '',
+      key_strategies: '',
+      ai_partner_intro: '',
+      is_active: true
+    };
+    // 初始化空白角色数据
+    const emptyPartner: Partial<ManasimPartner> = {
+      name: '',
+      age: 30,
+      position: '',
+      career_length: '',
+      tenure: '',
+      bio: '',
+      leader_role: '',
+      verbal_language_styles: '',
+      non_verbal_language_styles: '',
+      first_line: ''
+    };
+    
+    // 🔥 先关闭弹窗，清除所有状态
+    setDetailModalVisible(false);
+    
+    // 重置所有状态
+    setDetailScenario(null);
+    setDetailPartner(null);
+    setEditingTmip(null);
+    setScenarioEditMode(false);
+    setScenarioEditData(null);
+    setPartnerEditMode(false);
+    setPartnerEditData(null);
+    setTmipEditMode(false);
+    
+    // 使用 setTimeout 确保状态更新后再打开弹窗
+    setTimeout(() => {
+      // 设置为创建模式
+      setIsCreateMode(true);
+      
+      // 直接进入编辑模式
+      setScenarioEditMode(true);
+      setScenarioEditData(emptyScenario);
+      setPartnerEditMode(true);
+      setPartnerEditData(emptyPartner);
+      
+      // 打开三栏弹窗
+      setDetailModalVisible(true);
+    }, 0);
+  };
+
+  const handleDeleteScenario = async (id: string) => {
+    try {
+      await manasimApi.scenarios.delete(id);
+      message.success('场景删除成功');
+      loadScenarios();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '删除失败');
+    }
+  };
+
+  // 智能生成场景
+  const handleAiGenerate = async () => {
+    if (!aiInput.trim() || aiInput.trim().length < 10) {
+      message.warning('请输入至少10个字符的场景描述');
+      return;
+    }
+
+    try {
+      setAiGenerating(true);
+      const response = await manasimApi.scenarios.generate(aiInput);
+      const { scenario, partner } = response.data?.data || {};
+
+      if (scenario) {
+        // 关闭 AI 弹窗
+        setAiModalVisible(false);
+        setAiInput('');
+
+        // 保存生成的 partner 数据
+        setGeneratedPartner(partner || null);
+
+        // 填充场景表单并打开
+        setEditingScenario(null);
+        form.setFieldsValue(scenario);
+        setModalVisible(true);
+
+        message.success('场景生成成功，请检查并保存');
+      }
+    } catch (error: any) {
+      message.error(error.response?.data?.message || 'AI 生成失败，请重试');
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  // 保存场景（支持同时创建陪练角色）
+  const handleSaveScenarioWithPartner = async (values: any) => {
+    try {
+      if (editingScenario) {
+        await manasimApi.scenarios.update(editingScenario.id, values);
+        message.success('场景更新成功');
+      } else {
+        // 创建新场景，如果有生成的 partner 则一起创建
+        const createData: { scenario: any; partner?: any } = { scenario: values };
+        if (generatedPartner) {
+          createData.partner = generatedPartner;
+        }
+        await manasimApi.scenarios.create(createData);
+        message.success(generatedPartner ? '场景和陪练角色创建成功' : '场景创建成功');
+        setGeneratedPartner(null);
+      }
+      setModalVisible(false);
+      loadScenarios();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '操作失败');
+    }
+  };
+
+  // 查看场景详情（三栏布局）
+  const handleViewDetail = async (scenarioId: string) => {
+    try {
+      // 🔥 关键：重置所有编辑状态，确保显示查看模式
+      setIsCreateMode(false);
+      setScenarioEditMode(false);
+      setScenarioEditData(null);
+      setPartnerEditMode(false);
+      setPartnerEditData(null);
+      setTmipEditMode(false);
+      
+      setDetailLoading(true);
+      setDetailModalVisible(true);
+      const response = await manasimApi.scenarios.getById(scenarioId);
+      const { scenario, partner } = response.data?.data || {};
+      setDetailScenario(scenario);
+      setDetailPartner(partner);
+      setEditingTmip(scenario?.tmip_definition || null);
+    } catch (error) {
+      message.error('加载场景详情失败');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  // AI 生成 TMIP
+  const handleGenerateTMIP = async () => {
+    if (!detailScenario) return;
+    try {
+      setTmipGenerating(true);
+      const response = await manasimApi.scenarios.generateTMIP(detailScenario.id);
+      const { tmip } = response.data?.data || {};
+      if (tmip) {
+        setEditingTmip(tmip);
+        message.success('TMIP 生成成功，请检查并保存');
+      }
+    } catch (error: any) {
+      message.error(error.response?.data?.message || 'TMIP 生成失败');
+    } finally {
+      setTmipGenerating(false);
+    }
+  };
+
+  // 保存 TMIP
+  const handleSaveTMIP = async () => {
+    if (!detailScenario || !editingTmip) return;
+    try {
+      setTmipSaving(true);
+      await manasimApi.scenarios.saveTMIP(detailScenario.id, editingTmip);
+      message.success('TMIP 保存成功');
+      // 刷新详情并同步 editingTmip
+      const response = await manasimApi.scenarios.getById(detailScenario.id);
+      const updatedScenario = response.data?.data?.scenario;
+      setDetailScenario(updatedScenario);
+      // 关键：同步更新 editingTmip（从保存后的数据）
+      if (updatedScenario?.tmip_definition) {
+        setEditingTmip(updatedScenario.tmip_definition);
+      }
+      loadScenarios();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || 'TMIP 保存失败');
+    } finally {
+      setTmipSaving(false);
+    }
+  };
+
+  // 场景编辑 - 进入编辑模式
+  const handleScenarioEdit = () => {
+    if (detailScenario) {
+      setScenarioEditData({ ...detailScenario });
+      setScenarioEditMode(true);
+    }
+  };
+
+  // 场景编辑 - 取消
+  const handleScenarioCancelEdit = () => {
+    setScenarioEditMode(false);
+    setScenarioEditData(null);
+  };
+
+  // 场景编辑 - 保存
+  const handleScenarioSave = async () => {
+    if (!detailScenario || !scenarioEditData) return;
+    try {
+      setScenarioSaving(true);
+      await manasimApi.scenarios.update(detailScenario.id, scenarioEditData);
+      message.success('场景保存成功');
+      // 刷新数据
+      const response = await manasimApi.scenarios.getById(detailScenario.id);
+      const { scenario, partner } = response.data?.data || {};
+      setDetailScenario(scenario);
+      setDetailPartner(partner);
+      setScenarioEditMode(false);
+      setScenarioEditData(null);
+      loadScenarios();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '保存失败');
+    } finally {
+      setScenarioSaving(false);
+    }
+  };
+
+  // 角色编辑 - 进入编辑模式
+  const handlePartnerEdit = () => {
+    if (detailPartner) {
+      setPartnerEditData({ ...detailPartner });
+      setPartnerEditMode(true);
+    }
+  };
+
+  // 角色编辑 - 取消
+  const handlePartnerCancelEdit = () => {
+    setPartnerEditMode(false);
+    setPartnerEditData(null);
+  };
+
+  // 角色编辑 - 保存
+  const handlePartnerSave = async () => {
+    if (!detailPartner || !partnerEditData) return;
+    try {
+      setPartnerSaving(true);
+      await manasimApi.scenarios.updatePartner(detailPartner.id, partnerEditData);
+      message.success('角色保存成功');
+      // 刷新数据
+      if (detailScenario) {
+        const response = await manasimApi.scenarios.getById(detailScenario.id);
+        const { scenario, partner } = response.data?.data || {};
+        setDetailScenario(scenario);
+        setDetailPartner(partner);
+      }
+      setPartnerEditMode(false);
+      setPartnerEditData(null);
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '保存失败');
+    } finally {
+      setPartnerSaving(false);
+    }
+  };
+
+  // TMIP 编辑 - 进入编辑模式
+  const handleTmipEdit = () => {
+    setTmipEditMode(true);
+  };
+
+  // TMIP 编辑 - 取消
+  const handleTmipCancelEdit = () => {
+    // 恢复原始数据
+    if (detailScenario?.tmip_definition) {
+      setEditingTmip(JSON.parse(JSON.stringify(detailScenario.tmip_definition)));
+    }
+    setTmipEditMode(false);
+  };
+
+  // TMIP 编辑 - 更新维度定义
+  const updateTmipDimDefinition = (dimKey: string, newDefinition: string) => {
+    if (!editingTmip) return;
+    setEditingTmip({
+      ...editingTmip,
+      [dimKey]: { ...editingTmip[dimKey], definition: newDefinition }
+    });
+  };
+
+  // TMIP 编辑 - 更新级别
+  const updateTmipLevel = (dimKey: string, levelIndex: number, field: string, value: any) => {
+    if (!editingTmip) return;
+    const newLevels = [...(editingTmip[dimKey]?.levels || [])];
+    newLevels[levelIndex] = { ...newLevels[levelIndex], [field]: value };
+    setEditingTmip({
+      ...editingTmip,
+      [dimKey]: { ...editingTmip[dimKey], levels: newLevels }
+    });
+  };
+
+  // TMIP 编辑 - 添加级别
+  const addTmipLevel = (dimKey: string) => {
+    if (!editingTmip) return;
+    const newLevels = [...(editingTmip[dimKey]?.levels || []), { label: '', description: '', typical_triggers: [] }];
+    setEditingTmip({
+      ...editingTmip,
+      [dimKey]: { ...editingTmip[dimKey], levels: newLevels }
+    });
+  };
+
+  // TMIP 编辑 - 删除级别
+  const removeTmipLevel = (dimKey: string, levelIndex: number) => {
+    if (!editingTmip) return;
+    const newLevels = editingTmip[dimKey]?.levels?.filter((_: any, i: number) => i !== levelIndex) || [];
+    setEditingTmip({
+      ...editingTmip,
+      [dimKey]: { ...editingTmip[dimKey], levels: newLevels }
+    });
+  };
+
+  // TMIP 编辑 - 更新姿态模式
+  const updateTmipPosture = (postureIndex: number, field: string, value: string) => {
+    if (!editingTmip?.posture_patterns?.patterns) return;
+    const newPatterns = [...editingTmip.posture_patterns.patterns];
+    newPatterns[postureIndex] = { ...newPatterns[postureIndex], [field]: value };
+    setEditingTmip({
+      ...editingTmip,
+      posture_patterns: { ...editingTmip.posture_patterns, patterns: newPatterns }
+    });
+  };
+
+  // TMIP 编辑 - 添加姿态模式
+  const addTmipPosture = () => {
+    if (!editingTmip) return;
+    const newPatterns = [...(editingTmip.posture_patterns?.patterns || []), { name: '', tmi_context: '', behavior_guide: '' }];
+    setEditingTmip({
+      ...editingTmip,
+      posture_patterns: { ...editingTmip.posture_patterns, patterns: newPatterns }
+    });
+  };
+
+  // TMIP 编辑 - 删除姿态模式
+  const removeTmipPosture = (postureIndex: number) => {
+    if (!editingTmip?.posture_patterns?.patterns) return;
+    const newPatterns = editingTmip.posture_patterns.patterns.filter((_: any, i: number) => i !== postureIndex);
+    setEditingTmip({
+      ...editingTmip,
+      posture_patterns: { ...editingTmip.posture_patterns, patterns: newPatterns }
+    });
+  };
+
+  // TMIP 编辑 - 更新初始状态
+  const updateTmipInitialState = (dimKey: string, value: string) => {
+    if (!editingTmip) return;
+    setEditingTmip({
+      ...editingTmip,
+      initial_state: { ...editingTmip.initial_state, [dimKey]: value }
+    });
+  };
+
+  // TMIP 编辑 - 获取维度的级别选项（用于初始状态下拉框）
+  const getDimensionLevelOptions = (dimKey: string) => {
+    if (!editingTmip?.[dimKey]?.levels) return [];
+    return editingTmip[dimKey].levels.map((lv: any) => ({ label: `${lv.label} - ${lv.description}`, value: lv.label }));
+  };
+
+  // 创建模式 - 保存所有数据
+  const handleCreateSave = async () => {
+    if (!scenarioEditData?.task_title) {
+      message.warning('请填写场景标题');
+      return;
+    }
+    if (!scenarioEditData?.background) {
+      message.warning('请填写背景描述');
+      return;
+    }
+    if (!scenarioEditData?.learner_goal) {
+      message.warning('请填写学员目标');
+      return;
+    }
+    
+    try {
+      setCreateSaving(true);
+      
+      // 构建创建数据
+      const createData: { scenario: any; partner?: any } = {
+        scenario: {
+          ...scenarioEditData,
+          tmip_definition: editingTmip || null
+        }
+      };
+      
+      // 如果角色数据有填写，也一起创建
+      if (partnerEditData?.name) {
+        createData.partner = partnerEditData;
+      }
+      
+      await manasimApi.scenarios.create(createData);
+      message.success('场景创建成功');
+      
+      // 关闭弹窗并重置状态
+      setDetailModalVisible(false);
+      setIsCreateMode(false);
+      setScenarioEditMode(false);
+      setScenarioEditData(null);
+      setPartnerEditMode(false);
+      setPartnerEditData(null);
+      setTmipEditMode(false);
+      setEditingTmip(null);
+      
+      // 刷新列表
+      loadScenarios();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '创建失败');
+    } finally {
+      setCreateSaving(false);
+    }
+  };
+
+  const columns = [
+    {
+      title: '场景标题',
+      dataIndex: 'task_title',
+      key: 'task_title',
+      width: 200
+    },
+    {
+      title: '学员目标',
+      dataIndex: 'learner_goal',
+      key: 'learner_goal',
+      ellipsis: true
+    },
+    {
+      title: 'TMIP',
+      key: 'tmip',
+      width: 80,
+      render: (_: any, record: ManasimScenario) => (
+        record.tmip_definition ? 
+          <Tag color="green">已配置</Tag> : 
+          <Tag color="default">未配置</Tag>
+      )
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 160,
+      render: (_: any, record: ManasimScenario) => (
+        <Space>
+          <Button 
+            icon={<EyeOutlined />} 
+            size="small"
+            type="primary"
+            onClick={() => handleViewDetail(record.id)}
+          >
+            详情
+          </Button>
+          <Popconfirm
+            title="确定要删除这个场景吗？"
+            onConfirm={() => handleDeleteScenario(record.id)}
+          >
+            <Button icon={<DeleteOutlined />} size="small" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      )
+    }
+  ];
+
+  return (
+    <>
+      <Card
+        title="场景管理"
+        extra={
+          <Space>
+            <Button 
+              type="primary" 
+              icon={<ThunderboltOutlined />} 
+              onClick={() => setAiModalVisible(true)}
+              style={{ background: '#722ed1', borderColor: '#722ed1' }}
+            >
+              智能创建
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateScenario}>
+              手动创建
+            </Button>
+          </Space>
+        }
+      >
+        <Table
+          dataSource={scenarios}
+          columns={columns}
+          rowKey="id"
+          loading={loading}
+          pagination={{ pageSize: 10 }}
+        />
+      </Card>
+
+      {/* 场景编辑弹窗 */}
+      <Modal
+        title={editingScenario ? '编辑场景' : '创建场景'}
+        open={modalVisible}
+        onCancel={() => setModalVisible(false)}
+        footer={null}
+        width={700}
+      >
+        <Form form={form} layout="vertical" onFinish={handleSaveScenarioWithPartner}>
+          <Form.Item
+            name="task_title"
+            label="场景标题"
+            rules={[{ required: true, message: '请输入场景标题' }]}
+          >
+            <Input placeholder="如：分配额外任务" />
+          </Form.Item>
+
+          <Form.Item
+            name="background"
+            label="背景描述（展示给学员）"
+            rules={[{ required: true, message: '请输入背景描述' }]}
+          >
+            <TextArea rows={4} placeholder="描述场景背景..." />
+          </Form.Item>
+
+          <Form.Item
+            name="background_thirdperson"
+            label="背景描述（第三人称，给 Facilitator）"
+            rules={[{ required: true, message: '请输入第三人称背景' }]}
+          >
+            <TextArea rows={4} placeholder="第三人称描述..." />
+          </Form.Item>
+
+          <Form.Item
+            name="learner_goal"
+            label="学员目标"
+            rules={[{ required: true, message: '请输入学员目标' }]}
+          >
+            <TextArea rows={2} placeholder="学员需要达成的目标..." />
+          </Form.Item>
+
+          <Form.Item name="key_strategies" label="关键策略（展示给学员）">
+            <TextArea rows={3} placeholder="1. 先听后说&#10;2. 表达理解..." />
+          </Form.Item>
+
+          <Form.Item name="ai_partner_intro" label="对话角色介绍">
+            <TextArea rows={2} placeholder="你的下属小李..." />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+            <Space>
+              <Button onClick={() => setModalVisible(false)}>取消</Button>
+              <Button type="primary" htmlType="submit">保存</Button>
+            </Space>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 陪练角色编辑弹窗 */}
+      <Modal
+        title="编辑陪练角色"
+        open={partnerModalVisible}
+        onCancel={() => setPartnerModalVisible(false)}
+        footer={null}
+        width={800}
+      >
+        <Form 
+          form={partnerForm} 
+          layout="vertical" 
+          onFinish={async (values) => {
+            try {
+              // 解析 JSON 字段
+              const partnerData = {
+                ...values,
+                key_behaviours: JSON.parse(values.key_behaviours || '[]'),
+                negative_behaviours: JSON.parse(values.negative_behaviours || '[]'),
+                initial_status: JSON.parse(values.initial_status || '{}')
+              };
+              
+              if (editingPartner) {
+                // 更新现有陪练角色
+                await manasimApi.scenarios.updatePartner(editingPartner.id, partnerData);
+                message.success('陪练角色更新成功');
+              } else if (currentScenarioId) {
+                // 创建新陪练角色
+                await manasimApi.scenarios.create({
+                  scenario: { id: currentScenarioId },
+                  partner: partnerData
+                });
+                message.success('陪练角色创建成功');
+              }
+              setPartnerModalVisible(false);
+            } catch (error: any) {
+              if (error instanceof SyntaxError) {
+                message.error('JSON 格式错误，请检查');
+              } else {
+                message.error(error.response?.data?.message || '操作失败');
+              }
+            }
+          }}
+        >
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <Form.Item name="name" label="姓名" rules={[{ required: true }]}>
+              <Input placeholder="小李" />
+            </Form.Item>
+            <Form.Item name="age" label="年龄">
+              <InputNumber min={18} max={65} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="position" label="职位">
+              <Input placeholder="高级工程师" />
+            </Form.Item>
+            <Form.Item name="career_length" label="工龄">
+              <Input placeholder="5年" />
+            </Form.Item>
+            <Form.Item name="tenure" label="司龄">
+              <Input placeholder="3年" />
+            </Form.Item>
+            <Form.Item name="first_line" label="开场白">
+              <Input placeholder="领导，您找我？" />
+            </Form.Item>
+          </div>
+
+          <Form.Item name="bio" label="角色说明" rules={[{ required: true }]}>
+            <TextArea rows={3} placeholder="描述角色的性格、特点..." />
+          </Form.Item>
+
+          <Form.Item name="leader_role" label="对领导的看法">
+            <TextArea rows={2} placeholder="从角色视角描述对领导的看法..." />
+          </Form.Item>
+
+          <Form.Item name="verbal_language_styles" label="语言风格">
+            <TextArea rows={2} placeholder="简洁直接，偶尔会有些较真..." />
+          </Form.Item>
+
+          <Form.Item name="non_verbal_language_styles" label="非语言表达风格">
+            <TextArea rows={2} placeholder="表情变化细微，通过肢体语言表达情绪..." />
+          </Form.Item>
+
+          <Form.Item 
+            name="key_behaviours" 
+            label="正向关键行为 (JSON)"
+            extra="参考 KBs_example.md 格式"
+          >
+            <TextArea rows={8} placeholder='[{"id": "PKB1", "name": "释义确认", "levels": [...]}]' />
+          </Form.Item>
+
+          <Form.Item 
+            name="negative_behaviours" 
+            label="负向关键行为 (JSON)"
+          >
+            <TextArea rows={4} placeholder='[{"id": "NKB_强压命令", "name": "强压命令", ...}]' />
+          </Form.Item>
+
+          <Form.Item 
+            name="initial_status" 
+            label="初始状态 (JSON)"
+          >
+            <TextArea rows={3} placeholder='{"trust_level": 3, "emotional_state": "中立", "concerns": []}' />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+            <Space>
+              <Button onClick={() => setPartnerModalVisible(false)}>取消</Button>
+              <Button type="primary" htmlType="submit">保存</Button>
+            </Space>
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 智能创建弹窗 */}
+      <Modal
+        title={
+          <Space>
+            <RobotOutlined style={{ color: '#722ed1' }} />
+            <span>智能创建场景</span>
+          </Space>
+        }
+        open={aiModalVisible}
+        onCancel={() => {
+          setAiModalVisible(false);
+          setAiInput('');
+        }}
+        footer={null}
+        width={700}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Text type="secondary">
+            请输入场景描述文本，AI 会自动生成场景配置和陪练角色信息。
+          </Text>
+        </div>
+        
+        <TextArea
+          value={aiInput}
+          onChange={(e) => setAiInput(e.target.value)}
+          placeholder={`示例输入：
+
+你是一个刚上任半年的部门经理，手下有一个叫小王的资深员工。小王今年35岁，在公司工作了8年，技术能力很强，但最近公司要推行一个新的项目管理系统，需要他带头学习和推广。小王对此有些抵触，觉得现有的流程已经很顺了，没必要折腾。
+
+你需要说服他接受这个任务...`}
+          rows={12}
+          style={{ marginBottom: 16 }}
+          disabled={aiGenerating}
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            💡 提示：描述越详细，生成效果越好
+          </Text>
+          <Space>
+            <Button onClick={() => setAiModalVisible(false)} disabled={aiGenerating}>
+              取消
+            </Button>
+            <Button 
+              type="primary" 
+              icon={<ThunderboltOutlined />}
+              onClick={handleAiGenerate}
+              loading={aiGenerating}
+              style={{ background: '#722ed1', borderColor: '#722ed1' }}
+            >
+              {aiGenerating ? '生成中...' : '生成场景'}
+            </Button>
+          </Space>
+        </div>
+      </Modal>
+
+      {/* 场景详情弹窗（三栏布局） */}
+      <Modal
+        title={
+          <Space>
+            <FileTextOutlined style={{ color: isCreateMode ? '#52c41a' : '#1890ff' }} />
+            <span>{isCreateMode ? '手动创建场景' : '场景详情'}</span>
+            {!isCreateMode && detailScenario && <Tag color="blue">{detailScenario.task_title}</Tag>}
+          </Space>
+        }
+        open={detailModalVisible}
+        onCancel={() => {
+          setDetailModalVisible(false);
+          setDetailScenario(null);
+          setDetailPartner(null);
+          setEditingTmip(null);
+          // 重置编辑状态
+          setScenarioEditMode(false);
+          setScenarioEditData(null);
+          setPartnerEditMode(false);
+          setPartnerEditData(null);
+          setTmipEditMode(false);
+          // 重置创建模式
+          setIsCreateMode(false);
+        }}
+        footer={isCreateMode ? (
+          <div style={{ textAlign: 'right' }}>
+            <Space>
+              <Button onClick={() => setDetailModalVisible(false)}>取消</Button>
+              <Button type="primary" onClick={handleCreateSave} loading={createSaving}>
+                创建场景
+              </Button>
+            </Space>
+          </div>
+        ) : null}
+        width={1200}
+        style={{ top: 20 }}
+      >
+        {detailLoading && !isCreateMode ? (
+          <div style={{ textAlign: 'center', padding: 50 }}>
+            <Spin size="large" />
+          </div>
+        ) : (
+          <Row gutter={16}>
+            {/* 场景信息栏 */}
+            <Col span={8}>
+              <Card 
+                title={<><FileTextOutlined /> 场景信息</>} 
+                size="small"
+                style={{ height: '100%' }}
+                extra={
+                  isCreateMode ? null : (
+                    scenarioEditMode ? (
+                      <Space size="small">
+                        <Button size="small" onClick={handleScenarioCancelEdit}>取消</Button>
+                        <Button size="small" type="primary" onClick={handleScenarioSave} loading={scenarioSaving}>保存</Button>
+                      </Space>
+                    ) : (
+                      <Button size="small" icon={<EditOutlined />} onClick={handleScenarioEdit}>编辑</Button>
+                    )
+                  )
+                }
+              >
+                {(detailScenario || isCreateMode) && (
+                  <div style={{ maxHeight: 650, overflow: 'auto' }}>
+                    {scenarioEditMode && scenarioEditData ? (
+                      /* 编辑模式 */
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>标题</Text>
+                          <Input 
+                            size="small"
+                            value={scenarioEditData.task_title || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, task_title: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>状态</Text>
+                          <div>
+                            <Switch 
+                              checked={scenarioEditData.is_active} 
+                              onChange={(checked) => setScenarioEditData({ ...scenarioEditData, is_active: checked })}
+                              checkedChildren="激活" 
+                              unCheckedChildren="停用"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>背景描述（给学员）</Text>
+                          <TextArea 
+                            rows={3}
+                            value={scenarioEditData.background || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, background: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>背景描述（第三人称，给Facilitator）</Text>
+                          <TextArea 
+                            rows={3}
+                            value={scenarioEditData.background_thirdperson || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, background_thirdperson: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>学员目标</Text>
+                          <TextArea 
+                            rows={2}
+                            value={scenarioEditData.learner_goal || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, learner_goal: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
+                          <TextArea 
+                            rows={2}
+                            value={scenarioEditData.key_strategies || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, key_strategies: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
+                          <TextArea 
+                            rows={2}
+                            value={scenarioEditData.ai_partner_intro || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, ai_partner_intro: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                      </Space>
+                    ) : detailScenario ? (
+                      /* 查看模式 */
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>标题</Text>
+                          <div style={{ fontSize: 14, fontWeight: 500 }}>{detailScenario.task_title}</div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>状态</Text>
+                          <div>
+                            <Tag color={detailScenario.is_active ? 'green' : 'default'}>
+                              {detailScenario.is_active ? '激活' : '停用'}
+                            </Tag>
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>背景描述（给学员）</Text>
+                          <div style={{ 
+                            background: '#f5f5f5', 
+                            padding: 8, 
+                            borderRadius: 4,
+                            maxHeight: 120,
+                            overflow: 'auto',
+                            fontSize: 12,
+                            lineHeight: 1.5
+                          }}>
+                            {detailScenario.background}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>背景描述（第三人称，给Facilitator）</Text>
+                          <div style={{ 
+                            background: '#fff7e6', 
+                            padding: 8, 
+                            borderRadius: 4,
+                            maxHeight: 120,
+                            overflow: 'auto',
+                            fontSize: 12,
+                            lineHeight: 1.5
+                          }}>
+                            {detailScenario.background_thirdperson || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>学员目标</Text>
+                          <div style={{ 
+                            background: '#e6f7ff', 
+                            padding: 8, 
+                            borderRadius: 4,
+                            fontSize: 12,
+                            lineHeight: 1.5
+                          }}>
+                            {detailScenario.learner_goal}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
+                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                            {detailScenario.key_strategies || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
+                          <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic' }}>
+                            {detailScenario.ai_partner_intro || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 8, marginTop: 4 }}>
+                          <Text type="secondary" style={{ fontSize: 11 }}>
+                            创建: {new Date(detailScenario.created_at).toLocaleString()}
+                          </Text>
+                          <br />
+                          <Text type="secondary" style={{ fontSize: 11 }}>
+                            更新: {new Date(detailScenario.updated_at).toLocaleString()}
+                          </Text>
+                        </div>
+                      </Space>
+                    ) : null}
+                  </div>
+                )}
+              </Card>
+            </Col>
+
+            {/* 角色信息栏 */}
+            <Col span={8}>
+              <Card 
+                title={<><UserOutlined /> 角色信息</>} 
+                size="small"
+                style={{ height: '100%' }}
+                extra={
+                  isCreateMode ? null : (
+                    detailPartner ? (
+                      partnerEditMode ? (
+                        <Space size="small">
+                          <Button size="small" onClick={handlePartnerCancelEdit}>取消</Button>
+                          <Button size="small" type="primary" onClick={handlePartnerSave} loading={partnerSaving}>保存</Button>
+                        </Space>
+                      ) : (
+                        <Button size="small" icon={<EditOutlined />} onClick={handlePartnerEdit}>编辑</Button>
+                      )
+                    ) : null
+                  )
+                }
+              >
+                {(detailPartner || isCreateMode) ? (
+                  <div style={{ maxHeight: 650, overflow: 'auto' }}>
+                    {(partnerEditMode && partnerEditData) ? (
+                      /* 编辑模式 */
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <Row gutter={8}>
+                          <Col span={8}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>姓名</Text>
+                            <Input 
+                              size="small"
+                              value={partnerEditData.name || ''} 
+                              onChange={(e) => setPartnerEditData({ ...partnerEditData, name: e.target.value })}
+                            />
+                          </Col>
+                          <Col span={8}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>年龄</Text>
+                            <InputNumber 
+                              size="small"
+                              style={{ width: '100%' }}
+                              value={partnerEditData.age} 
+                              onChange={(val) => setPartnerEditData({ ...partnerEditData, age: val || 0 })}
+                            />
+                          </Col>
+                          <Col span={8}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>职位</Text>
+                            <Input 
+                              size="small"
+                              value={partnerEditData.position || ''} 
+                              onChange={(e) => setPartnerEditData({ ...partnerEditData, position: e.target.value })}
+                            />
+                          </Col>
+                        </Row>
+                        <Row gutter={8}>
+                          <Col span={12}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>工龄</Text>
+                            <Input 
+                              size="small"
+                              value={partnerEditData.career_length || ''} 
+                              onChange={(e) => setPartnerEditData({ ...partnerEditData, career_length: e.target.value })}
+                            />
+                          </Col>
+                          <Col span={12}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>司龄</Text>
+                            <Input 
+                              size="small"
+                              value={partnerEditData.tenure || ''} 
+                              onChange={(e) => setPartnerEditData({ ...partnerEditData, tenure: e.target.value })}
+                            />
+                          </Col>
+                        </Row>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>角色说明</Text>
+                          <TextArea 
+                            rows={2}
+                            value={partnerEditData.bio || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, bio: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>对领导的看法</Text>
+                          <TextArea 
+                            rows={2}
+                            value={partnerEditData.leader_role || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, leader_role: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>语言风格</Text>
+                          <TextArea 
+                            rows={2}
+                            value={partnerEditData.verbal_language_styles || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, verbal_language_styles: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>非语言表达风格</Text>
+                          <TextArea 
+                            rows={2}
+                            value={partnerEditData.non_verbal_language_styles || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, non_verbal_language_styles: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>开场白</Text>
+                          <TextArea 
+                            rows={2}
+                            value={partnerEditData.first_line || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, first_line: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                      </Space>
+                    ) : detailPartner ? (
+                      /* 查看模式 */
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>基本信息</Text>
+                          <div style={{ fontSize: 13 }}>
+                            <Text strong>{detailPartner.name}</Text>
+                            <Text type="secondary" style={{ marginLeft: 8 }}>
+                              {detailPartner.age}岁 · {detailPartner.position}
+                            </Text>
+                          </div>
+                          <div style={{ fontSize: 12, color: '#666' }}>
+                            工龄: {detailPartner.career_length} · 司龄: {detailPartner.tenure}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>角色说明</Text>
+                          <div style={{ 
+                            background: '#f5f5f5', 
+                            padding: 8, 
+                            borderRadius: 4,
+                            maxHeight: 100,
+                            overflow: 'auto',
+                            fontSize: 12,
+                            lineHeight: 1.5
+                          }}>
+                            {detailPartner.bio}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>对领导的看法</Text>
+                          <div style={{ 
+                            background: '#fff7e6', 
+                            padding: 8, 
+                            borderRadius: 4,
+                            fontSize: 12,
+                            lineHeight: 1.5
+                          }}>
+                            {detailPartner.leader_role || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>语言风格</Text>
+                          <div style={{ fontSize: 12 }}>{detailPartner.verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>非语言表达风格</Text>
+                          <div style={{ fontSize: 12 }}>{detailPartner.non_verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>开场白</Text>
+                          <div style={{ 
+                            fontStyle: 'italic', 
+                            fontSize: 12,
+                            color: '#555',
+                            background: '#f6ffed',
+                            padding: 8,
+                            borderRadius: 4
+                          }}>
+                            "{detailPartner.first_line}"
+                          </div>
+                        </div>
+                        {detailPartner.key_behaviours && detailPartner.key_behaviours.length > 0 && (
+                          <div>
+                            <Text type="secondary" style={{ fontSize: 12 }}>正向关键行为 ({detailPartner.key_behaviours.length})</Text>
+                            <div style={{ fontSize: 11, color: '#666' }}>
+                              {detailPartner.key_behaviours.map((kb: any) => kb.name).join('、')}
+                            </div>
+                          </div>
+                        )}
+                        {detailPartner.negative_behaviours && detailPartner.negative_behaviours.length > 0 && (
+                          <div>
+                            <Text type="secondary" style={{ fontSize: 12 }}>负向关键行为 ({detailPartner.negative_behaviours.length})</Text>
+                            <div style={{ fontSize: 11, color: '#ff4d4f' }}>
+                              {detailPartner.negative_behaviours.map((nb: any) => nb.name).join('、')}
+                            </div>
+                          </div>
+                        )}
+                      </Space>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Text type="secondary">暂无角色信息</Text>
+                )}
+              </Card>
+            </Col>
+
+            {/* TMIP 模型栏 */}
+            <Col span={8}>
+              <Card 
+                title={
+                  <Space>
+                    <RobotOutlined style={{ color: '#722ed1' }} />
+                    <span>TMIP 模型</span>
+                  </Space>
+                }
+                size="small"
+                extra={
+                  isCreateMode ? (
+                    // 创建模式下不显示AI生成和保存按钮（TMIP会随场景一起创建）
+                    <Text type="secondary" style={{ fontSize: 11 }}>创建场景后可配置</Text>
+                  ) : (
+                    <Space size="small">
+                      <Button 
+                        size="small" 
+                        icon={<ThunderboltOutlined />}
+                        onClick={handleGenerateTMIP}
+                        loading={tmipGenerating}
+                        style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                      >
+                        AI生成
+                      </Button>
+                      {editingTmip && (
+                        tmipEditMode ? (
+                          <>
+                            <Button size="small" onClick={handleTmipCancelEdit}>取消</Button>
+                            <Button size="small" type="primary" onClick={handleSaveTMIP} loading={tmipSaving}>保存</Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button size="small" icon={<EditOutlined />} onClick={handleTmipEdit}>编辑</Button>
+                            <Button size="small" type="primary" onClick={handleSaveTMIP} loading={tmipSaving}>保存</Button>
+                          </>
+                        )
+                      )}
+                    </Space>
+                  )
+                }
+              >
+                <div style={{ maxHeight: 600, overflow: 'auto' }}>
+                  {editingTmip ? (
+                    <Space direction="vertical" style={{ width: '100%' }} size="small">
+                      <Collapse defaultActiveKey={['dimensions', 'postures', 'initial_state']} size="small">
+                        {/* 心理维度 */}
+                        <Collapse.Panel 
+                          header={<span style={{ fontWeight: 500 }}>心理维度 ({Object.keys(editingTmip).filter(k => !['posture_patterns', 'initial_state'].includes(k)).length})</span>} 
+                          key="dimensions"
+                        >
+                          {Object.entries(editingTmip)
+                            .filter(([key]) => !['posture_patterns', 'initial_state'].includes(key))
+                            .map(([dimKey, dim]: [string, any]) => (
+                              <div key={dimKey} style={{ marginBottom: 12, borderBottom: '1px solid #e8e8e8', paddingBottom: 8 }}>
+                                <div style={{ marginBottom: 6 }}>
+                                  <Tag color="purple" style={{ fontSize: 12 }}>{dimKey.toUpperCase()}</Tag>
+                                  {tmipEditMode ? (
+                                    <Input 
+                                      size="small"
+                                      value={dim.definition || ''} 
+                                      onChange={(e) => updateTmipDimDefinition(dimKey, e.target.value)}
+                                      placeholder="维度定义"
+                                      style={{ marginTop: 4 }}
+                                    />
+                                  ) : (
+                                    <Text type="secondary" style={{ fontSize: 12 }}>{dim.definition}</Text>
+                                  )}
+                                </div>
+                                <div style={{ paddingLeft: 8 }}>
+                                  {dim.levels?.map((lv: any, i: number) => (
+                                    <div key={i} style={{ marginBottom: 6, fontSize: 12 }}>
+                                      {tmipEditMode ? (
+                                        <div style={{ display: 'flex', gap: 4, alignItems: 'flex-start', marginBottom: 4 }}>
+                                          <Input 
+                                            size="small"
+                                            value={lv.label || ''} 
+                                            onChange={(e) => updateTmipLevel(dimKey, i, 'label', e.target.value)}
+                                            placeholder="标签"
+                                            style={{ width: 80 }}
+                                          />
+                                          <Input 
+                                            size="small"
+                                            value={lv.description || ''} 
+                                            onChange={(e) => updateTmipLevel(dimKey, i, 'description', e.target.value)}
+                                            placeholder="描述"
+                                            style={{ flex: 1 }}
+                                          />
+                                          <Button 
+                                            size="small" 
+                                            type="text" 
+                                            danger 
+                                            icon={<MinusCircleOutlined />}
+                                            onClick={() => removeTmipLevel(dimKey, i)}
+                                          />
+                                        </div>
+                                      ) : (
+                                        <>
+                                          <Text code style={{ fontSize: 11, marginRight: 6 }}>{lv.label}</Text>
+                                          <Text style={{ fontSize: 12 }}>{lv.description}</Text>
+                                        </>
+                                      )}
+                                      {tmipEditMode ? (
+                                        <Input 
+                                          size="small"
+                                          value={(lv.typical_triggers || []).join('；')} 
+                                          onChange={(e) => updateTmipLevel(dimKey, i, 'typical_triggers', e.target.value.split('；').filter(Boolean))}
+                                          placeholder="触发条件（用 ； 分隔）"
+                                          style={{ marginLeft: tmipEditMode ? 0 : 84, marginTop: 2 }}
+                                        />
+                                      ) : lv.typical_triggers?.length > 0 && (
+                                        <div style={{ paddingLeft: 12, color: '#666', fontSize: 11, marginTop: 2 }}>
+                                          <Text type="secondary">触发:</Text> {lv.typical_triggers.join('；')}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {tmipEditMode && (
+                                    <Button 
+                                      type="dashed" 
+                                      size="small" 
+                                      icon={<PlusOutlined />}
+                                      onClick={() => addTmipLevel(dimKey)}
+                                      style={{ width: '100%', marginTop: 4 }}
+                                    >
+                                      添加级别
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                        </Collapse.Panel>
+                        
+                        {/* 姿态模式 */}
+                        <Collapse.Panel 
+                          header={<span style={{ fontWeight: 500 }}>姿态模式 ({editingTmip.posture_patterns?.patterns?.length || 0})</span>} 
+                          key="postures"
+                        >
+                          {editingTmip.posture_patterns?.patterns?.map((p: any, idx: number) => (
+                            <div key={idx} style={{ marginBottom: 8, borderBottom: '1px solid #e8e8e8', paddingBottom: 6 }}>
+                              {tmipEditMode ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                  <div style={{ display: 'flex', gap: 4 }}>
+                                    <Input 
+                                      size="small"
+                                      value={p.name || ''} 
+                                      onChange={(e) => updateTmipPosture(idx, 'name', e.target.value)}
+                                      placeholder="姿态名称"
+                                      style={{ width: 120 }}
+                                    />
+                                    <Button 
+                                      size="small" 
+                                      type="text" 
+                                      danger 
+                                      icon={<MinusCircleOutlined />}
+                                      onClick={() => removeTmipPosture(idx)}
+                                    />
+                                  </div>
+                                  <Input 
+                                    size="small"
+                                    value={p.tmi_context || ''} 
+                                    onChange={(e) => updateTmipPosture(idx, 'tmi_context', e.target.value)}
+                                    placeholder="TMI状态条件"
+                                  />
+                                  <TextArea 
+                                    rows={2}
+                                    value={p.behavior_guide || ''} 
+                                    onChange={(e) => updateTmipPosture(idx, 'behavior_guide', e.target.value)}
+                                    placeholder="行为表现"
+                                    style={{ fontSize: 12 }}
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <Tag color="blue" style={{ fontSize: 12, marginBottom: 4 }}>{p.name}</Tag>
+                                  <div style={{ paddingLeft: 8, fontSize: 12 }}>
+                                    <div style={{ marginBottom: 2 }}><Text type="secondary">TMI状态:</Text> {p.tmi_context}</div>
+                                    <div><Text type="secondary">行为表现:</Text> {p.behavior_guide}</div>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          ))}
+                          {tmipEditMode && (
+                            <Button 
+                              type="dashed" 
+                              size="small" 
+                              icon={<PlusOutlined />}
+                              onClick={addTmipPosture}
+                              style={{ width: '100%', marginTop: 4 }}
+                            >
+                              添加姿态
+                            </Button>
+                          )}
+                        </Collapse.Panel>
+                        
+                        {/* 初始状态 */}
+                        {editingTmip.initial_state && (
+                          <Collapse.Panel 
+                            header={<span style={{ fontWeight: 500, color: '#fa541c' }}>初始状态</span>} 
+                            key="initial_state"
+                          >
+                            <div style={{ fontSize: 12 }}>
+                              {Object.entries(editingTmip)
+                                .filter(([key]) => !['posture_patterns', 'initial_state'].includes(key))
+                                .map(([dimKey]) => (
+                                  <div key={dimKey} style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <Tag color="purple" style={{ margin: 0 }}>{dimKey.charAt(0).toUpperCase() + dimKey.slice(1)}</Tag>
+                                    {tmipEditMode ? (
+                                      <Select
+                                        size="small"
+                                        style={{ width: 180 }}
+                                        value={editingTmip.initial_state?.[dimKey] || ''}
+                                        onChange={(val) => updateTmipInitialState(dimKey, val)}
+                                        options={getDimensionLevelOptions(dimKey)}
+                                        placeholder="选择初始级别"
+                                      />
+                                    ) : (
+                                      <Text code>{editingTmip.initial_state?.[dimKey]}</Text>
+                                    )}
+                                  </div>
+                                ))}
+                            </div>
+                          </Collapse.Panel>
+                        )}
+                      </Collapse>
+                    </Space>
+                  ) : (
+                    <div style={{ textAlign: 'center', padding: 20 }}>
+                      {isCreateMode ? (
+                        <>
+                          <Text type="secondary">TMIP 模型可在场景创建后配置</Text>
+                          <br />
+                          <Text type="secondary" style={{ fontSize: 11 }}>
+                            先填写场景和角色信息，创建场景后再使用 AI 生成 TMIP
+                          </Text>
+                        </>
+                      ) : (
+                        <>
+                          <Text type="secondary">暂未配置 TMIP 模型</Text>
+                          <br />
+                          <Button type="link" onClick={handleGenerateTMIP} loading={tmipGenerating}>
+                            点击 AI 生成
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Card>
+            </Col>
+          </Row>
+        )}
+      </Modal>
+    </>
+  );
+};
+
+// ============================================================================
+// 提示词管理 Tab
+// ============================================================================
+const PromptManagement: React.FC = () => {
+  const [prompts, setPrompts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingPrompt, setEditingPrompt] = useState<any>(null);
+  const [form] = Form.useForm();
+
+  const loadPrompts = async () => {
+    try {
+      setLoading(true);
+      const response = await manasimApi.prompts.getAll();
+      setPrompts(response.data?.data || []);
+    } catch (error) {
+      message.error('加载提示词列表失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPrompts();
+  }, []);
+
+  const handleEditPrompt = (prompt: any) => {
+    setEditingPrompt(prompt);
+    form.setFieldsValue({
+      template: prompt.template,
+      variables: prompt.variables?.join(', ')
+    });
+    setEditModalVisible(true);
+  };
+
+  const handleSavePrompt = async (values: any) => {
+    try {
+      const variables = values.variables
+        ? values.variables.split(',').map((v: string) => v.trim()).filter(Boolean)
+        : editingPrompt.variables;
+
+      await manasimApi.prompts.update(editingPrompt.id, {
+        template: values.template,
+        variables
+      });
+      message.success('提示词更新成功');
+      setEditModalVisible(false);
+      loadPrompts();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '更新失败');
+    }
+  };
+
+  const getPromptTypeLabel = (type: string) => {
+    const labels: Record<string, { text: string; color: string }> = {
+      info_extractor: { text: '信息提取器', color: 'blue' },
+      behavior_driver: { text: '行为驱动器', color: 'green' },
+      trust_tracker: { text: '信任度追踪器', color: 'orange' },
+      manager: { text: 'Manager（下属）', color: 'purple' },
+      manager_v3: { text: 'Manager V3', color: 'purple' },
+      scenario_to_tmip: { text: '场景→TMIP', color: 'magenta' }
+    };
+    return labels[type] || { text: type, color: 'default' };
+  };
+
+  const columns = [
+    {
+      title: '名称',
+      dataIndex: 'name',
+      key: 'name',
+      width: 150
+    },
+    {
+      title: '类型',
+      dataIndex: 'prompt_type',
+      key: 'prompt_type',
+      width: 150,
+      render: (type: string) => {
+        const { text, color } = getPromptTypeLabel(type);
+        return <Tag color={color}>{text}</Tag>;
+      }
+    },
+    {
+      title: '变量',
+      dataIndex: 'variables',
+      key: 'variables',
+      render: (vars: string[]) => (
+        <Space wrap>
+          {vars?.slice(0, 3).map((v: string) => (
+            <Tag key={v} color="cyan">{`{{${v}}}`}</Tag>
+          ))}
+          {vars?.length > 3 && <Tag>+{vars.length - 3}</Tag>}
+        </Space>
+      )
+    },
+    {
+      title: '状态',
+      dataIndex: 'is_active',
+      key: 'is_active',
+      width: 80,
+      render: (active: boolean) => (
+        <Tag color={active ? 'green' : 'default'}>{active ? '激活' : '停用'}</Tag>
+      )
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      render: (_: any, record: any) => (
+        <Button 
+          icon={<EditOutlined />} 
+          size="small"
+          onClick={() => handleEditPrompt(record)}
+        >
+          编辑
+        </Button>
+      )
+    }
+  ];
+
+  return (
+    <>
+      <Card title="提示词管理">
+        <Table
+          dataSource={prompts}
+          columns={columns}
+          rowKey="id"
+          loading={loading}
+          pagination={false}
+        />
+      </Card>
+
+      {/* 提示词编辑弹窗 */}
+      <Modal
+        title={`编辑提示词 - ${editingPrompt?.name}`}
+        open={editModalVisible}
+        onCancel={() => setEditModalVisible(false)}
+        footer={null}
+        width={900}
+      >
+        <Form form={form} layout="vertical" onFinish={handleSavePrompt}>
+          <Form.Item
+            name="template"
+            label="提示词模板"
+            rules={[{ required: true, message: '请输入提示词模板' }]}
+          >
+            <TextArea 
+              rows={20} 
+              style={{ fontFamily: 'monospace' }}
+              placeholder="输入提示词模板..."
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="variables"
+            label="变量列表"
+            extra="多个变量用英文逗号分隔，如: dialog_history, history_info"
+          >
+            <Input placeholder="dialog_history, history_info, ..." />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+            <Space>
+              <Button onClick={() => setEditModalVisible(false)}>取消</Button>
+              <Button type="primary" htmlType="submit">保存</Button>
+            </Space>
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+};
+
+// ============================================================================
+// 主页面
+// ============================================================================
+const ManasimAdminPage: React.FC = () => {
+  return (
+    <div style={{ padding: 24 }}>
+      <Title level={3}>
+        <SettingOutlined /> ManaSim 管理
+      </Title>
+      
+      <Tabs defaultActiveKey="scenarios">
+        <TabPane 
+          tab={<span><FileTextOutlined /> 场景管理</span>} 
+          key="scenarios"
+        >
+          <ScenarioManagement />
+        </TabPane>
+        <TabPane 
+          tab={<span><EditOutlined /> 提示词管理</span>} 
+          key="prompts"
+        >
+          <PromptManagement />
+        </TabPane>
+      </Tabs>
+    </div>
+  );
+};
+
+export default ManasimAdminPage;
+
+
+
+
+
+

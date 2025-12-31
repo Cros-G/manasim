@@ -1,0 +1,1517 @@
+/**
+ * ManaSim 聊天界面组件
+ * 
+ * 功能：
+ * - 显示对话消息
+ * - 发送消息
+ * - 显示认知状态面板（V1/V2）
+ * - 显示 Facilitator 调试信息
+ * - 支持 V1/V2 模式切换
+ */
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  Card, Input, Button, List, Space, Typography, Spin, message,
+  Collapse, Tag, Progress, Descriptions, Tooltip, Select, Switch
+} from 'antd';
+import {
+  ArrowLeftOutlined, SendOutlined, UserOutlined, RobotOutlined,
+  BulbOutlined, HeartOutlined, FileTextOutlined, ThunderboltOutlined,
+  ClockCircleOutlined, RedoOutlined, HistoryOutlined, ExperimentOutlined,
+  SoundOutlined
+} from '@ant-design/icons';
+import { manasimApi } from '../services/manasimApi';
+import ManasimTMIPanel from './ManasimTMIPanel';
+import type { 
+  ManasimMessage, 
+  ManasimConversation, 
+  ManasimCognitiveState,
+  ManasimFacilitatorOutput,
+  ManasimTMIState,
+  ManasimFacilitatorV2Output,
+  InfoExtractorOutput,
+  TMIPDefinition
+} from '../types/manasim';
+
+// 扩展消息类型，添加计时信息
+interface DisplayMessage extends ManasimMessage {
+  timing?: {
+    facilitatorMs: number;
+    managerMs: number;
+    totalMs: number;
+  };
+}
+
+const { TextArea } = Input;
+const { Text, Paragraph } = Typography;
+const { Panel } = Collapse;
+
+interface ManasimChatInterfaceProps {
+  conversationId: string;
+  conversationName: string;
+  onBack: () => void;
+}
+
+const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
+  conversationId,
+  conversationName,
+  onBack
+}) => {
+  // 状态
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [conversation, setConversation] = useState<ManasimConversation | null>(null);
+  const [inputValue, setInputValue] = useState('');
+  const [sending, setSending] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [lastFacilitatorOutput, setLastFacilitatorOutput] = useState<ManasimFacilitatorOutput | null>(null);
+
+  // TMI 模式：'v1' | 'v2' | 'v3'
+  type TMIMode = 'v1' | 'v2' | 'v3';
+  const [tmiMode, setTmiMode] = useState<TMIMode>('v3');  // 默认使用 V3
+  const [tmiState, setTmiState] = useState<ManasimTMIState | null>(null);
+  const [lastFacilitatorV2Output, setLastFacilitatorV2Output] = useState<ManasimFacilitatorV2Output | null>(null);
+  
+  // 场景特化 TMIP 定义
+  const [scenarioTMIP, setScenarioTMIP] = useState<TMIPDefinition | null>(null);
+  
+  // V3 信息提取器状态
+  const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
+  const [infoExtractorPending, setInfoExtractorPending] = useState(false);
+  const infoExtractorPollRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 实时计时状态
+  const [elapsedTime, setElapsedTime] = useState<number>(0);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // TTS 状态
+  const [ttsEnabled, setTtsEnabled] = useState<boolean>(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioQueueRef = useRef<ArrayBuffer[]>([]);
+  const isPlayingRef = useRef<boolean>(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // 初始化 AudioContext
+  const getAudioContext = useCallback(() => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext();
+    }
+    return audioContextRef.current;
+  }, []);
+
+  // 播放音频队列
+  const playNextAudio = useCallback(async () => {
+    if (isPlayingRef.current || audioQueueRef.current.length === 0) return;
+    
+    isPlayingRef.current = true;
+    const audioData = audioQueueRef.current.shift();
+    
+    if (audioData) {
+      try {
+        const audioContext = getAudioContext();
+        const audioBuffer = await audioContext.decodeAudioData(audioData.slice(0));
+        const source = audioContext.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(audioContext.destination);
+        
+        source.onended = () => {
+          isPlayingRef.current = false;
+          playNextAudio(); // 播放下一个
+        };
+        
+        source.start();
+      } catch (err) {
+        console.error('[TTS] 解码音频失败:', err);
+        isPlayingRef.current = false;
+        playNextAudio(); // 跳过错误，继续播放
+      }
+    } else {
+      isPlayingRef.current = false;
+    }
+  }, [getAudioContext]);
+
+  // 添加音频到队列
+  const queueAudio = useCallback((base64Audio: string) => {
+    try {
+      const binaryString = atob(base64Audio);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      audioQueueRef.current.push(bytes.buffer);
+      playNextAudio();
+    } catch (err) {
+      console.error('[TTS] Base64 解码失败:', err);
+    }
+  }, [playNextAudio]);
+
+  // 清空音频队列
+  const clearAudioQueue = useCallback(() => {
+    audioQueueRef.current = [];
+    isPlayingRef.current = false;
+  }, []);
+
+  // 开始计时
+  const startTimer = () => {
+    setElapsedTime(0);
+    timerRef.current = setInterval(() => {
+      setElapsedTime(prev => prev + 100);
+    }, 100);
+  };
+
+  // 停止计时
+  const stopTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  // V3: 轮询信息提取器结果
+  const startInfoExtractorPoll = () => {
+    // 先停止之前的轮询
+    stopInfoExtractorPoll();
+    
+    setInfoExtractorPending(true);
+    setInfoExtractorResult(null);
+    
+    let pollCount = 0;
+    const MAX_POLLS = 30; // 最多轮询 30 次（15秒）
+    
+    const poll = async () => {
+      pollCount++;
+      
+      // 超时停止
+      if (pollCount > MAX_POLLS) {
+        console.log('[V3] 信息提取器轮询超时，停止');
+        setInfoExtractorPending(false);
+        if (infoExtractorPollRef.current) {
+          clearInterval(infoExtractorPollRef.current);
+          infoExtractorPollRef.current = null;
+        }
+        return;
+      }
+      
+      try {
+        const response = await manasimApi.conversations.getInfoExtractorResult(conversationId);
+        const data = response.data;
+        
+        // 当 pending 为 false 时停止轮询（不管有没有数据）
+        if (data.success && !data.pending) {
+          setInfoExtractorPending(false);
+          if (infoExtractorPollRef.current) {
+            clearInterval(infoExtractorPollRef.current);
+            infoExtractorPollRef.current = null;
+          }
+          
+          if (data.data) {
+            setInfoExtractorResult(data.data);
+            
+            // 🔥 关键：把新提取的信息合并到 tmiState.history_info
+            const newInfo = data.data?.new_info || [];
+            console.log('[V3] 信息提取器结果:', { newInfo });
+            if (newInfo.length > 0) {
+              setTmiState(prev => {
+                if (!prev) return prev;
+                const merged = [...prev.history_info, ...newInfo];
+                console.log('[V3] 合并后 history_info:', merged);
+                return {
+                  ...prev,
+                  history_info: merged
+                };
+              });
+            }
+            console.log('[V3] 信息提取器结果获取成功，新增信息:', newInfo.length);
+          } else {
+            console.log('[V3] 信息提取器无结果');
+          }
+        }
+      } catch (error) {
+        console.error('[V3] 轮询信息提取器失败:', error);
+      }
+    };
+    
+    // 每 500ms 轮询一次
+    infoExtractorPollRef.current = setInterval(poll, 500);
+    // 立即执行一次
+    poll();
+  };
+
+  // 停止信息提取器轮询
+  const stopInfoExtractorPoll = () => {
+    if (infoExtractorPollRef.current) {
+      clearInterval(infoExtractorPollRef.current);
+      infoExtractorPollRef.current = null;
+    }
+  };
+
+  // 组件卸载时清理计时器
+  useEffect(() => {
+    return () => {
+      stopTimer();
+      stopInfoExtractorPoll();
+    };
+  }, []);
+
+  // 滚动到底部
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // 渲染消息内容，将 [非语言行为] 用特殊样式显示
+  const renderMessageContent = (content: string, isUser: boolean) => {
+    // 匹配 [xxx] 格式的非语言行为
+    const parts = content.split(/(\[[^\]]+\])/g);
+    
+    return parts.map((part, index) => {
+      if (part.match(/^\[[^\]]+\]$/)) {
+        // 非语言行为：用斜体+特殊颜色
+        return (
+          <span
+            key={index}
+            style={{
+              fontStyle: 'italic',
+              color: isUser ? 'rgba(255,255,255,0.8)' : '#8c8c8c',
+              backgroundColor: isUser ? 'rgba(255,255,255,0.1)' : '#f5f5f5',
+              padding: '0 4px',
+              borderRadius: 4,
+              fontSize: '0.9em'
+            }}
+          >
+            {part}
+          </span>
+        );
+      }
+      return <span key={index}>{part}</span>;
+    });
+  };
+
+  // 根据 initial_status 计算初始 TMI 状态
+  const getInitialTMIState = (initialStatus: { trust_level: number; emotional_state: string; concerns: string[] }): ManasimTMIState => {
+    // 根据 trust_level (1-5) 推断 Trust 维度
+    let trustLevel: 'guarded' | 'professional' | 'safe' = 'guarded';
+    let trustReason = '对领导意图持警惕态度';
+    if (initialStatus.trust_level >= 4) {
+      trustLevel = 'safe';
+      trustReason = '对领导有较高信任';
+    } else if (initialStatus.trust_level >= 2.5) {
+      trustLevel = 'professional';
+      trustReason = '保持职业化观望态度';
+    }
+
+    // 默认初始状态较低
+    return {
+      trust: {
+        level: trustLevel,
+        reason: trustReason
+      },
+      mindset: {
+        level: 'burden',
+        reason: '视任务为额外负担'
+      },
+      interest: {
+        level: 'loss',
+        reason: '担心投入产出不成比例'
+      },
+      current_posture: {
+        pattern: 'polite_wall',
+        behavior_guide: '语气客气但坚决。使用"忙"等理由推脱。'
+      },
+      history_info: []
+    };
+  };
+
+  // 从 TMIP initial_state 初始化 TMI 状态（新方法，优先使用）
+  const getInitialTMIStateFromTMIP = (
+    initialState: { trust: string; mindset: string; interest: string },
+    posturePatterns?: { patterns?: Array<{ name: string; tmi_context: string; behavior_guide: string }> }
+  ): ManasimTMIState => {
+    // 根据 TMIP 的 posture_patterns 匹配初始姿态
+    const inferPosture = () => {
+      if (posturePatterns?.patterns && posturePatterns.patterns.length > 0) {
+        // 遍历场景定义的姿态模式，找到匹配的
+        for (const pattern of posturePatterns.patterns) {
+          const context = pattern.tmi_context || '';
+          // 解析 tmi_context（如 "trust=doubtful or mindset=task_as_assignment"）
+          const conditions = context.split(/\s+or\s+|,\s*/i);
+          
+          for (const condition of conditions) {
+            const match = condition.trim().match(/(\w+)\s*=\s*(\w+)/);
+            if (match) {
+              const [, dimension, value] = match;
+              const currentValue = { trust: initialState.trust, mindset: initialState.mindset, interest: initialState.interest }[dimension];
+              if (currentValue === value) {
+                console.log(`[ManaSim] 匹配姿态 "${pattern.name}"，条件: ${condition}`);
+                return { pattern: pattern.name as any, behavior_guide: pattern.behavior_guide || '' };
+              }
+            }
+          }
+        }
+        // 默认使用第一个姿态
+        const defaultPattern = posturePatterns.patterns[0];
+        return { pattern: defaultPattern.name as any, behavior_guide: defaultPattern.behavior_guide || '' };
+      }
+      
+      // 没有 posture_patterns，回退到老逻辑
+      if (initialState.trust.includes('guard') || initialState.trust.includes('doubt')) {
+        return { pattern: 'polite_wall' as const, behavior_guide: '语气客气但坚决' };
+      }
+      return { pattern: 'polite_wall' as const, behavior_guide: '默认姿态' };
+    };
+
+    return {
+      trust: {
+        level: initialState.trust as any,
+        reason: `初始状态: ${initialState.trust}`
+      },
+      mindset: {
+        level: initialState.mindset as any,
+        reason: `初始状态: ${initialState.mindset}`
+      },
+      interest: {
+        level: initialState.interest as any,
+        reason: `初始状态: ${initialState.interest}`
+      },
+      current_posture: inferPosture(),
+      history_info: []
+    };
+  };
+
+  // 从 cognitive_state 恢复 TMI 状态（用于继续已有对话）
+  const recoverTMIStateFromCognitive = (cognitiveState: any): ManasimTMIState => {
+    // 检测是否是新的 TMI 格式（trust.level 是字符串）
+    const isNewTMIFormat = cognitiveState.trust?.level && 
+      typeof cognitiveState.trust.level === 'string';
+    
+    if (isNewTMIFormat) {
+      // 新格式：直接使用存储的值
+      return {
+        trust: {
+          level: cognitiveState.trust.level,
+          reason: cognitiveState.trust.reason || ''
+        },
+        mindset: {
+          level: cognitiveState.mindset?.level || 'burden',
+          reason: cognitiveState.mindset?.reason || ''
+        },
+        interest: {
+          level: cognitiveState.interest?.level || 'loss',
+          reason: cognitiveState.interest?.reason || ''
+        },
+        current_posture: {
+          pattern: cognitiveState.current_posture?.pattern || 'polite_wall',
+          behavior_guide: cognitiveState.current_posture?.behavior_guide || ''
+        },
+        history_info: cognitiveState.history_info || []
+      };
+    }
+
+    // 老格式：从 trust.level (1-5) 反推 TMI trust level
+    let trustLevel: 'guarded' | 'professional' | 'safe' = 'guarded';
+    if (cognitiveState.trust?.level >= 4) {
+      trustLevel = 'safe';
+    } else if (cognitiveState.trust?.level >= 2.5) {
+      trustLevel = 'professional';
+    }
+
+    // 从 emotional_state 反推 posture
+    type PostureType = 'polite_wall' | 'the_trap' | 'the_haggle' | 'active_ownership';
+    const emotionToPosture: Record<string, PostureType> = {
+      '警惕/疏离': 'polite_wall',
+      '警惕/客气': 'polite_wall',
+      '怀疑/试探': 'the_trap',
+      '犹豫/试探': 'the_haggle',
+      '积极/投入': 'active_ownership',
+      '中立': 'polite_wall',
+      '平静': 'polite_wall'
+    };
+    const posture: PostureType = emotionToPosture[cognitiveState.emotional_state] || 'polite_wall';
+
+    // 根据 posture 推断 mindset 和 interest
+    // 使用与后端一致的类型: identity_match, mastery
+    let mindsetLevel: 'burden' | 'rationalizing' | 'identity_match' = 'burden';
+    let interestLevel: 'loss' | 'negotiable' | 'mastery' = 'loss';
+
+    if (posture === 'active_ownership') {
+      mindsetLevel = 'identity_match';
+      interestLevel = 'mastery';
+    } else if (posture === 'the_haggle') {
+      mindsetLevel = 'rationalizing';
+      interestLevel = 'negotiable';
+    } else if (posture === 'the_trap') {
+      mindsetLevel = 'rationalizing';
+      interestLevel = 'loss';
+    }
+
+    const postureGuides: Record<PostureType, string> = {
+      'polite_wall': '语气客气但坚决。使用"忙"等理由推脱。',
+      'the_trap': '表面配合，实则设套。提出苛刻条件试探。',
+      'the_haggle': '开始讨价还价，试探能获得什么支持。',
+      'active_ownership': '主动承担责任，积极投入工作。'
+    };
+
+    return {
+      trust: {
+        level: trustLevel,
+        reason: cognitiveState.trust?.summary || '从历史状态恢复'
+      },
+      mindset: {
+        level: mindsetLevel,
+        reason: '从历史状态推断'
+      },
+      interest: {
+        level: interestLevel,
+        reason: '从历史状态推断'
+      },
+      current_posture: {
+        pattern: posture,
+        behavior_guide: postureGuides[posture]
+      },
+      history_info: cognitiveState.history_info || []
+    };
+  };
+
+  // 加载对话数据
+  const loadConversation = async () => {
+    try {
+      setLoading(true);
+      const response = await manasimApi.conversations.getById(conversationId);
+      const data = response.data?.data;
+      if (data) {
+        setConversation(data.conversation);
+        setMessages(data.messages);
+        
+        // 找到最后一条 assistant 消息的 facilitator_output
+        const lastAssistantMsg = [...data.messages].reverse().find(m => m.role === 'assistant');
+        if (lastAssistantMsg?.facilitator_output) {
+          setLastFacilitatorOutput(lastAssistantMsg.facilitator_output);
+        }
+
+        // V2/V3 模式：恢复或初始化 TMI 状态
+        if (tmiMode === 'v2' || tmiMode === 'v3') {
+          // 🔥 无论是新对话还是继续对话，都需要加载场景 TMIP 定义
+          try {
+            const scenarioResponse = await manasimApi.scenarios.getById(data.conversation.scenario_id);
+            const scenarioData = scenarioResponse.data?.data;
+            
+            // 保存场景 TMIP 定义（用于 Panel 显示正确的级别标签）
+            if (scenarioData?.scenario?.tmip_definition) {
+              console.log('📋 [ManaSim] 加载场景特化 TMIP 定义');
+              setScenarioTMIP(scenarioData.scenario.tmip_definition);
+            }
+            
+            // 检查是否有用户消息（有的话说明是继续对话，需要恢复状态）
+            const hasUserMessages = data.messages.some((m: any) => m.role === 'user');
+            const lastAssistantWithState = [...data.messages].reverse().find(
+              (m: any) => m.role === 'assistant' && m.cognitive_state
+            );
+
+            if (hasUserMessages && lastAssistantWithState?.cognitive_state) {
+              // 从最后一条消息的 cognitive_state 恢复 TMI 状态
+              console.log('📋 [ManaSim] 从历史状态恢复 TMI');
+              const recoveredTMI = recoverTMIStateFromCognitive(lastAssistantWithState.cognitive_state);
+              setTmiState(recoveredTMI);
+              console.log('📋 [ManaSim] 恢复的 history_info:', recoveredTMI.history_info);
+            } else {
+              // 首次对话，使用初始状态
+              // 优先从 TMIP 的 initial_state 初始化
+              if (scenarioData?.scenario?.tmip_definition?.initial_state) {
+                console.log('📋 [ManaSim] 从 TMIP initial_state 初始化 TMI 状态');
+                const initialState = scenarioData.scenario.tmip_definition.initial_state;
+                const posturePatterns = scenarioData.scenario.tmip_definition.posture_patterns;
+                const initialTMI = getInitialTMIStateFromTMIP(initialState, posturePatterns);
+                setTmiState(initialTMI);
+              } else if (scenarioData?.partner?.initial_status) {
+                // Fallback: 使用老的 initial_status
+                console.log('📋 [ManaSim] Fallback: 使用 initial_status 初始化 TMI 状态');
+                const initialTMI = getInitialTMIState(scenarioData.partner.initial_status);
+                setTmiState(initialTMI);
+              }
+            }
+          } catch (err) {
+            console.error('获取场景信息失败:', err);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('加载对话失败:', error);
+      message.error('加载对话失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadConversation();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
+
+  // 切换到 V2/V3 模式时，如果没有 TMI 状态，加载初始状态
+  useEffect(() => {
+    const loadInitialTMI = async () => {
+      if ((tmiMode === 'v2' || tmiMode === 'v3') && !tmiState && conversation) {
+        try {
+          const scenarioResponse = await manasimApi.scenarios.getById(conversation.scenario_id);
+          const scenarioData = scenarioResponse.data?.data;
+          
+          // 保存场景 TMIP 定义
+          if (scenarioData?.scenario?.tmip_definition) {
+            setScenarioTMIP(scenarioData.scenario.tmip_definition);
+          }
+          
+          // 优先从 TMIP 初始化
+          if (scenarioData?.scenario?.tmip_definition?.initial_state) {
+            const posturePatterns = scenarioData.scenario.tmip_definition.posture_patterns;
+            const initialTMI = getInitialTMIStateFromTMIP(scenarioData.scenario.tmip_definition.initial_state, posturePatterns);
+            setTmiState(initialTMI);
+          } else if (scenarioData?.partner?.initial_status) {
+            const initialTMI = getInitialTMIState(scenarioData.partner.initial_status);
+            setTmiState(initialTMI);
+          }
+        } catch (err) {
+          console.error('获取初始 TMI 状态失败:', err);
+        }
+      }
+    };
+    loadInitialTMI();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tmiMode, conversation]);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  // 发送消息
+  const handleSendMessage = async () => {
+    const content = inputValue.trim();
+    if (!content) return;
+
+    // 添加用户消息到列表
+    const userMessage: DisplayMessage = {
+      id: `temp-${Date.now()}`,
+      conversation_id: conversationId,
+      role: 'user',
+      content,
+      timestamp: new Date().toISOString()
+    };
+
+    // 添加一个"等待中"的占位 AI 消息
+    const waitingMessage: DisplayMessage = {
+      id: 'waiting',
+      conversation_id: conversationId,
+      role: 'assistant',
+      content: '',  // 空内容表示等待中
+      timestamp: new Date().toISOString()
+    };
+
+    setMessages(prev => [...prev, userMessage, waitingMessage]);
+    setInputValue('');
+    setSending(true);
+
+    // 开始计时
+    const startTime = Date.now();
+    startTimer();
+
+    try {
+      // 根据模式调用不同的 API
+      if (tmiMode === 'v3') {
+        // V3 模式：流式输出（使用 AsyncGenerator）
+        let streamContent = '';
+        let doneResult: any = null;
+        let facilitatorMs = 0;
+        
+        // 清空音频队列
+        if (ttsEnabled) {
+          clearAudioQueue();
+        }
+        
+        try {
+          // 根据 TTS 开关选择端点
+          const stream = ttsEnabled 
+            ? manasimApi.conversations.sendMessageV3StreamTTS(
+                conversationId,
+                { content, history_info: tmiState?.history_info || [] }
+              )
+            : manasimApi.conversations.sendMessageV3Stream(
+                conversationId,
+                { content, history_info: tmiState?.history_info || [] }
+              );
+          
+          for await (const event of stream) {
+            console.log('[V3 Stream] 收到事件:', event.type, event.content?.substring(0, 20));
+            
+            if (event.type === 'facilitator_done') {
+              // 记录 Facilitator 耗时
+              facilitatorMs = event.facilitator_output?.timing?.total_ms || 0;
+              console.log('[V3 Stream] Facilitator 完成, 耗时:', facilitatorMs, 'ms, new_info:', event.new_info);
+              
+              // 更新 TMI 状态 + 合并新提取的信息
+              if (event.updated_tmi_state) {
+                setTmiState(prev => {
+                  const preserved = prev?.history_info || [];
+                  const newInfo = event.new_info || [];
+                  const merged = [...preserved, ...newInfo];
+                  console.log('[V3 Stream] 合并 history_info:', { preserved, newInfo, merged });
+                  return {
+                    ...event.updated_tmi_state,
+                    history_info: merged
+                  };
+                });
+              }
+              // 更新信息提取结果（用于显示本轮新提取的）
+              if (event.new_info && event.new_info.length > 0) {
+                setInfoExtractorResult({ new_info: event.new_info, reasoning: '' });
+              }
+              setInfoExtractorPending(false);
+            } else if (event.type === 'text') {
+              // TTS 模式：'text' 是用于显示的文本 token
+              streamContent += event.content || '';
+              setMessages(prev => prev.map(m => 
+                m.id === 'waiting' 
+                  ? { ...m, content: streamContent }
+                  : m
+              ));
+            } else if (event.type === 'chunk') {
+              // 普通模式：'chunk' 是文本块；TTS 模式：'chunk' 是内部 TTS 分块，忽略
+              // 只在非 TTS 模式下使用 chunk 更新显示
+              if (!ttsEnabled) {
+                streamContent += event.content || '';
+                setMessages(prev => prev.map(m => 
+                  m.id === 'waiting' 
+                    ? { ...m, content: streamContent }
+                    : m
+                ));
+              }
+              // TTS 模式下 chunk 用于语音合成，不用于显示
+            } else if (event.type === 'audio') {
+              // TTS 音频数据，加入播放队列
+              if (event.data) {
+                queueAudio(event.data);
+              }
+            } else if (event.type === 'done' || event.type === 'manasim_done') {
+              console.log('[V3 Stream] 完成, posture:', event.updated_tmi_state?.current_posture?.pattern);
+              console.log('[V3 Stream] 最终 TMI 状态:', event.updated_tmi_state);
+              doneResult = event;
+              
+              // 🔥 重要：用 done 事件的最终完整 TMI 状态更新（包含 AI 判断的 trust/mindset/interest 变化）
+              if (event.updated_tmi_state) {
+                setTmiState(prev => {
+                  // 保留累积的 history_info
+                  const preservedHistory = prev?.history_info || [];
+                  return {
+                    ...event.updated_tmi_state,
+                    history_info: preservedHistory.length > 0 ? preservedHistory : event.updated_tmi_state.history_info
+                  };
+                });
+              }
+            } else if (event.type === 'error') {
+              throw new Error(event.message || '流式处理失败');
+            }
+          }
+          
+          // 处理完成
+          const totalMs = Date.now() - startTime;
+          stopTimer();
+
+          // facilitatorMs 已在 facilitator_done 事件中记录
+          const managerMs = Math.max(0, totalMs - facilitatorMs);
+
+          const assistantMessage: DisplayMessage = {
+            id: `msg-${Date.now()}`,
+            conversation_id: conversationId,
+            role: 'assistant',
+            content: streamContent,
+            timestamp: new Date().toISOString(),
+            timing: { facilitatorMs, managerMs, totalMs }
+          };
+          setMessages(prev => prev.map(m => m.id === 'waiting' ? assistantMessage : m));
+          
+          // TMI 状态已在 facilitator_done 事件中更新
+          setLastFacilitatorV2Output(null);
+          
+          setSending(false);
+        } catch (err) {
+          stopTimer();
+          message.error(err instanceof Error ? err.message : '流式处理失败');
+          setMessages(prev => prev.filter(m => m.id !== 'waiting'));
+          setSending(false);
+        }
+        return; // 流式处理完成后直接返回
+      } else if (tmiMode === 'v2') {
+        // V2 模式：使用 TMI 状态模型
+        const response = await manasimApi.conversations.sendMessageV2(conversationId, { content });
+        const result = response.data?.data;
+
+        const totalMs = Date.now() - startTime;
+        stopTimer();
+
+        if (result) {
+          const facilitatorMs = result.facilitator_output?.timing?.total_ms || 0;
+          const managerMs = Math.max(0, totalMs - facilitatorMs);
+
+          const assistantMessage: DisplayMessage = {
+            id: `msg-${Date.now()}`,
+            conversation_id: conversationId,
+            role: 'assistant',
+            content: result.final_content,
+            timestamp: new Date().toISOString(),
+            timing: { facilitatorMs, managerMs, totalMs }
+          };
+          setMessages(prev => prev.map(m => m.id === 'waiting' ? assistantMessage : m));
+          
+          // 更新 TMI 状态（保留累积的 history_info）
+          setTmiState(prev => ({
+            ...result.updated_tmi_state,
+            history_info: prev?.history_info || []
+          }));
+          setLastFacilitatorV2Output(result.facilitator_output);
+        }
+      } else {
+        // V1 模式：使用原有认知状态模型
+        const response = await manasimApi.conversations.sendMessage(conversationId, { content });
+        const result = response.data?.data;
+
+        const totalMs = Date.now() - startTime;
+        stopTimer();
+
+        if (result) {
+          const facilitatorMs = result.facilitator_output?.timing?.total_ms || 0;
+          const managerMs = Math.max(0, totalMs - facilitatorMs);
+
+          const assistantMessage: DisplayMessage = {
+            id: `msg-${Date.now()}`,
+            conversation_id: conversationId,
+            role: 'assistant',
+            content: result.final_content,
+            cognitive_state: result.updated_cognitive_state,
+            facilitator_output: result.facilitator_output,
+            timestamp: new Date().toISOString(),
+            timing: { facilitatorMs, managerMs, totalMs }
+          };
+          setMessages(prev => prev.map(m => m.id === 'waiting' ? assistantMessage : m));
+          
+          if (conversation) {
+            setConversation({
+              ...conversation,
+              cognitive_state: result.updated_cognitive_state
+            });
+          }
+          setLastFacilitatorOutput(result.facilitator_output);
+        }
+      }
+    } catch (error: any) {
+      console.error('发送消息失败:', error);
+      message.error(error.response?.data?.message || '发送消息失败');
+      // 停止计时
+      stopTimer();
+      // 移除临时用户消息和等待消息
+      setMessages(prev => prev.filter(m => m.id !== userMessage.id && m.id !== 'waiting'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // 重新生成回复
+  const handleRegenerate = async () => {
+    // 找到最后一条 AI 消息
+    const lastAiIndex = [...messages].reverse().findIndex(m => m.role === 'assistant');
+    if (lastAiIndex === -1) {
+      message.warning('没有可以重新生成的回复');
+      return;
+    }
+
+    const lastMessage = messages[messages.length - 1 - lastAiIndex];
+    setRegenerating(true);
+
+    // 先显示处理中状态
+    const processingMessage: DisplayMessage = {
+      id: 'processing',
+      conversation_id: conversationId,
+      role: 'assistant',
+      content: '正在重新生成...',
+      timestamp: new Date().toISOString()
+    };
+    setMessages(prev => [...prev.slice(0, -1), processingMessage]);
+
+    // 开始计时
+    const startTime = Date.now();
+    startTimer();
+
+    try {
+      const response = await manasimApi.conversations.regenerate(conversationId);
+      const result = response.data?.data;
+
+      // 计算实际耗时（用 Date.now 而不是 React 状态）
+      const totalMs = Date.now() - startTime;
+
+      // 停止计时
+      stopTimer();
+
+      if (result) {
+        // 计算耗时信息
+        const facilitatorMs = result.facilitator_output?.timing?.total_ms || 0;
+        const managerMs = Math.max(0, totalMs - facilitatorMs);
+
+        // 更新为新的 AI 回复
+        const newAssistantMessage: DisplayMessage = {
+          id: `msg-${Date.now()}`,
+          conversation_id: conversationId,
+          role: 'assistant',
+          content: result.final_content,
+          cognitive_state: result.updated_cognitive_state,
+          facilitator_output: result.facilitator_output,
+          timestamp: new Date().toISOString(),
+          timing: {
+            facilitatorMs,
+            managerMs,
+            totalMs
+          }
+        };
+        setMessages(prev => [...prev.slice(0, -1), newAssistantMessage]);
+
+        // 更新认知状态
+        if (conversation) {
+          setConversation({
+            ...conversation,
+            cognitive_state: result.updated_cognitive_state
+          });
+        }
+
+        // 更新 Facilitator 输出
+        setLastFacilitatorOutput(result.facilitator_output);
+        message.success('重新生成成功');
+      }
+    } catch (error: any) {
+      console.error('重新生成失败:', error);
+      message.error(error.response?.data?.message || '重新生成失败');
+      // 停止计时
+      stopTimer();
+      // 恢复原来的消息
+      setMessages(prev => prev.filter(m => m.id !== 'processing').concat(lastMessage));
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  // 渲染消息
+  const renderMessage = (msg: DisplayMessage, index: number) => {
+    const isUser = msg.role === 'user';
+    const isWaiting = msg.id === 'waiting' || msg.id === 'processing';  // 等待中
+    const isLastAiMessage = !isUser && index === messages.length - 1 && !isWaiting;
+    
+    return (
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: isUser ? 'flex-end' : 'flex-start',
+          marginBottom: 16
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '70%',
+            padding: '12px 16px',
+            borderRadius: 12,
+            backgroundColor: isUser ? '#722ed1' : isWaiting ? '#fff7e6' : '#f5f5f5',
+            color: isUser ? 'white' : 'inherit',
+            border: isWaiting ? '1px solid #ffd591' : 'none',
+            minWidth: isWaiting ? 200 : undefined
+          }}
+        >
+          <Space align="start">
+            {!isUser && <RobotOutlined style={{ color: isWaiting ? '#faad14' : '#722ed1' }} />}
+            <div>
+              <Text strong style={{ color: isUser ? 'white' : isWaiting ? '#faad14' : '#722ed1' }}>
+                {isUser ? '你（领导）' : '下属'}
+              </Text>
+              
+              {isWaiting && !msg.content ? (
+                // 等待中且无内容：显示实时计时
+                <div style={{ marginTop: 4 }}>
+                  <Space>
+                    <Spin size="small" />
+                    <span>思考中...</span>
+                    <Tag color="orange" icon={<ClockCircleOutlined />}>
+                      ⏱ {(elapsedTime / 1000).toFixed(1)}s
+                    </Tag>
+                  </Space>
+                </div>
+              ) : isWaiting && msg.content ? (
+                // 流式输出中：显示内容 + 闪烁光标
+                <div style={{ marginTop: 4 }}>
+                  <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                    {renderMessageContent(msg.content, false)}
+                    <span style={{
+                      display: 'inline-block',
+                      width: 2,
+                      height: '1em',
+                      backgroundColor: '#faad14',
+                      marginLeft: 2,
+                      animation: 'blink 1s infinite'
+                    }} />
+                  </Paragraph>
+                  <Tag color="orange" icon={<ClockCircleOutlined />} style={{ marginTop: 8 }}>
+                    ⏱ {(elapsedTime / 1000).toFixed(1)}s
+                  </Tag>
+                </div>
+              ) : (
+                // 正常消息
+                <>
+                  <Paragraph style={{ margin: '4px 0 0', color: isUser ? 'white' : 'inherit', whiteSpace: 'pre-wrap' }}>
+                    {renderMessageContent(msg.content, isUser)}
+                  </Paragraph>
+                  
+                  {/* 耗时信息和重说按钮（仅 AI 消息显示） */}
+                  {!isUser && (
+                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      {msg.timing && (
+                        <Tooltip title={
+                          `Facilitator: ${msg.timing.facilitatorMs}ms (信息提取+行为驱动+信任追踪) | Manager: ${msg.timing.managerMs}ms`
+                        }>
+                          <Tag color="purple" icon={<ClockCircleOutlined />}>
+                            ⏱ {(msg.timing.totalMs / 1000).toFixed(2)}s = F {(msg.timing.facilitatorMs / 1000).toFixed(2)}s + M {(msg.timing.managerMs / 1000).toFixed(2)}s
+                          </Tag>
+                        </Tooltip>
+                      )}
+                      
+                      {/* 重说按钮：只在最后一条 AI 消息显示 */}
+                      {isLastAiMessage && !sending && !regenerating && (
+                        <Tooltip title="重新生成回复">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<RedoOutlined />}
+                            onClick={handleRegenerate}
+                            style={{
+                              fontSize: '12px',
+                              height: '22px',
+                              padding: '0 8px',
+                              color: '#722ed1'
+                            }}
+                          >
+                            重说
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            {isUser && <UserOutlined />}
+          </Space>
+        </div>
+      </div>
+    );
+  };
+
+  // 渲染认知状态面板
+  const renderCognitiveStatePanel = () => {
+    const state = conversation?.cognitive_state;
+    if (!state) return null;
+
+    return (
+      <Card 
+        title={<Space><HeartOutlined /> 下属状态</Space>} 
+        size="small"
+        style={{ marginBottom: 16 }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {/* 信任度 */}
+          <div>
+            <Text strong>信任度: </Text>
+            <Progress
+              percent={state.trust.level * 20}
+              steps={5}
+              size="small"
+              strokeColor={state.trust.level >= 4 ? '#52c41a' : state.trust.level >= 3 ? '#faad14' : '#f5222d'}
+            />
+            <Text type="secondary" style={{ fontSize: 12 }}>{state.trust.summary}</Text>
+          </div>
+
+          {/* 情绪状态 */}
+          <div>
+            <Text strong>情绪状态: </Text>
+            <Tag color="purple">{state.emotional_state}</Tag>
+          </div>
+
+          {/* 触发的行为 */}
+          {state.triggered_behavior && (
+            <div>
+              <Text strong>触发的行为: </Text>
+              <Tag color={state.triggered_behavior.kb_id.startsWith('PKB') ? 'green' : 'red'}>
+                {state.triggered_behavior.kb_name}
+                {state.triggered_behavior.level && ` - ${state.triggered_behavior.level}`}
+              </Tag>
+              <br />
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {state.triggered_behavior.reaction}
+              </Text>
+            </div>
+          )}
+
+          {/* 累积信息 */}
+          {state.history_info.length > 0 && (
+            <div>
+              <Text strong>对话中记录的信息 ({state.history_info.length}):</Text>
+              <ul style={{ margin: '4px 0', paddingLeft: 20, maxHeight: 150, overflowY: 'auto' }}>
+                {state.history_info.map((info, i) => (
+                  <li key={i}><Text type="secondary" style={{ fontSize: 12 }}>{info}</Text></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Space>
+      </Card>
+    );
+  };
+
+  // 渲染 Facilitator 调试面板
+  const renderFacilitatorPanel = () => {
+    if (!lastFacilitatorOutput) return null;
+
+    return (
+      <Collapse ghost>
+        <Panel
+          header={
+            <Space>
+              <ThunderboltOutlined />
+              <span>Facilitator 调试信息</span>
+              <Tag color="blue">{lastFacilitatorOutput.timing.total_ms}ms</Tag>
+            </Space>
+          }
+          key="1"
+        >
+          <Descriptions column={1} size="small" bordered>
+            {/* 信息提取器 */}
+            <Descriptions.Item label={<><FileTextOutlined /> 信息提取器</>}>
+              <Tag color="cyan">{lastFacilitatorOutput.timing.info_extractor_ms}ms</Tag>
+              {lastFacilitatorOutput.info_extractor.new_info.length > 0 ? (
+                <ul style={{ margin: '4px 0', paddingLeft: 16 }}>
+                  {lastFacilitatorOutput.info_extractor.new_info.map((info, i) => (
+                    <li key={i}><Text type="secondary">{info}</Text></li>
+                  ))}
+                </ul>
+              ) : (
+                <Text type="secondary">无新信息</Text>
+              )}
+            </Descriptions.Item>
+
+            {/* 行为驱动器 */}
+            <Descriptions.Item label={<><BulbOutlined /> 行为驱动器</>}>
+              <Tag color="cyan">{lastFacilitatorOutput.timing.behavior_driver_ms}ms</Tag>
+              {lastFacilitatorOutput.behavior_driver.triggered ? (
+                <div>
+                  <Tag color={lastFacilitatorOutput.behavior_driver.kb_id?.startsWith('PKB') ? 'green' : 'red'}>
+                    {lastFacilitatorOutput.behavior_driver.kb_name}
+                    {lastFacilitatorOutput.behavior_driver.level && ` - ${lastFacilitatorOutput.behavior_driver.level}`}
+                  </Tag>
+                  <br />
+                  <Text type="secondary">{lastFacilitatorOutput.behavior_driver.reasoning}</Text>
+                </div>
+              ) : (
+                <Text type="secondary">未触发特定行为</Text>
+              )}
+            </Descriptions.Item>
+
+            {/* 信任度追踪器 */}
+            <Descriptions.Item label={<><HeartOutlined /> 信任度追踪器</>}>
+              <Tag color="cyan">{lastFacilitatorOutput.timing.trust_tracker_ms}ms</Tag>
+              <div>
+                <Text>信任度: {lastFacilitatorOutput.trust_tracker.trust_level}</Text>
+                <br />
+                <Text type="secondary">{lastFacilitatorOutput.trust_tracker.trust_summary}</Text>
+              </div>
+            </Descriptions.Item>
+          </Descriptions>
+        </Panel>
+      </Collapse>
+    );
+  };
+
+  // 渲染 Facilitator V2 调试面板
+  const renderFacilitatorV2Panel = () => {
+    if (!lastFacilitatorV2Output) return null;
+
+    const { tmi_updater, behavior_driver_v2, info_extractor, timing } = lastFacilitatorV2Output;
+
+    return (
+      <Collapse ghost style={{ marginTop: 16 }}>
+        <Panel
+          header={
+            <Space>
+              <ThunderboltOutlined />
+              <span>Facilitator V2 调试</span>
+              <Tag color="purple">{timing.total_ms}ms</Tag>
+            </Space>
+          }
+          key="1"
+        >
+          <Descriptions column={1} size="small" bordered>
+            {/* 信息提取器 */}
+            <Descriptions.Item label={<><FileTextOutlined /> 信息提取器</>}>
+              <Tag color="cyan">{timing.info_extractor_ms}ms</Tag>
+              {info_extractor.new_info.length > 0 ? (
+                <ul style={{ margin: '4px 0', paddingLeft: 16 }}>
+                  {info_extractor.new_info.map((info, i) => (
+                    <li key={i}><Text type="secondary">{info}</Text></li>
+                  ))}
+                </ul>
+              ) : (
+                <Text type="secondary">无新信息</Text>
+              )}
+            </Descriptions.Item>
+
+            {/* TMI 更新器 */}
+            <Descriptions.Item label={<><HeartOutlined /> TMI 更新器</>}>
+              <Tag color="cyan">{timing.tmi_updater_ms}ms</Tag>
+              <div style={{ marginTop: 4 }}>
+                {tmi_updater.tmi_update.trust.changed && (
+                  <Tag color="blue">Trust → {tmi_updater.tmi_update.trust.level}</Tag>
+                )}
+                {tmi_updater.tmi_update.mindset.changed && (
+                  <Tag color="purple">Mindset → {tmi_updater.tmi_update.mindset.level}</Tag>
+                )}
+                {tmi_updater.tmi_update.interest.changed && (
+                  <Tag color="green">Interest → {tmi_updater.tmi_update.interest.level}</Tag>
+                )}
+                {!tmi_updater.tmi_update.trust.changed && 
+                 !tmi_updater.tmi_update.mindset.changed && 
+                 !tmi_updater.tmi_update.interest.changed && (
+                  <Text type="secondary">无变化</Text>
+                )}
+              </div>
+              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                {tmi_updater.reasoning}
+              </Text>
+            </Descriptions.Item>
+
+            {/* 行为驱动器 V2 */}
+            <Descriptions.Item label={<><BulbOutlined /> 姿态模式</>}>
+              <Tag color="cyan">{timing.behavior_driver_v2_ms}ms</Tag>
+              <div style={{ marginTop: 4 }}>
+                <Tag color="orange">{behavior_driver_v2.posture.pattern}</Tag>
+              </div>
+              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                {behavior_driver_v2.posture.behavior_guide}
+              </Text>
+            </Descriptions.Item>
+          </Descriptions>
+        </Panel>
+      </Collapse>
+    );
+  };
+
+  // 渲染 V3 信息提取器面板
+  const renderV3InfoExtractorPanel = () => {
+    // 累积的所有信息
+    const allInfo = tmiState?.history_info || [];
+    // 本轮新提取的信息
+    const newInfo = infoExtractorResult?.new_info || [];
+
+    return (
+      <Collapse ghost style={{ marginTop: 16 }} defaultActiveKey={['1']}>
+        <Panel
+          header={
+            <Space>
+              <FileTextOutlined />
+              <span>累积信息</span>
+              <Tag color="blue">{allInfo.length + newInfo.length} 条</Tag>
+              {infoExtractorPending && <Tag color="processing">提取中...</Tag>}
+            </Space>
+          }
+          key="1"
+        >
+          {/* 可滚动的信息列表 */}
+          <div style={{ 
+            maxHeight: 200, 
+            overflowY: 'auto',
+            border: '1px solid #f0f0f0',
+            borderRadius: 4,
+            padding: 8,
+            backgroundColor: '#fafafa'
+          }}>
+            {/* 本轮新提取的信息（高亮） */}
+            {newInfo.length > 0 && (
+              <div style={{ marginBottom: 8 }}>
+                <Text strong style={{ fontSize: 12, color: '#52c41a' }}>📍 本轮新提取：</Text>
+                <ul style={{ margin: '4px 0 0 0', paddingLeft: 20 }}>
+                  {newInfo.map((info, i) => (
+                    <li key={`new-${i}`}>
+                      <Text style={{ fontSize: 12, color: '#52c41a' }}>{info}</Text>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {/* 历史累积信息 */}
+            {allInfo.length > 0 ? (
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                {allInfo.map((info, i) => (
+                  <li key={`hist-${i}`}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{info}</Text>
+                  </li>
+                ))}
+              </ul>
+            ) : !newInfo.length && (
+              <Text type="secondary" style={{ fontSize: 12 }}>暂无累积信息</Text>
+            )}
+          </div>
+          {/* 提取状态 */}
+          {infoExtractorPending && (
+            <div style={{ textAlign: 'center', padding: 8 }}>
+              <Spin size="small" />
+              <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>正在后台提取...</Text>
+            </div>
+          )}
+        </Panel>
+      </Collapse>
+    );
+  };
+
+  // 渲染 KB 命中历史面板
+  const renderKBHistoryPanel = () => {
+    // 提取所有有 facilitator_output 的消息对（用户发言 + AI 响应）
+    const kbHistory: Array<{
+      round: number;
+      userMessage: string;
+      triggered: boolean;
+      kbId?: string;
+      kbName?: string;
+      level?: string;
+      reaction?: string;
+    }> = [];
+
+    let round = 0;
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      // 找到有 facilitator_output 的 assistant 消息
+      if (msg?.role === 'assistant' && msg.facilitator_output) {
+        round++;
+        // 找到前一条用户消息
+        let userMessage = '';
+        for (let j = i - 1; j >= 0; j--) {
+          if (messages[j]?.role === 'user') {
+            userMessage = messages[j]!.content;
+            break;
+          }
+        }
+
+        const bd = msg.facilitator_output.behavior_driver;
+        kbHistory.push({
+          round,
+          userMessage,
+          triggered: bd.triggered,
+          kbId: bd.kb_id,
+          kbName: bd.kb_name,
+          level: bd.level,
+          reaction: bd.reaction
+        });
+      }
+    }
+
+    if (kbHistory.length === 0) return null;
+
+    return (
+      <Collapse ghost style={{ marginTop: 8 }}>
+        <Panel
+          header={
+            <Space>
+              <HistoryOutlined />
+              <span>KB 命中历史</span>
+              <Tag color="purple">{kbHistory.length} 轮</Tag>
+            </Space>
+          }
+          key="kb-history"
+        >
+          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+            {kbHistory.map((item, index) => (
+              <Card 
+                key={index} 
+                size="small" 
+                style={{ marginBottom: 8 }}
+                bodyStyle={{ padding: '8px 12px' }}
+              >
+                <div style={{ marginBottom: 4 }}>
+                  <Tag color="blue">第 {item.round} 轮</Tag>
+                </div>
+                <div style={{ marginBottom: 4 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>领导说：</Text>
+                  <br />
+                  <Text style={{ fontSize: 13 }}>
+                    "{item.userMessage.length > 50 
+                      ? item.userMessage.slice(0, 50) + '...' 
+                      : item.userMessage}"
+                  </Text>
+                </div>
+                {item.triggered ? (
+                  <div>
+                    <Tag color={item.kbId?.startsWith('PKB') ? 'green' : 'red'}>
+                      {item.kbId} - {item.kbName}
+                      {item.level && ` (${item.level})`}
+                    </Tag>
+                    {item.reaction && (
+                      <div style={{ marginTop: 4 }}>
+                        <Text type="secondary" style={{ fontSize: 11 }}>
+                          → {item.reaction.length > 60 
+                              ? item.reaction.slice(0, 60) + '...' 
+                              : item.reaction}
+                        </Text>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <Tag color="default">未命中 KB</Tag>
+                )}
+              </Card>
+            ))}
+          </div>
+        </Panel>
+      </Collapse>
+    );
+  };
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: 100 }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ height: 'calc(100vh - 200px)', display: 'flex', flexDirection: 'column' }}>
+      {/* 头部 */}
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Space>
+            <Button icon={<ArrowLeftOutlined />} onClick={onBack}>返回</Button>
+            <Text strong>{conversationName}</Text>
+            <Tag color="purple">ManaSim</Tag>
+          </Space>
+          <Space size="large">
+            <Tooltip title="V1=原版, V2=TMI状态模型, V3=优化版(2次AI调用)">
+              <Space>
+                <ExperimentOutlined />
+                <Text>模式</Text>
+                <Select
+                  value={tmiMode}
+                  onChange={(value: TMIMode) => setTmiMode(value)}
+                  style={{ width: 90 }}
+                  options={[
+                    { value: 'v1', label: 'V1 原版' },
+                    { value: 'v2', label: 'V2 TMI' },
+                    { value: 'v3', label: 'V3 优化' }
+                  ]}
+                />
+              </Space>
+            </Tooltip>
+            {/* TTS 开关 - 仅 V3 模式可用 */}
+            <Tooltip title={tmiMode !== 'v3' ? 'TTS 仅在 V3 模式下可用' : '开启语音播放'}>
+              <Space>
+                <SoundOutlined style={{ color: ttsEnabled ? '#52c41a' : '#999' }} />
+                <Text style={{ color: tmiMode !== 'v3' ? '#999' : undefined }}>语音</Text>
+                <Switch
+                  checked={ttsEnabled}
+                  onChange={setTtsEnabled}
+                  disabled={tmiMode !== 'v3'}
+                  size="small"
+                />
+              </Space>
+            </Tooltip>
+          </Space>
+        </div>
+      </Card>
+
+      {/* 主体区域 */}
+      <div style={{ flex: 1, display: 'flex', gap: 16, overflow: 'hidden' }}>
+        {/* 左侧：聊天区域 */}
+        <Card 
+          style={{ flex: 2, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+          bodyStyle={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 16 }}
+        >
+          {/* 消息列表 */}
+          <div style={{ flex: 1, overflowY: 'auto', paddingRight: 8 }}>
+            {messages.map((msg, index) => (
+              <div key={msg.id}>{renderMessage(msg, index)}</div>
+            ))}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* 输入区域 */}
+          <div style={{ marginTop: 16 }}>
+            <Space.Compact style={{ width: '100%' }}>
+              <TextArea
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder="输入你的话..."
+                autoSize={{ minRows: 1, maxRows: 4 }}
+                onPressEnter={(e) => {
+                  if (!e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                disabled={sending}
+                style={{ flex: 1 }}
+              />
+              <Button
+                type="primary"
+                icon={<SendOutlined />}
+                onClick={handleSendMessage}
+                loading={sending}
+                style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
+              >
+                发送
+              </Button>
+            </Space.Compact>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              按 Enter 发送，Shift + Enter 换行
+            </Text>
+          </div>
+        </Card>
+
+        {/* 右侧：状态面板 */}
+        <div style={{ width: 320, overflowY: 'auto' }}>
+          {/* 根据模式显示不同的状态面板 */}
+          {tmiMode === 'v3' ? (
+            <>
+              {tmiState ? (
+                <ManasimTMIPanel tmiState={tmiState} tmipDefinition={scenarioTMIP} />
+              ) : (
+                <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
+                  <Text type="secondary">发送消息后将显示 TMI 状态</Text>
+                </Card>
+              )}
+              {renderV3InfoExtractorPanel()}
+            </>
+          ) : tmiMode === 'v2' ? (
+            <>
+              {tmiState ? (
+                <ManasimTMIPanel tmiState={tmiState} tmipDefinition={scenarioTMIP} />
+              ) : (
+                <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
+                  <Text type="secondary">发送消息后将显示 TMI 状态</Text>
+                </Card>
+              )}
+              {renderFacilitatorV2Panel()}
+            </>
+          ) : (
+            <>
+              {renderCognitiveStatePanel()}
+              {renderFacilitatorPanel()}
+              {renderKBHistoryPanel()}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ManasimChatInterface;
+
+
+
