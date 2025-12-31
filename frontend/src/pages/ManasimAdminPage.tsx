@@ -15,7 +15,8 @@ import {
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
   UserOutlined, FileTextOutlined, SettingOutlined,
-  RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined
+  RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
+  CodeOutlined, CopyOutlined
 } from '@ant-design/icons';
 import { manasimApi } from '../services/manasimApi';
 import type { ManasimScenario, ManasimPartner } from '../types/manasim';
@@ -1662,6 +1663,243 @@ const PromptManagement: React.FC = () => {
 };
 
 // ============================================================================
+// 变量参考 Tab
+// ============================================================================
+
+// 变量定义数据
+interface VariableInfo {
+  name: string;
+  description: string;
+  source: string;
+  example: string;
+  usedIn: string[];
+}
+
+interface VariableCategory {
+  category: string;
+  icon: React.ReactNode;
+  color: string;
+  variables: VariableInfo[];
+}
+
+const VARIABLE_DEFINITIONS: VariableCategory[] = [
+  {
+    category: '角色基础信息',
+    icon: <UserOutlined />,
+    color: '#1890ff',
+    variables: [
+      { name: 'name', description: '角色姓名', source: 'partner.name', example: 'Susan', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'age', description: '角色年龄', source: 'partner.age', example: '42', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'position', description: '职位', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'hidden_info', description: '隐藏信息（玩家不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['scenario_to_tmip'] },
+      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['scenario_to_tmip'] },
+    ]
+  },
+  {
+    category: '角色表达风格',
+    icon: <RobotOutlined />,
+    color: '#52c41a',
+    variables: [
+      { name: 'verbal_language_styles', description: '语言风格', source: 'partner.verbal_language_styles', example: '语气平和但有保留，不会主动展开...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'non_verbal_language_styles', description: '非语言表达风格', source: 'partner.non_verbal_language_styles', example: '表情平静，略有防备...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'first_line', description: '开场白', source: 'partner.first_line', example: '[淡淡地] 领导找我有事？', usedIn: [] },
+    ]
+  },
+  {
+    category: 'TMI 心理状态',
+    icon: <ThunderboltOutlined />,
+    color: '#fa8c16',
+    variables: [
+      { name: 'current_tmi_state', description: '当前 TMI 状态（JSON）', source: '运行时计算', example: '{"trust": {...}, "mindset": {...}, "interest": {...}}', usedIn: ['manager_v2', 'manager_v3', 'tmi_updater', 'tmi_behavior_driver'] },
+      { name: 'current_posture', description: '当前姿态模式', source: '运行时计算', example: 'polite_wall', usedIn: ['manager_v2', 'manager_v3'] },
+      { name: 'behavior_guide', description: '行为指导', source: '从姿态模式提取', example: '语气客气但坚决，使用各种理由推脱', usedIn: ['manager_v2', 'manager_v3'] },
+      { name: 'available_postures', description: '场景可用的姿态模式列表', source: 'TMIP 定义', example: '## 可用姿态模式\n1. polite_wall...', usedIn: ['manager_v3'] },
+      { name: 'posture_patterns', description: '姿态模式定义', source: 'TMIP 定义', example: '## polite_wall\n触发条件：Trust 低...', usedIn: ['behavior_driver_v2'] },
+      { name: 'tmi_definition', description: 'TMI 模型定义', source: 'TMIP 定义', example: '## Trust 维度\n...', usedIn: ['script_converter', 'tmi_updater', 'tmi_behavior_driver'] },
+    ]
+  },
+  {
+    category: '对话信息',
+    icon: <FileTextOutlined />,
+    color: '#722ed1',
+    variables: [
+      { name: 'dialog_history', description: '对话历史', source: '运行时记录', example: '领导：Susan，今天想聊聊项目的事\nSusan：好的，什么事？', usedIn: ['manager', 'manager_v2', 'manager_v3', 'tmi_updater', 'tmi_behavior_driver', 'behavior_driver'] },
+      { name: 'learner_last_message', description: '学员最后一条消息', source: '运行时提取', example: '我想请你帮忙带一下新项目', usedIn: ['tmi_updater', 'tmi_behavior_driver', 'behavior_driver'] },
+      { name: 'cognitive_state', description: '认知状态（V1 版）', source: '运行时计算', example: '{"trust_level": 3, "emotional_state": "警惕"}', usedIn: ['manager'] },
+      { name: 'triggered_reaction', description: '触发的反应模式', source: 'behavior_driver 输出', example: '表面配合但保持距离', usedIn: ['manager'] },
+    ]
+  },
+  {
+    category: '场景信息',
+    icon: <SettingOutlined />,
+    color: '#eb2f96',
+    variables: [
+      { name: 'scenario_background', description: '场景背景描述', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['script_converter', 'scenario_to_tmip'] },
+      { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目', usedIn: ['script_converter', 'scenario_to_tmip'] },
+      { name: 'partner_name', description: '角色姓名（别名）', source: 'partner.name', example: 'Susan', usedIn: ['script_converter'] },
+      { name: 'partner_position', description: '角色职位（别名）', source: 'partner.position', example: '资深专员', usedIn: ['script_converter'] },
+      { name: 'partner_bio', description: '角色说明（别名）', source: 'partner.bio', example: '业务能力强...', usedIn: ['script_converter'] },
+      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status', example: '警惕/抵触', usedIn: ['script_converter'] },
+    ]
+  },
+  {
+    category: '行为驱动',
+    icon: <ThunderboltOutlined />,
+    color: '#13c2c2',
+    variables: [
+      { name: 'key_behaviours', description: '正向关键行为列表', source: 'partner.key_behaviours', example: '[{"id": "PKB1", "name": "尊重询问"}]', usedIn: ['behavior_driver'] },
+      { name: 'negative_behaviours', description: '负向关键行为列表', source: 'partner.negative_behaviours', example: '[{"id": "NKB1", "name": "强压命令"}]', usedIn: ['behavior_driver'] },
+    ]
+  },
+  {
+    category: '其他',
+    icon: <CodeOutlined />,
+    color: '#595959',
+    variables: [
+      { name: 'user_input', description: '用户输入的场景描述', source: '用户输入', example: '我想练习如何说服一个资深员工...', usedIn: ['scenario_generator'] },
+    ]
+  }
+];
+
+// 提示词类型映射
+const PROMPT_TYPE_LABELS: Record<string, string> = {
+  'manager': 'Manager V1',
+  'manager_v2': 'Manager V2',
+  'manager_v3': 'Manager V3',
+  'script_converter': '剧本转化器',
+  'tmi_updater': 'TMI 更新器',
+  'tmi_behavior_driver': 'TMI 行为驱动',
+  'behavior_driver': '行为驱动器 V1',
+  'behavior_driver_v2': '行为驱动器 V2',
+  'scenario_generator': '场景生成器',
+  'scenario_to_tmip': 'TMIP 生成器',
+};
+
+const VariableReference: React.FC = () => {
+  const [searchText, setSearchText] = useState('');
+  
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(`{{${text}}}`);
+    message.success(`已复制 {{${text}}}`);
+  };
+
+  const filteredCategories = VARIABLE_DEFINITIONS.map(cat => ({
+    ...cat,
+    variables: cat.variables.filter(v => 
+      v.name.toLowerCase().includes(searchText.toLowerCase()) ||
+      v.description.includes(searchText)
+    )
+  })).filter(cat => cat.variables.length > 0);
+
+  return (
+    <div>
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Text>
+            提示词中使用 <Tag color="blue">{`{{变量名}}`}</Tag> 格式引用变量。点击变量名可复制。
+          </Text>
+          <Input.Search
+            placeholder="搜索变量..."
+            allowClear
+            style={{ maxWidth: 400 }}
+            onChange={e => setSearchText(e.target.value)}
+          />
+        </Space>
+      </Card>
+
+      {filteredCategories.map(category => (
+        <Card 
+          key={category.category}
+          title={
+            <span style={{ color: category.color }}>
+              {category.icon} {category.category}
+            </span>
+          }
+          style={{ marginBottom: 16 }}
+          size="small"
+        >
+          <Table
+            dataSource={category.variables}
+            rowKey="name"
+            pagination={false}
+            size="small"
+            columns={[
+              {
+                title: '变量名',
+                dataIndex: 'name',
+                width: 180,
+                render: (name: string) => (
+                  <Tag 
+                    color="blue" 
+                    style={{ cursor: 'pointer', fontFamily: 'monospace' }}
+                    onClick={() => copyToClipboard(name)}
+                  >
+                    <CopyOutlined style={{ marginRight: 4 }} />
+                    {`{{${name}}}`}
+                  </Tag>
+                )
+              },
+              {
+                title: '说明',
+                dataIndex: 'description',
+                width: 200,
+              },
+              {
+                title: '数据来源',
+                dataIndex: 'source',
+                width: 160,
+                render: (source: string) => (
+                  <Text type="secondary" style={{ fontSize: 12 }}>{source}</Text>
+                )
+              },
+              {
+                title: '示例值',
+                dataIndex: 'example',
+                ellipsis: true,
+                render: (example: string) => (
+                  <Text code style={{ fontSize: 11, maxWidth: 200, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {example.length > 50 ? example.substring(0, 50) + '...' : example}
+                  </Text>
+                )
+              },
+              {
+                title: '可用于提示词',
+                dataIndex: 'usedIn',
+                width: 280,
+                render: (usedIn: string[]) => (
+                  <Space size={[4, 4]} wrap>
+                    {usedIn.length === 0 ? (
+                      <Text type="secondary" style={{ fontSize: 11 }}>仅数据存储</Text>
+                    ) : (
+                      usedIn.map(type => (
+                        <Tag key={type} style={{ fontSize: 11, margin: 0 }}>
+                          {PROMPT_TYPE_LABELS[type] || type}
+                        </Tag>
+                      ))
+                    )}
+                  </Space>
+                )
+              }
+            ]}
+          />
+        </Card>
+      ))}
+
+      <Card title="⚠️ 注意事项" size="small">
+        <ul style={{ margin: 0, paddingLeft: 20 }}>
+          <li><Text>并非所有变量都在所有提示词中可用，请查看"可用于提示词"列</Text></li>
+          <li><Text>如需在 Manager 提示词中使用 <code>career_length</code> 或 <code>tenure</code>，需要修改后端代码添加传参</Text></li>
+          <li><Text>运行时变量（如 <code>dialog_history</code>）由系统自动填充</Text></li>
+          <li><Text>TMIP 相关变量需要场景配置了 TMIP 定义才能使用</Text></li>
+        </ul>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================================
 // 主页面
 // ============================================================================
 const ManasimAdminPage: React.FC = () => {
@@ -1683,6 +1921,12 @@ const ManasimAdminPage: React.FC = () => {
           key="prompts"
         >
           <PromptManagement />
+        </TabPane>
+        <TabPane 
+          tab={<span><CodeOutlined /> 变量参考</span>} 
+          key="variables"
+        >
+          <VariableReference />
         </TabPane>
       </Tabs>
     </div>
