@@ -112,7 +112,7 @@ export interface ManasimPartner {
   career_length: string;
   tenure: string;
   bio: string;
-  leader_role: string;
+  hidden_info: string;
   verbal_language_styles: string;
   non_verbal_language_styles: string;
   key_behaviours: PositiveKeyBehavior[];

@@ -111,7 +111,7 @@ class ManasimScenarioService {
 
     await db.run(
       `INSERT INTO manasim_partners
-       (id, scenario_id, name, age, position, career_length, tenure, bio, leader_role,
+       (id, scenario_id, name, age, position, career_length, tenure, bio, hidden_info,
         verbal_language_styles, non_verbal_language_styles, key_behaviours, 
         negative_behaviours, initial_status, first_line, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -124,7 +124,7 @@ class ManasimScenarioService {
         data.career_length || '',
         data.tenure || '',
         data.bio || '',
-        data.leader_role || '',
+        data.hidden_info || '',
         data.verbal_language_styles || '',
         data.non_verbal_language_styles || '',
         JSON.stringify(data.key_behaviours || []),
@@ -253,6 +253,26 @@ class ManasimScenarioService {
       updates.push('initial_status = ?');
       values.push(JSON.stringify(data.initial_status));
     }
+    if (data.career_length !== undefined) {
+      updates.push('career_length = ?');
+      values.push(data.career_length);
+    }
+    if (data.tenure !== undefined) {
+      updates.push('tenure = ?');
+      values.push(data.tenure);
+    }
+    if (data.hidden_info !== undefined) {
+      updates.push('hidden_info = ?');
+      values.push(data.hidden_info);
+    }
+    if (data.verbal_language_styles !== undefined) {
+      updates.push('verbal_language_styles = ?');
+      values.push(data.verbal_language_styles);
+    }
+    if (data.non_verbal_language_styles !== undefined) {
+      updates.push('non_verbal_language_styles = ?');
+      values.push(data.non_verbal_language_styles);
+    }
     if (data.first_line !== undefined) {
       updates.push('first_line = ?');
       values.push(data.first_line);
@@ -360,7 +380,7 @@ class ManasimScenarioService {
       career_length: row.career_length || '',
       tenure: row.tenure || '',
       bio: row.bio,
-      leader_role: row.leader_role || '',
+      hidden_info: row.hidden_info || '',
       verbal_language_styles: row.verbal_language_styles || '',
       non_verbal_language_styles: row.non_verbal_language_styles || '',
       key_behaviours: keyBehaviours,
@@ -460,7 +480,7 @@ class ManasimScenarioService {
         career_length: parsed.partner?.career_length || '',
         tenure: parsed.partner?.tenure || '',
         bio: parsed.partner?.bio || '',
-        leader_role: parsed.partner?.leader_role || '',
+        hidden_info: parsed.partner?.hidden_info || '',
         verbal_language_styles: parsed.partner?.verbal_language_styles || '',
         non_verbal_language_styles: parsed.partner?.non_verbal_language_styles || '',
         initial_status: {

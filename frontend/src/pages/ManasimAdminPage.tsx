@@ -113,7 +113,7 @@ const ScenarioManagement: React.FC = () => {
       career_length: '',
       tenure: '',
       bio: '',
-      leader_role: '',
+      hidden_info: '',
       verbal_language_styles: '',
       non_verbal_language_styles: '',
       first_line: ''
@@ -712,8 +712,8 @@ const ScenarioManagement: React.FC = () => {
             <TextArea rows={3} placeholder="描述角色的性格、特点..." />
           </Form.Item>
 
-          <Form.Item name="leader_role" label="对领导的看法">
-            <TextArea rows={2} placeholder="从角色视角描述对领导的看法..." />
+          <Form.Item name="hidden_info" label="隐藏信息">
+            <TextArea rows={2} placeholder="玩家不可见的角色背景信息..." />
           </Form.Item>
 
           <Form.Item name="verbal_language_styles" label="语言风格">
@@ -1107,11 +1107,11 @@ const ScenarioManagement: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <Text type="secondary" style={{ fontSize: 12 }}>对领导的看法</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>隐藏信息</Text>
                           <TextArea 
                             rows={2}
-                            value={partnerEditData.leader_role || ''} 
-                            onChange={(e) => setPartnerEditData({ ...partnerEditData, leader_role: e.target.value })}
+                            value={partnerEditData.hidden_info || ''} 
+                            onChange={(e) => setPartnerEditData({ ...partnerEditData, hidden_info: e.target.value })}
                             style={{ fontSize: 12 }}
                           />
                         </div>
@@ -1173,7 +1173,7 @@ const ScenarioManagement: React.FC = () => {
                           </div>
                         </div>
                         <div>
-                          <Text type="secondary" style={{ fontSize: 12 }}>对领导的看法</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>隐藏信息</Text>
                           <div style={{ 
                             background: '#fff7e6', 
                             padding: 8, 
@@ -1181,7 +1181,7 @@ const ScenarioManagement: React.FC = () => {
                             fontSize: 12,
                             lineHeight: 1.5
                           }}>
-                            {detailPartner.leader_role || <Text type="secondary">未设置</Text>}
+                            {detailPartner.hidden_info || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>

@@ -140,7 +140,7 @@ export interface ManasimPartner {
   career_length: string;               // 工龄
   tenure: string;                      // 司龄
   bio: string;                         // 角色系统说明
-  leader_role: string;                 // 从陪练角度描述领导
+  hidden_info: string;                 // 隐藏信息（玩家不可见）
   verbal_language_styles: string;      // 语言表达风格
   non_verbal_language_styles: string;  // 非语言风格
   key_behaviours: PositiveKeyBehavior[];     // 正向关键行为
@@ -284,7 +284,7 @@ export interface ManagerInputVariables {
   age: number;
   position: string;
   bio: string;
-  leader_role: string;
+  hidden_info: string;
   verbal_language_styles: string;
   non_verbal_language_styles: string;
   dialog_history: string;
@@ -367,7 +367,7 @@ export interface ManasimPartnerRow {
   career_length: string;
   tenure: string;
   bio: string;
-  leader_role: string;
+  hidden_info: string;
   verbal_language_styles: string;
   non_verbal_language_styles: string;
   key_behaviours: string;      // JSON

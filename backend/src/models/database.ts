@@ -361,7 +361,7 @@ class Database {
         career_length TEXT,
         tenure TEXT,
         bio TEXT NOT NULL,
-        leader_role TEXT,
+        hidden_info TEXT,
         verbal_language_styles TEXT,
         non_verbal_language_styles TEXT,
         key_behaviours TEXT NOT NULL,
@@ -665,7 +665,7 @@ class Database {
 - 年龄：{{age}}岁
 - 职位：{{position}}
 - 角色说明：{{bio}}
-- 对领导的看法：{{leader_role}}
+- 隐藏信息：{{hidden_info}}
 - 语言风格：{{verbal_language_styles}}
 - 非语言表达：{{non_verbal_language_styles}}
 
@@ -694,7 +694,7 @@ class Database {
   "emotional_state_update": "更新后的情绪状态（如有变化）"
 }
 \`\`\``,
-        variables: JSON.stringify(['name', 'age', 'position', 'bio', 'leader_role', 'verbal_language_styles', 'non_verbal_language_styles', 'dialog_history', 'cognitive_state', 'triggered_reaction'])
+        variables: JSON.stringify(['name', 'age', 'position', 'bio', 'hidden_info', 'verbal_language_styles', 'non_verbal_language_styles', 'dialog_history', 'cognitive_state', 'triggered_reaction'])
       }
     ];
 
@@ -853,7 +853,7 @@ class Database {
     // 插入陪练角色
     await this.run(
       `INSERT INTO manasim_partners 
-       (id, scenario_id, name, age, position, career_length, tenure, bio, leader_role, 
+       (id, scenario_id, name, age, position, career_length, tenure, bio, hidden_info, 
         verbal_language_styles, non_verbal_language_styles, key_behaviours, negative_behaviours, 
         initial_status, first_line, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,

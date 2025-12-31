@@ -101,7 +101,7 @@ describe('manasimScenarioService', () => {
         career_length: '5年',
         tenure: '3年',
         bio: '小李是一名资深员工...',
-        leader_role: '你是小李的直属领导',
+        hidden_info: '你是小李的直属领导',
         verbal_language_styles: '简洁直接',
         non_verbal_language_styles: '表情稳重',
         key_behaviours: JSON.stringify([
