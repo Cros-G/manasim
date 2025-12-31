@@ -110,6 +110,8 @@ class ManasimManagerService {
       name: partner.name,
       age: partner.age,
       position: partner.position,
+      career_length: partner.career_length || '',
+      tenure: partner.tenure || '',
       bio: partner.bio,
       hidden_info: partner.hidden_info,
       verbal_language_styles: partner.verbal_language_styles,
@@ -209,6 +211,8 @@ class ManasimManagerService {
         name: partner.name,
         age: String(partner.age),
         position: partner.position,
+        career_length: partner.career_length || '',
+        tenure: partner.tenure || '',
         bio: partner.bio,
         hidden_info: partner.hidden_info,
         verbal_language_styles: partner.verbal_language_styles,
@@ -314,6 +318,8 @@ class ManasimManagerService {
       name: partner.name,
       age: String(partner.age),
       position: partner.position,
+      career_length: partner.career_length || '',
+      tenure: partner.tenure || '',
       bio: partner.bio,
       hidden_info: partner.hidden_info,
       verbal_language_styles: partner.verbal_language_styles,
@@ -325,7 +331,7 @@ class ManasimManagerService {
       }, null, 2),
       current_posture: tmiState.current_posture.pattern,
       behavior_guide: tmiState.current_posture.behavior_guide,
-      available_postures: posturePatterns || this.getDefaultPosturePatterns(),  // 场景可用的姿态列表
+      available_postures: posturePatterns || this.getDefaultPosturePatterns(),
       dialog_history: dialogHistory
     });
 
@@ -407,6 +413,8 @@ class ManasimManagerService {
         name: partner.name,
         age: String(partner.age),
         position: partner.position,
+        career_length: partner.career_length || '',
+        tenure: partner.tenure || '',
         bio: partner.bio,
         hidden_info: partner.hidden_info,
         verbal_language_styles: partner.verbal_language_styles,

@@ -283,6 +283,8 @@ export interface ManagerInputVariables {
   name: string;
   age: number;
   position: string;
+  career_length: string;
+  tenure: string;
   bio: string;
   hidden_info: string;
   verbal_language_styles: string;

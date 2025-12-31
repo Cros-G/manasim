@@ -1693,8 +1693,8 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
       { name: 'position', description: '职位', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
       { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
       { name: 'hidden_info', description: '隐藏信息（玩家不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
-      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['scenario_to_tmip'] },
-      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['scenario_to_tmip'] },
+      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
+      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
     ]
   },
   {
@@ -1887,12 +1887,10 @@ const VariableReference: React.FC = () => {
         </Card>
       ))}
 
-      <Card title="⚠️ 注意事项" size="small">
+      <Card title="💡 使用说明" size="small">
         <ul style={{ margin: 0, paddingLeft: 20 }}>
-          <li><Text>并非所有变量都在所有提示词中可用，请查看"可用于提示词"列</Text></li>
-          <li><Text>如需在 Manager 提示词中使用 <code>career_length</code> 或 <code>tenure</code>，需要修改后端代码添加传参</Text></li>
-          <li><Text>运行时变量（如 <code>dialog_history</code>）由系统自动填充</Text></li>
-          <li><Text>TMIP 相关变量需要场景配置了 TMIP 定义才能使用</Text></li>
+          <li><Text>运行时变量（如 <code>dialog_history</code>）由系统自动填充，无需手动设置</Text></li>
+          <li><Text>TMIP 相关变量需要场景配置了 TMIP 定义才能生效</Text></li>
         </ul>
       </Card>
     </div>
