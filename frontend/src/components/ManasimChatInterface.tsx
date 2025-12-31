@@ -548,10 +548,15 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  // 切换到 V2/V3 模式时，如果没有 TMI 状态，加载初始状态
+  // 🔥 注意：TMI 状态的初始化和恢复都在 loadConversation 中处理
+  // 这个 effect 只用于手动切换 tmiMode 时重新加载
+  // 删除了对 conversation 的依赖，避免与 loadConversation 产生竞争条件
   useEffect(() => {
     const loadInitialTMI = async () => {
-      if ((tmiMode === 'v2' || tmiMode === 'v3') && !tmiState && conversation) {
+      // 只在手动切换 tmiMode 且确实没有状态时才加载初始状态
+      // conversation 变化时的状态恢复由 loadConversation 处理
+      if ((tmiMode === 'v2' || tmiMode === 'v3') && !tmiState && conversation && !loading) {
+        console.log('📋 [ManaSim] tmiMode 切换，加载初始 TMI 状态');
         try {
           const scenarioResponse = await manasimApi.scenarios.getById(conversation.scenario_id);
           const scenarioData = scenarioResponse.data?.data;
@@ -577,7 +582,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     };
     loadInitialTMI();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tmiMode, conversation]);
+  }, [tmiMode]);  // 🔥 移除 conversation 依赖，避免竞争条件
 
   useEffect(() => {
     scrollToBottom();
