@@ -504,15 +504,15 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             
             // 检查是否有用户消息（有的话说明是继续对话，需要恢复状态）
             const hasUserMessages = data.messages.some((m: any) => m.role === 'user');
-            const lastAssistantWithState = [...data.messages].reverse().find(
-              (m: any) => m.role === 'assistant' && m.cognitive_state
-            );
-
-            if (hasUserMessages && lastAssistantWithState?.cognitive_state) {
-              // 从最后一条消息的 cognitive_state 恢复 TMI 状态
-              console.log('📋 [ManaSim] 从历史状态恢复 TMI');
-              const recoveredTMI = recoverTMIStateFromCognitive(lastAssistantWithState.cognitive_state);
+            
+            // 🔥 修复：优先从 conversation.cognitive_state 恢复（和后端逻辑一致）
+            // 因为后端每次处理消息后都会 updateConversationState 更新对话表
+            if (hasUserMessages && data.conversation?.cognitive_state) {
+              console.log('📋 [ManaSim] 从对话表的 cognitive_state 恢复 TMI');
+              console.log('📋 [ManaSim] conversation.cognitive_state:', data.conversation.cognitive_state);
+              const recoveredTMI = recoverTMIStateFromCognitive(data.conversation.cognitive_state);
               setTmiState(recoveredTMI);
+              console.log('📋 [ManaSim] 恢复的 TMI 状态:', recoveredTMI);
               console.log('📋 [ManaSim] 恢复的 history_info:', recoveredTMI.history_info);
             } else {
               // 首次对话，使用初始状态
