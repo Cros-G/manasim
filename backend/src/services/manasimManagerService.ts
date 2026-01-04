@@ -74,7 +74,8 @@ class ManasimManagerService {
         responseTimeMs: durationMs,
         callType: 'manasim_manager',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {
@@ -324,7 +325,8 @@ class ManasimManagerService {
         responseTimeMs: durationMs,
         callType: 'manasim_manager_v2',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {
@@ -499,7 +501,8 @@ class ManasimManagerService {
         responseTimeMs: durationMs,
         callType: 'manasim_manager_v3',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {

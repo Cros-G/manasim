@@ -1328,7 +1328,19 @@ class ManasimConversationService {
         responseTimeMs: managerDurationMs,
         callType: 'manasim_manager_v3_stream',
         promptId: promptInfo.id,
-        promptName: promptInfo.name
+        promptName: promptInfo.name,
+        // 流式调用构造模拟的 API 响应对象
+        apiResponseFull: {
+          id: `stream-${conversationId}-${Date.now()}`,
+          object: 'chat.completion',
+          model: actualModel,
+          choices: [{
+            index: 0,
+            message: { role: 'assistant', content: fullContent },
+            finish_reason: 'stop'
+          }],
+          _note: '流式调用，此为重组后的响应'
+        }
       });
 
       console.log('🎉 [ManaSim V3 Stream] 流式回复处理完成');

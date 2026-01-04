@@ -577,7 +577,8 @@ ${partner.bio}
       responseTimeMs: durationMs,
       callType: 'manasim_scenario_to_tmip',
       promptId: prompt.id,
-      promptName: prompt.name
+      promptName: prompt.name,
+      apiResponseFull: completion  // 完整的 LLM API 响应
     });
 
     return { tmip, rawResponse };

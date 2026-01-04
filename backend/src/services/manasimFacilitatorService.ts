@@ -187,7 +187,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_tmi_updater',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
@@ -252,7 +253,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_behavior_driver_v2',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
@@ -314,7 +316,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_info_extractor',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {
@@ -373,7 +376,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_behavior_driver',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {
@@ -429,7 +433,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_trust_tracker',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return {
@@ -929,7 +934,8 @@ class ManasimFacilitatorService {
         responseTimeMs: durationMs,
         callType: 'manasim_tmi_behavior_driver',
         promptId: prompt.id,
-        promptName: prompt.name
+        promptName: prompt.name,
+        apiResponseFull: completion  // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
