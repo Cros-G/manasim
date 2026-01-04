@@ -56,8 +56,11 @@ router.post('/conversations', manasimController.createConversation);
 // 发送消息
 router.post('/conversations/:id/messages', manasimController.sendMessage);
 
-// 重新生成最后一条回复
+// 重新生成最后一条回复（V1 旧版本）
 router.post('/conversations/:id/regenerate', manasimController.regenerateReply);
+
+// 重新生成最后一条回复（V3 版本，使用 manager_v3 提示词）
+router.post('/conversations/:id/regenerate/v3', manasimController.regenerateReplyV3);
 
 // V2: 发送消息（TMI 状态模型）
 router.post('/conversations/:id/messages/v2', manasimController.sendMessageV2);

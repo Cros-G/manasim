@@ -845,7 +845,8 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     startTimer();
 
     try {
-      const response = await manasimApi.conversations.regenerate(conversationId);
+      // 使用 V3 接口重新生成（与正常对话使用相同的 manager_v3 提示词）
+      const response = await manasimApi.conversations.regenerateV3(conversationId);
       const result = response.data?.data;
 
       // 计算实际耗时（用 Date.now 而不是 React 状态）
@@ -865,7 +866,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           conversation_id: conversationId,
           role: 'assistant',
           content: result.final_content,
-          cognitive_state: result.updated_cognitive_state,
+          cognitive_state: result.updated_tmi_state as any,  // V3 返回的是 updated_tmi_state
           facilitator_output: result.facilitator_output,
           timestamp: new Date().toISOString(),
           timing: {
@@ -876,12 +877,17 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         };
         setMessages(prev => [...prev.slice(0, -1), newAssistantMessage]);
 
-        // 更新认知状态
+        // 更新认知状态（V3 返回的是 updated_tmi_state）
         if (conversation) {
           setConversation({
             ...conversation,
-            cognitive_state: result.updated_cognitive_state
+            cognitive_state: result.updated_tmi_state as any
           });
+        }
+
+        // 更新 TMI 状态显示
+        if (result.updated_tmi_state) {
+          setTmiState(result.updated_tmi_state as any);
         }
 
         // 更新 Facilitator 输出

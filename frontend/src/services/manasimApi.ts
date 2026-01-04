@@ -341,11 +341,20 @@ export const conversationApi = {
   },
 
   /**
-   * 重新生成最后一条回复
+   * 重新生成最后一条回复（V1 旧版本）
    */
   regenerate: (conversationId: string, data?: { model?: string }) =>
     api.post<{ success: boolean; data: ManasimReplyResult }>(
       `/conversations/${conversationId}/regenerate`,
+      data || {}
+    ),
+
+  /**
+   * 重新生成最后一条回复（V3 版本，使用 manager_v3 提示词）
+   */
+  regenerateV3: (conversationId: string, data?: { model?: string }) =>
+    api.post<{ success: boolean; data: ManasimReplyResultV3 }>(
+      `/conversations/${conversationId}/regenerate/v3`,
       data || {}
     ),
 

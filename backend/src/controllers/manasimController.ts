@@ -192,7 +192,7 @@ export async function sendMessage(
 }
 
 /**
- * 重新生成最后一条回复
+ * 重新生成最后一条回复（V1 旧版本）
  */
 export async function regenerateReply(
   req: Request,
@@ -204,6 +204,25 @@ export async function regenerateReply(
     const { model } = req.body;
 
     const result = await manasimConversationService.regenerateLastReply(id, model);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 重新生成最后一条回复（V3 版本，使用 manager_v3 提示词）
+ */
+export async function regenerateReplyV3(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params['id'] as string;
+    const { model } = req.body;
+
+    const result = await manasimConversationService.regenerateLastReplyV3(id, model);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);

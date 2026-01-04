@@ -213,7 +213,7 @@ class ManasimConversationService {
   }
 
   /**
-   * 重新生成最后一条 AI 回复
+   * 重新生成最后一条 AI 回复（V1 旧版本，保留兼容）
    */
   async regenerateLastReply(
     conversationId: string,
@@ -260,6 +260,53 @@ class ManasimConversationService {
     
     // 7. 调用 processReply 重新生成
     return this.processReply(conversationId, lastUserMessage!.content, model);
+  }
+
+  /**
+   * 重新生成最后一条 AI 回复（V3 版本，使用 manager_v3 提示词）
+   */
+  async regenerateLastReplyV3(
+    conversationId: string,
+    model?: string
+  ): Promise<ManasimReplyResultV3> {
+    console.log('🔄 [ManaSim V3] 重新生成最后一条回复');
+
+    // 1. 获取对话信息
+    const { conversation, messages } = await this.getConversation(conversationId);
+
+    // 2. 找到最后一条用户消息
+    const lastUserMessageIndex = [...messages].reverse().findIndex(m => m.role === 'user');
+    if (lastUserMessageIndex === -1) {
+      throw new Error('没有找到用户消息，无法重新生成');
+    }
+    const actualIndex = messages.length - 1 - lastUserMessageIndex;
+    const lastUserMessage = messages[actualIndex];
+
+    // 3. 删除最后一条用户消息之后的所有 assistant 消息
+    const lastAssistantMessages = messages.slice(actualIndex + 1);
+    for (const msg of lastAssistantMessages) {
+      if (msg.role === 'assistant') {
+        await db.run('DELETE FROM manasim_messages WHERE id = ?', [msg.id]);
+      }
+    }
+
+    // 4. 恢复到最后一条用户消息之前的认知状态
+    let previousState = conversation.cognitive_state;
+    for (let i = actualIndex - 1; i >= 0; i--) {
+      if (messages[i]?.cognitive_state) {
+        previousState = messages[i]!.cognitive_state!;
+        break;
+      }
+    }
+
+    // 5. 更新对话的认知状态
+    await this.updateConversationState(conversationId, previousState);
+
+    // 6. 删除原来的用户消息
+    await db.run('DELETE FROM manasim_messages WHERE id = ?', [lastUserMessage!.id]);
+    
+    // 7. 调用 processMessageV3 重新生成（使用 V3 提示词）
+    return this.processMessageV3(conversationId, lastUserMessage!.content, model);
   }
 
   /**
