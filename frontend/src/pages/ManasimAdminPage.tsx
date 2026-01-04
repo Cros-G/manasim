@@ -1568,6 +1568,7 @@ const PromptManagement: React.FC = () => {
   const [templateContent, setTemplateContent] = useState('');  // 实时跟踪模板内容
   const [form] = Form.useForm();
   const textAreaRef = useRef<any>(null);
+  const cursorPosRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });  // 记住光标位置
 
   // 从模板内容中提取已使用的变量
   const getUsedVariables = (template: string): Set<string> => {
@@ -1601,7 +1602,10 @@ const PromptManagement: React.FC = () => {
 
   const handleEditPrompt = (prompt: any) => {
     setEditingPrompt(prompt);
-    setTemplateContent(prompt.template || '');  // 初始化模板内容
+    const template = prompt.template || '';
+    setTemplateContent(template);  // 初始化模板内容
+    // 初始化光标位置到末尾
+    cursorPosRef.current = { start: template.length, end: template.length };
     form.setFieldsValue({
       template: prompt.template,
       variables: prompt.variables?.join(', ')
@@ -1636,8 +1640,9 @@ const PromptManagement: React.FC = () => {
     }
 
     const currentValue = form.getFieldValue('template') || '';
-    const start = textArea.selectionStart;
-    const end = textArea.selectionEnd;
+    // 使用记住的光标位置（因为点击右侧时编辑器已经失去焦点）
+    const start = cursorPosRef.current.start;
+    const end = cursorPosRef.current.end;
     const insertText = `{{${varName}}}`;
     
     // 在光标位置插入变量
@@ -1645,12 +1650,15 @@ const PromptManagement: React.FC = () => {
     form.setFieldsValue({ template: newValue });
     setTemplateContent(newValue);  // 更新状态以刷新已使用标记
     
+    // 更新记住的光标位置
+    const newCursorPos = start + insertText.length;
+    cursorPosRef.current = { start: newCursorPos, end: newCursorPos };
+    
     // 恢复焦点并设置新的光标位置
     setTimeout(() => {
       textArea.focus();
-      const newCursorPos = start + insertText.length;
       textArea.setSelectionRange(newCursorPos, newCursorPos);
-    }, 10);
+    }, 50);
     
     message.success(`已插入「${label}」`);
   };
@@ -1762,6 +1770,30 @@ const PromptManagement: React.FC = () => {
                   }}
                   placeholder="输入提示词模板..."
                   onChange={(e) => setTemplateContent(e.target.value)}
+                  onSelect={(e) => {
+                    // 记住光标位置（在选择/点击时触发）
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { 
+                      start: target.selectionStart, 
+                      end: target.selectionEnd 
+                    };
+                  }}
+                  onKeyUp={(e) => {
+                    // 键盘操作也更新光标位置
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { 
+                      start: target.selectionStart, 
+                      end: target.selectionEnd 
+                    };
+                  }}
+                  onClick={(e) => {
+                    // 点击也更新光标位置
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { 
+                      start: target.selectionStart, 
+                      end: target.selectionEnd 
+                    };
+                  }}
                 />
               </Form.Item>
 
