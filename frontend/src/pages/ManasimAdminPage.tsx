@@ -1715,6 +1715,7 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
       { name: 'current_tmi_state', description: '当前 TMI 状态（JSON）', source: '运行时计算', example: '{"trust": {...}, "mindset": {...}, "interest": {...}}', usedIn: ['manager_v2', 'manager_v3', 'tmi_updater', 'tmi_behavior_driver'] },
       { name: 'current_posture', description: '当前姿态模式', source: '运行时计算', example: 'polite_wall', usedIn: ['manager_v2', 'manager_v3'] },
       { name: 'behavior_guide', description: '行为指导', source: '从姿态模式提取', example: '语气客气但坚决，使用各种理由推脱', usedIn: ['manager_v2', 'manager_v3'] },
+      { name: 'history_info', description: '对话中提取的信息', source: '运行时累积', example: 'Susan担心工作量增加\n领导表示会提供支持', usedIn: ['manager', 'manager_v2', 'manager_v3', 'info_extractor'] },
       { name: 'available_postures', description: '场景可用的姿态模式列表', source: 'TMIP 定义', example: '## 可用姿态模式\n1. polite_wall...', usedIn: ['manager_v3'] },
       { name: 'posture_patterns', description: '姿态模式定义', source: 'TMIP 定义', example: '## polite_wall\n触发条件：Trust 低...', usedIn: ['behavior_driver_v2'] },
       { name: 'tmi_definition', description: 'TMI 模型定义', source: 'TMIP 定义', example: '## Trust 维度\n...', usedIn: ['script_converter', 'tmi_updater', 'tmi_behavior_driver'] },
@@ -1782,6 +1783,7 @@ const PROMPT_TYPE_LABELS: Record<string, string> = {
   'tmi_behavior_driver': 'TMI 行为驱动',
   'behavior_driver': '行为驱动器 V1',
   'behavior_driver_v2': '行为驱动器 V2',
+  'info_extractor': '信息提取器',
   'scenario_generator': '场景生成器',
   'scenario_to_tmip': 'TMIP 生成器',
 };
