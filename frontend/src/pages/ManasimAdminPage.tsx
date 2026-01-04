@@ -16,7 +16,7 @@ import {
   PlusOutlined, EditOutlined, DeleteOutlined, 
   UserOutlined, FileTextOutlined, SettingOutlined,
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
-  CodeOutlined, CopyOutlined
+  CodeOutlined, CopyOutlined, CheckCircleOutlined
 } from '@ant-design/icons';
 import { manasimApi } from '../services/manasimApi';
 import type { ManasimScenario, ManasimPartner } from '../types/manasim';
@@ -1493,31 +1493,70 @@ const ScenarioManagement: React.FC = () => {
 // 提示词管理 Tab
 // ============================================================================
 
-// 简化的变量列表（用于编辑器侧边栏）
-const EDITOR_VARIABLES = [
+// 变量列表（包含中文描述）
+const EDITOR_VARIABLES: { category: string; variables: { name: string; label: string }[] }[] = [
   {
     category: '角色信息',
-    variables: ['name', 'age', 'position', 'bio', 'hidden_info', 'career_length', 'tenure', 'first_line', 'verbal_language_styles', 'non_verbal_language_styles']
+    variables: [
+      { name: 'name', label: '姓名' },
+      { name: 'age', label: '年龄' },
+      { name: 'position', label: '职位' },
+      { name: 'bio', label: '角色说明' },
+      { name: 'hidden_info', label: '隐藏信息' },
+      { name: 'career_length', label: '工龄' },
+      { name: 'tenure', label: '司龄' },
+      { name: 'first_line', label: '开场白' },
+      { name: 'verbal_language_styles', label: '语言风格' },
+      { name: 'non_verbal_language_styles', label: '非语言风格' },
+    ]
   },
   {
     category: '场景信息',
-    variables: ['task_title', 'scenario_background', 'background', 'background_thirdperson', 'learner_goal', 'key_strategies', 'ai_partner_intro']
+    variables: [
+      { name: 'task_title', label: '场景标题' },
+      { name: 'scenario_background', label: '背景(给学员)' },
+      { name: 'background', label: '背景(别名)' },
+      { name: 'background_thirdperson', label: '背景(给AI)' },
+      { name: 'learner_goal', label: '学员目标' },
+      { name: 'key_strategies', label: '关键策略' },
+      { name: 'ai_partner_intro', label: '角色简介' },
+    ]
   },
   {
     category: 'TMI 状态',
-    variables: ['current_tmi_state', 'current_posture', 'behavior_guide', 'history_info', 'available_postures', 'posture_patterns', 'tmi_definition']
+    variables: [
+      { name: 'current_tmi_state', label: 'TMI状态JSON' },
+      { name: 'current_posture', label: '当前姿态' },
+      { name: 'behavior_guide', label: '行为指导' },
+      { name: 'history_info', label: '提取的信息' },
+      { name: 'available_postures', label: '可用姿态列表' },
+      { name: 'posture_patterns', label: '姿态定义' },
+      { name: 'tmi_definition', label: 'TMI模型定义' },
+    ]
   },
   {
     category: '对话信息',
-    variables: ['dialog_history', 'learner_last_message']
+    variables: [
+      { name: 'dialog_history', label: '对话历史' },
+      { name: 'learner_last_message', label: '学员最后发言' },
+    ]
   },
   {
     category: '初始/行为',
-    variables: ['initial_status', 'initial_emotional_state', 'key_behaviours', 'negative_behaviours']
+    variables: [
+      { name: 'initial_status', label: '初始状态JSON' },
+      { name: 'initial_emotional_state', label: '初始情绪' },
+      { name: 'key_behaviours', label: '正向行为' },
+      { name: 'negative_behaviours', label: '负向行为' },
+    ]
   },
   {
     category: '其他',
-    variables: ['cognitive_state', 'triggered_reaction', 'user_input']
+    variables: [
+      { name: 'cognitive_state', label: '认知状态(V1)' },
+      { name: 'triggered_reaction', label: '触发反应(V1)' },
+      { name: 'user_input', label: '用户输入' },
+    ]
   }
 ];
 
@@ -1526,8 +1565,23 @@ const PromptManagement: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingPrompt, setEditingPrompt] = useState<any>(null);
+  const [templateContent, setTemplateContent] = useState('');  // 实时跟踪模板内容
   const [form] = Form.useForm();
   const textAreaRef = useRef<any>(null);
+
+  // 从模板内容中提取已使用的变量
+  const getUsedVariables = (template: string): Set<string> => {
+    const regex = /\{\{(\w+)\}\}/g;
+    const used = new Set<string>();
+    let match;
+    while ((match = regex.exec(template)) !== null) {
+      used.add(match[1]);
+    }
+    return used;
+  };
+
+  // 当前模板中已使用的变量
+  const usedVariables = getUsedVariables(templateContent);
 
   const loadPrompts = async () => {
     try {
@@ -1547,6 +1601,7 @@ const PromptManagement: React.FC = () => {
 
   const handleEditPrompt = (prompt: any) => {
     setEditingPrompt(prompt);
+    setTemplateContent(prompt.template || '');  // 初始化模板内容
     form.setFieldsValue({
       template: prompt.template,
       variables: prompt.variables?.join(', ')
@@ -1573,7 +1628,7 @@ const PromptManagement: React.FC = () => {
   };
 
   // 在光标位置插入变量
-  const insertVariable = (varName: string) => {
+  const insertVariable = (varName: string, label: string) => {
     const textArea = textAreaRef.current?.resizableTextArea?.textArea;
     if (!textArea) {
       message.warning('无法获取编辑器引用');
@@ -1588,6 +1643,7 @@ const PromptManagement: React.FC = () => {
     // 在光标位置插入变量
     const newValue = currentValue.substring(0, start) + insertText + currentValue.substring(end);
     form.setFieldsValue({ template: newValue });
+    setTemplateContent(newValue);  // 更新状态以刷新已使用标记
     
     // 恢复焦点并设置新的光标位置
     setTimeout(() => {
@@ -1596,7 +1652,7 @@ const PromptManagement: React.FC = () => {
       textArea.setSelectionRange(newCursorPos, newCursorPos);
     }, 10);
     
-    message.success(`已插入 {{${varName}}}`);
+    message.success(`已插入「${label}」`);
   };
 
   const getPromptTypeLabel = (type: string) => {
@@ -1705,6 +1761,7 @@ const PromptManagement: React.FC = () => {
                     lineHeight: 1.6,
                   }}
                   placeholder="输入提示词模板..."
+                  onChange={(e) => setTemplateContent(e.target.value)}
                 />
               </Form.Item>
 
@@ -1727,7 +1784,7 @@ const PromptManagement: React.FC = () => {
 
           {/* 右侧：变量列表 */}
           <div style={{ 
-            width: 280, 
+            width: 300, 
             flexShrink: 0,
             background: '#fafafa',
             borderRadius: 8,
@@ -1739,54 +1796,93 @@ const PromptManagement: React.FC = () => {
               fontSize: 13, 
               fontWeight: 600, 
               color: '#333',
-              marginBottom: 12,
+              marginBottom: 8,
               paddingBottom: 8,
               borderBottom: '1px solid #e8e8e8',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
             }}>
-              📋 点击插入变量
+              <span>📋 点击插入变量</span>
+              <span style={{ 
+                fontSize: 11, 
+                fontWeight: 400, 
+                color: '#52c41a',
+              }}>
+                已用 {usedVariables.size} 个
+              </span>
             </div>
             
-            {EDITOR_VARIABLES.map(group => (
-              <div key={group.category} style={{ marginBottom: 12 }}>
-                <div style={{ 
-                  fontSize: 12, 
-                  color: '#666', 
-                  marginBottom: 6,
-                  fontWeight: 500,
-                }}>
-                  {group.category}
+            {EDITOR_VARIABLES.map(group => {
+              // 统计该分类中已使用的变量数
+              const usedInGroup = group.variables.filter(v => usedVariables.has(v.name)).length;
+              return (
+                <div key={group.category} style={{ marginBottom: 14 }}>
+                  <div style={{ 
+                    fontSize: 12, 
+                    color: '#666', 
+                    marginBottom: 6,
+                    fontWeight: 500,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                  }}>
+                    <span>{group.category}</span>
+                    {usedInGroup > 0 && (
+                      <span style={{ fontSize: 10, color: '#52c41a' }}>
+                        {usedInGroup}/{group.variables.length}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {group.variables.map(v => {
+                      const isUsed = usedVariables.has(v.name);
+                      return (
+                        <Tooltip key={v.name} title={`{{${v.name}}}`} placement="left">
+                          <div
+                            onClick={() => insertVariable(v.name, v.label)}
+                            style={{ 
+                              cursor: 'pointer',
+                              fontSize: 12,
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              background: isUsed ? '#f6ffed' : '#fff',
+                              border: isUsed ? '1px solid #b7eb8f' : '1px solid #e8e8e8',
+                              transition: 'all 0.15s',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#d9f7be' : '#e6f4ff';
+                              e.currentTarget.style.borderColor = isUsed ? '#95de64' : '#91caff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#f6ffed' : '#fff';
+                              e.currentTarget.style.borderColor = isUsed ? '#b7eb8f' : '#e8e8e8';
+                            }}
+                          >
+                            <span style={{ color: '#333' }}>{v.label}</span>
+                            {isUsed && (
+                              <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 12 }} />
+                            )}
+                          </div>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {group.variables.map(varName => (
-                    <Tag
-                      key={varName}
-                      style={{ 
-                        cursor: 'pointer',
-                        fontSize: 11,
-                        padding: '2px 8px',
-                        margin: 0,
-                        borderRadius: 4,
-                        transition: 'all 0.2s',
-                      }}
-                      color="blue"
-                      onClick={() => insertVariable(varName)}
-                    >
-                      {varName}
-                    </Tag>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
             
             <div style={{ 
               fontSize: 11, 
               color: '#999', 
-              marginTop: 16,
+              marginTop: 12,
               padding: '8px',
               background: '#f0f0f0',
               borderRadius: 4,
             }}>
-              💡 点击变量名可在编辑器光标位置插入 <code style={{ fontSize: 10 }}>{`{{变量名}}`}</code>
+              💡 绿色标记表示该变量已在模板中使用
             </div>
           </div>
         </div>
