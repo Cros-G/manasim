@@ -265,8 +265,8 @@ class ManasimManagerService {
     const request = {
       model,
       messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: dialogHistory }
+        { role: 'system' as const, content: systemPrompt },
+        { role: 'user' as const, content: dialogHistory }
       ],
       temperature
     };
