@@ -1736,12 +1736,18 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     icon: <SettingOutlined />,
     color: '#eb2f96',
     variables: [
-      { name: 'scenario_background', description: '场景背景描述', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['script_converter', 'scenario_to_tmip'] },
+      { name: 'task_title', description: '场景标题', source: 'scenario.task_title', example: '如何说服资深员工接受任务？', usedIn: ['scenario_to_tmip'] },
+      { name: 'scenario_background', description: '场景背景描述（给学员，第二人称）', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['script_converter', 'scenario_to_tmip'] },
+      { name: 'background_thirdperson', description: '场景背景描述（给 Facilitator，第三人称）', source: 'scenario.background_thirdperson', example: 'Susan（AI陪练）是学员团队里...', usedIn: [] },
       { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目', usedIn: ['script_converter', 'scenario_to_tmip'] },
+      { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '识别情绪，挖掘真实想法...', usedIn: [] },
+      { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强...', usedIn: [] },
       { name: 'partner_name', description: '角色姓名（别名）', source: 'partner.name', example: 'Susan', usedIn: ['script_converter'] },
       { name: 'partner_position', description: '角色职位（别名）', source: 'partner.position', example: '资深专员', usedIn: ['script_converter'] },
       { name: 'partner_bio', description: '角色说明（别名）', source: 'partner.bio', example: '业务能力强...', usedIn: ['script_converter'] },
-      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status', example: '警惕/抵触', usedIn: ['script_converter'] },
+      { name: 'partner_description', description: '角色完整描述（合成）', source: '多字段合成', example: '姓名：Susan\n年龄：42岁...', usedIn: ['scenario_to_tmip'] },
+      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status.emotional_state', example: '警惕/抵触', usedIn: ['script_converter'] },
+      { name: 'initial_status', description: '初始状态（JSON）', source: 'partner.initial_status', example: '{"trust_level": 2, "emotional_state": "警惕"}', usedIn: ['scenario_to_tmip'] },
     ]
   },
   {
