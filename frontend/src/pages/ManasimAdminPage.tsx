@@ -1670,9 +1670,8 @@ const PromptManagement: React.FC = () => {
 interface VariableInfo {
   name: string;
   description: string;
-  source: string;
+  source: string;  // 精确的数据来源说明
   example: string;
-  usedIn: string[];
 }
 
 interface VariableCategory {
@@ -1682,111 +1681,113 @@ interface VariableCategory {
   variables: VariableInfo[];
 }
 
+/**
+ * 变量定义 - 所有变量对所有提示词都可用
+ * 
+ * 来源说明：
+ * - partner.xxx: 来自场景详情中的"角色信息"编辑
+ * - scenario.xxx: 来自场景详情中的"场景信息"编辑
+ * - 运行时生成: 系统在对话过程中自动计算和更新
+ * - TMIP 定义: 来自场景的 TMIP 心理模型设置
+ */
 const VARIABLE_DEFINITIONS: VariableCategory[] = [
   {
-    category: '角色基础信息',
+    category: '角色基础信息（场景详情→角色信息）',
     icon: <UserOutlined />,
     color: '#1890ff',
     variables: [
-      { name: 'name', description: '角色姓名', source: 'partner.name', example: 'Susan', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'age', description: '角色年龄', source: 'partner.age', example: '42', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'position', description: '职位', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'hidden_info', description: '隐藏信息（玩家不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'first_line', description: '开场白', source: 'partner.first_line', example: '[淡淡地] 领导找我有事？', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'name', description: '角色姓名', source: 'partner.name', example: 'Susan' },
+      { name: 'age', description: '角色年龄（转为字符串）', source: 'String(partner.age)', example: '42' },
+      { name: 'position', description: '职位', source: 'partner.position', example: '资深专员' },
+      { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...' },
+      { name: 'hidden_info', description: '隐藏信息（学员不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心，担心被边缘化...' },
+      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年' },
+      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年' },
+      { name: 'first_line', description: '开场白', source: 'partner.first_line', example: '[淡淡地] 领导找我有事？' },
     ]
   },
   {
-    category: '角色表达风格',
+    category: '角色表达风格（场景详情→角色信息）',
     icon: <RobotOutlined />,
     color: '#52c41a',
     variables: [
-      { name: 'verbal_language_styles', description: '语言风格', source: 'partner.verbal_language_styles', example: '语气平和但有保留，不会主动展开...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'non_verbal_language_styles', description: '非语言表达风格', source: 'partner.non_verbal_language_styles', example: '表情平静，略有防备...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'verbal_language_styles', description: '语言风格', source: 'partner.verbal_language_styles', example: '语气平和但有保留，不会主动展开...' },
+      { name: 'non_verbal_language_styles', description: '非语言表达风格', source: 'partner.non_verbal_language_styles', example: '表情平静，略有防备...' },
     ]
   },
   {
-    category: 'TMI 心理状态',
-    icon: <ThunderboltOutlined />,
-    color: '#fa8c16',
-    variables: [
-      { name: 'current_tmi_state', description: '当前 TMI 状态（JSON）', source: '运行时计算', example: '{"trust": {...}, "mindset": {...}, "interest": {...}}', usedIn: ['manager_v2', 'manager_v3', 'tmi_updater', 'tmi_behavior_driver'] },
-      { name: 'current_posture', description: '当前姿态模式', source: '运行时计算', example: 'polite_wall', usedIn: ['manager_v2', 'manager_v3'] },
-      { name: 'behavior_guide', description: '行为指导', source: '从姿态模式提取', example: '语气客气但坚决，使用各种理由推脱', usedIn: ['manager_v2', 'manager_v3'] },
-      { name: 'history_info', description: '对话中提取的信息', source: '运行时累积', example: 'Susan担心工作量增加\n领导表示会提供支持', usedIn: ['manager', 'manager_v2', 'manager_v3', 'info_extractor'] },
-      { name: 'available_postures', description: '场景可用的姿态模式列表', source: 'TMIP 定义', example: '## 可用姿态模式\n1. polite_wall...', usedIn: ['manager_v3'] },
-      { name: 'posture_patterns', description: '姿态模式定义', source: 'TMIP 定义', example: '## polite_wall\n触发条件：Trust 低...', usedIn: ['behavior_driver_v2'] },
-      { name: 'tmi_definition', description: 'TMI 模型定义', source: 'TMIP 定义', example: '## Trust 维度\n...', usedIn: ['script_converter', 'tmi_updater', 'tmi_behavior_driver'] },
-    ]
-  },
-  {
-    category: '对话信息',
-    icon: <FileTextOutlined />,
-    color: '#722ed1',
-    variables: [
-      { name: 'dialog_history', description: '对话历史', source: '运行时记录', example: '领导：Susan，今天想聊聊项目的事\nSusan：好的，什么事？', usedIn: ['manager', 'manager_v2', 'manager_v3', 'tmi_updater', 'tmi_behavior_driver', 'behavior_driver'] },
-      { name: 'learner_last_message', description: '学员最后一条消息', source: '运行时提取', example: '我想请你帮忙带一下新项目', usedIn: ['tmi_updater', 'tmi_behavior_driver', 'behavior_driver'] },
-      { name: 'cognitive_state', description: '认知状态（V1 版）', source: '运行时计算', example: '{"trust_level": 3, "emotional_state": "警惕"}', usedIn: ['manager'] },
-      { name: 'triggered_reaction', description: '触发的反应模式', source: 'behavior_driver 输出', example: '表面配合但保持距离', usedIn: ['manager'] },
-    ]
-  },
-  {
-    category: '场景信息',
-    icon: <SettingOutlined />,
-    color: '#eb2f96',
-    variables: [
-      { name: 'task_title', description: '场景标题', source: 'scenario.task_title', example: '如何说服资深员工接受任务？', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
-      { name: 'scenario_background', description: '场景背景（给学员）', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'background_thirdperson', description: '场景背景（给 Facilitator）', source: 'scenario.background_thirdperson', example: 'Susan是学员团队里...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
-      { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '识别情绪，挖掘真实想法...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-    ]
-  },
-  {
-    category: '初始状态',
+    category: '角色初始状态（场景详情→角色信息）',
     icon: <SettingOutlined />,
     color: '#fa541c',
     variables: [
-      { name: 'initial_status', description: '初始状态（完整 JSON）', source: 'partner.initial_status', example: '{"trust_level": 2, "emotional_state": "警惕"}', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
-      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status.emotional_state', example: '警惕/抵触', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'initial_status', description: '初始状态（JSON 字符串）', source: 'JSON.stringify(partner.initial_status)', example: '{"trust_level": 2, "emotional_state": "警惕", "concerns": [...]}' },
+      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status.emotional_state', example: '警惕/抵触' },
+      { name: 'key_behaviours', description: '正向关键行为（JSON 字符串）', source: 'JSON.stringify(partner.key_behaviours)', example: '[{"id": "PKB1", "name": "尊重询问", ...}]' },
+      { name: 'negative_behaviours', description: '负向关键行为（JSON 字符串）', source: 'JSON.stringify(partner.negative_behaviours)', example: '[{"id": "NKB1", "name": "强压命令", ...}]' },
     ]
   },
   {
-    category: '行为驱动',
+    category: '场景信息（场景详情→场景信息）',
+    icon: <SettingOutlined />,
+    color: '#eb2f96',
+    variables: [
+      { name: 'task_title', description: '场景标题', source: 'scenario.task_title', example: '如何说服资深员工接受任务？' },
+      { name: 'scenario_background', description: '场景背景（第二人称，给学员）', source: 'scenario.background', example: '你是XX部门的新任经理...' },
+      { name: 'background', description: '同 scenario_background', source: 'scenario.background', example: '你是XX部门的新任经理...' },
+      { name: 'background_thirdperson', description: '场景背景（第三人称，给 AI）', source: 'scenario.background_thirdperson', example: 'Susan是学员团队里资历最深的成员...' },
+      { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目' },
+      { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '1. 识别情绪 2. 挖掘真实想法 3. 提供支持' },
+      { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强，对新领导有戒备' },
+    ]
+  },
+  {
+    category: 'TMI 心理状态（运行时生成）',
+    icon: <ThunderboltOutlined />,
+    color: '#fa8c16',
+    variables: [
+      { name: 'current_tmi_state', description: '当前 TMI 状态', source: 'JSON.stringify({trust, mindset, interest})，每轮对话后由 Facilitator 更新', example: '{"trust": {"level": "guarded", ...}, "mindset": {...}, "interest": {...}}' },
+      { name: 'current_posture', description: '当前姿态模式名称', source: 'tmiState.current_posture.pattern，由行为驱动器根据 TMI 状态计算', example: 'polite_wall' },
+      { name: 'behavior_guide', description: '当前姿态的行为指导', source: 'tmiState.current_posture.behavior_guide，从 TMIP 姿态定义中提取', example: '语气客气但坚决，使用各种理由推脱' },
+      { name: 'history_info', description: '对话中提取的关键信息', source: 'tmiState.history_info.join("\\n")，由信息提取器每轮累积', example: 'Susan担心工作量增加\\n领导表示会提供支持' },
+    ]
+  },
+  {
+    category: 'TMIP 定义（场景详情→TMIP 设置）',
     icon: <ThunderboltOutlined />,
     color: '#13c2c2',
     variables: [
-      { name: 'key_behaviours', description: '正向关键行为列表', source: 'partner.key_behaviours', example: '[{"id": "PKB1", "name": "尊重询问"}]', usedIn: ['manager', 'manager_v2', 'manager_v3', 'behavior_driver'] },
-      { name: 'negative_behaviours', description: '负向关键行为列表', source: 'partner.negative_behaviours', example: '[{"id": "NKB1", "name": "强压命令"}]', usedIn: ['manager', 'manager_v2', 'manager_v3', 'behavior_driver'] },
+      { name: 'available_postures', description: '场景可用的姿态模式列表', source: '从 scenario.tmip_definition.posture_patterns 格式化，或使用默认值', example: '## 可用姿态模式\\n1. polite_wall: 礼貌墙...' },
+      { name: 'posture_patterns', description: '姿态模式详细定义', source: '从 scenario.tmip_definition.posture_patterns 格式化', example: '## polite_wall\\n触发条件: Trust=guarded...' },
+      { name: 'tmi_definition', description: 'TMI 模型完整定义', source: '从 scenario.tmip_definition 格式化', example: '## Trust 维度\\n定义: 对领导意图的判断...' },
     ]
   },
   {
-    category: '其他',
+    category: '对话信息（运行时生成）',
+    icon: <FileTextOutlined />,
+    color: '#722ed1',
+    variables: [
+      { name: 'dialog_history', description: '格式化的对话历史', source: '由 formatDialogHistory() 方法生成，格式为"领导: xxx\\n下属: xxx"', example: '领导: Susan，今天想聊聊项目的事\\n下属: 好的，什么事？' },
+      { name: 'learner_last_message', description: '学员最后一条消息', source: '从对话历史中提取最新的用户消息', example: '我想请你帮忙带一下新项目' },
+    ]
+  },
+  {
+    category: 'V1 专用（旧版 Manager）',
     icon: <CodeOutlined />,
     color: '#595959',
     variables: [
-      { name: 'user_input', description: '用户输入的场景描述', source: '用户输入', example: '我想练习如何说服一个资深员工...', usedIn: ['scenario_generator'] },
+      { name: 'cognitive_state', description: '认知状态 JSON', source: 'V1 版专用，包含 trust_level 和 emotional_state', example: '{"trust_level": 3, "emotional_state": "警惕"}' },
+      { name: 'triggered_reaction', description: '触发的反应模式', source: 'V1 版专用，由 behavior_driver 输出', example: '表面配合但保持距离' },
+    ]
+  },
+  {
+    category: '场景生成器专用',
+    icon: <CodeOutlined />,
+    color: '#8c8c8c',
+    variables: [
+      { name: 'user_input', description: '用户输入的场景描述', source: '用户在"智能生成场景"时输入的文本', example: '我想练习如何说服一个资深员工接受新任务...' },
     ]
   }
 ];
-
-// 提示词类型映射
-const PROMPT_TYPE_LABELS: Record<string, string> = {
-  'manager': 'Manager V1',
-  'manager_v2': 'Manager V2',
-  'manager_v3': 'Manager V3',
-  'script_converter': '剧本转化器',
-  'tmi_updater': 'TMI 更新器',
-  'tmi_behavior_driver': 'TMI 行为驱动',
-  'behavior_driver': '行为驱动器 V1',
-  'behavior_driver_v2': '行为驱动器 V2',
-  'info_extractor': '信息提取器',
-  'scenario_generator': '场景生成器',
-  'scenario_to_tmip': 'TMIP 生成器',
-};
 
 const VariableReference: React.FC = () => {
   const [searchText, setSearchText] = useState('');
@@ -1888,39 +1889,6 @@ const VariableReference: React.FC = () => {
           </span>
         </Tooltip>
       )
-    },
-    {
-      title: '可用于提示词',
-      dataIndex: 'usedIn',
-      render: (usedIn: string[]) => (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {usedIn.length === 0 ? (
-            <span style={{ fontSize: 11, color: '#999' }}>仅数据存储</span>
-          ) : (
-            usedIn.slice(0, 4).map(type => (
-              <Tag 
-                key={type} 
-                style={{ 
-                  fontSize: 11, 
-                  margin: 0, 
-                  padding: '0 6px',
-                  lineHeight: '20px',
-                  borderRadius: 3,
-                }}
-              >
-                {PROMPT_TYPE_LABELS[type] || type}
-              </Tag>
-            ))
-          )}
-          {usedIn.length > 4 && (
-            <Tooltip title={usedIn.slice(4).map(t => PROMPT_TYPE_LABELS[t] || t).join(', ')}>
-              <Tag style={{ fontSize: 11, margin: 0, padding: '0 6px', lineHeight: '20px', cursor: 'help' }}>
-                +{usedIn.length - 4}
-              </Tag>
-            </Tooltip>
-          )}
-        </div>
-      )
     }
   ];
 
@@ -1940,7 +1908,7 @@ const VariableReference: React.FC = () => {
               border: '1px solid #91caff',
               fontFamily: 'monospace',
               fontSize: 13,
-            }}>{`{{变量名}}`}</code> 格式引用变量，点击变量名可复制
+            }}>{`{{变量名}}`}</code> 格式引用变量。<strong>所有变量对所有提示词都可用</strong>，点击变量名可复制。
           </Text>
           <Input.Search
             placeholder="搜索变量名或说明..."
