@@ -1569,6 +1569,7 @@ const PromptManagement: React.FC = () => {
   const [form] = Form.useForm();
   const textAreaRef = useRef<any>(null);
   const cursorPosRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });  // 记住光标位置
+  const scrollPosRef = useRef<number>(0);  // 记住滚动位置
 
   // 从模板内容中提取已使用的变量
   const getUsedVariables = (template: string): Set<string> => {
@@ -1654,10 +1655,14 @@ const PromptManagement: React.FC = () => {
     const newCursorPos = start + insertText.length;
     cursorPosRef.current = { start: newCursorPos, end: newCursorPos };
     
-    // 恢复焦点并设置新的光标位置
+    // 使用记住的滚动位置
+    const savedScrollTop = scrollPosRef.current;
+    
+    // 恢复焦点、光标位置和滚动位置
     setTimeout(() => {
-      textArea.focus();
+      textArea.focus({ preventScroll: true });  // 阻止自动滚动
       textArea.setSelectionRange(newCursorPos, newCursorPos);
+      textArea.scrollTop = savedScrollTop;  // 恢复滚动位置
     }, 50);
     
     message.success(`已插入「${label}」`);
@@ -1793,6 +1798,10 @@ const PromptManagement: React.FC = () => {
                       start: target.selectionStart, 
                       end: target.selectionEnd 
                     };
+                  }}
+                  onScroll={(e) => {
+                    // 记住滚动位置
+                    scrollPosRef.current = (e.target as HTMLTextAreaElement).scrollTop;
                   }}
                 />
               </Form.Item>
