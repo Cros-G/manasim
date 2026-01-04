@@ -400,7 +400,11 @@ class Database {
       `CREATE TABLE IF NOT EXISTS manasim_prompts (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        prompt_type TEXT NOT NULL CHECK (prompt_type IN ('info_extractor', 'behavior_driver', 'trust_tracker', 'manager')),
+        prompt_type TEXT NOT NULL CHECK (prompt_type IN (
+          'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
+          'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
+          'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip'
+        )),
         template TEXT NOT NULL,
         variables TEXT NOT NULL,
         is_active INTEGER DEFAULT 1,
