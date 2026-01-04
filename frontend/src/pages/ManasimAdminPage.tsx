@@ -10,7 +10,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Tabs, Card, Button, Table, Modal, Form, Input, InputNumber, 
-  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select
+  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
@@ -1800,106 +1800,243 @@ const VariableReference: React.FC = () => {
     )
   })).filter(cat => cat.variables.length > 0);
 
+  // 表格列定义
+  const columns = [
+    {
+      title: '变量名',
+      dataIndex: 'name',
+      width: 240,
+      render: (name: string) => (
+        <div 
+          onClick={() => copyToClipboard(name)}
+          style={{ 
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            padding: '4px 10px',
+            background: 'linear-gradient(135deg, #e6f4ff 0%, #f0f5ff 100%)',
+            border: '1px solid #91caff',
+            borderRadius: 4,
+            transition: 'all 0.2s',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#1890ff';
+            e.currentTarget.style.color = '#fff';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'linear-gradient(135deg, #e6f4ff 0%, #f0f5ff 100%)';
+            e.currentTarget.style.color = '#1890ff';
+          }}
+        >
+          <CopyOutlined style={{ marginRight: 6, fontSize: 12 }} />
+          <code style={{ 
+            fontFamily: '"SF Mono", "Monaco", "Inconsolata", "Fira Code", monospace',
+            fontSize: 13,
+            fontWeight: 500,
+            letterSpacing: '-0.3px',
+          }}>
+            {`{{${name}}}`}
+          </code>
+        </div>
+      )
+    },
+    {
+      title: '说明',
+      dataIndex: 'description',
+      width: 200,
+      render: (desc: string) => (
+        <span style={{ fontSize: 13, color: '#333' }}>{desc}</span>
+      )
+    },
+    {
+      title: '数据来源',
+      dataIndex: 'source',
+      width: 200,
+      render: (source: string) => (
+        <code style={{ 
+          fontSize: 12, 
+          color: '#666',
+          background: '#f5f5f5',
+          padding: '2px 6px',
+          borderRadius: 3,
+          fontFamily: '"SF Mono", "Monaco", monospace',
+        }}>
+          {source}
+        </code>
+      )
+    },
+    {
+      title: '示例值',
+      dataIndex: 'example',
+      width: 180,
+      render: (example: string) => (
+        <Tooltip title={example} placement="topLeft">
+          <span style={{ 
+            fontSize: 12, 
+            color: '#8c8c8c',
+            display: 'block',
+            maxWidth: 160,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {example.length > 25 ? example.substring(0, 25) + '...' : example}
+          </span>
+        </Tooltip>
+      )
+    },
+    {
+      title: '可用于提示词',
+      dataIndex: 'usedIn',
+      render: (usedIn: string[]) => (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {usedIn.length === 0 ? (
+            <span style={{ fontSize: 11, color: '#999' }}>仅数据存储</span>
+          ) : (
+            usedIn.slice(0, 4).map(type => (
+              <Tag 
+                key={type} 
+                style={{ 
+                  fontSize: 11, 
+                  margin: 0, 
+                  padding: '0 6px',
+                  lineHeight: '20px',
+                  borderRadius: 3,
+                }}
+              >
+                {PROMPT_TYPE_LABELS[type] || type}
+              </Tag>
+            ))
+          )}
+          {usedIn.length > 4 && (
+            <Tooltip title={usedIn.slice(4).map(t => PROMPT_TYPE_LABELS[t] || t).join(', ')}>
+              <Tag style={{ fontSize: 11, margin: 0, padding: '0 6px', lineHeight: '20px', cursor: 'help' }}>
+                +{usedIn.length - 4}
+              </Tag>
+            </Tooltip>
+          )}
+        </div>
+      )
+    }
+  ];
+
   return (
-    <div>
-      <Card style={{ marginBottom: 16 }}>
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Text>
-            提示词中使用 <Tag color="blue">{`{{变量名}}`}</Tag> 格式引用变量。点击变量名可复制。
+    <div style={{ maxWidth: 1400 }}>
+      {/* 顶部说明 */}
+      <Card 
+        style={{ marginBottom: 20, background: '#fafafa' }}
+        bodyStyle={{ padding: '12px 16px' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <Text style={{ fontSize: 13 }}>
+            在提示词模板中使用 <code style={{ 
+              background: '#e6f4ff', 
+              padding: '2px 8px', 
+              borderRadius: 4,
+              border: '1px solid #91caff',
+              fontFamily: 'monospace',
+              fontSize: 13,
+            }}>{`{{变量名}}`}</code> 格式引用变量，点击变量名可复制
           </Text>
           <Input.Search
-            placeholder="搜索变量..."
+            placeholder="搜索变量名或说明..."
             allowClear
-            style={{ maxWidth: 400 }}
+            style={{ width: 280 }}
             onChange={e => setSearchText(e.target.value)}
           />
-        </Space>
+        </div>
       </Card>
 
+      {/* 分类卡片 */}
       {filteredCategories.map(category => (
         <Card 
           key={category.category}
           title={
-            <span style={{ color: category.color }}>
-              {category.icon} {category.category}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ 
+                color: category.color, 
+                fontSize: 16 
+              }}>
+                {category.icon}
+              </span>
+              <span style={{ 
+                fontSize: 14, 
+                fontWeight: 500,
+                color: '#333'
+              }}>
+                {category.category}
+              </span>
+              <Tag style={{ 
+                marginLeft: 4, 
+                fontSize: 11, 
+                padding: '0 6px',
+                lineHeight: '18px',
+              }}>
+                {category.variables.length} 个变量
+              </Tag>
+            </div>
           }
           style={{ marginBottom: 16 }}
-          size="small"
+          headStyle={{ 
+            background: '#fafafa', 
+            borderBottom: `2px solid ${category.color}20`,
+            padding: '8px 16px',
+            minHeight: 'auto',
+          }}
+          bodyStyle={{ padding: 0 }}
         >
           <Table
             dataSource={category.variables}
             rowKey="name"
             pagination={false}
             size="small"
-            columns={[
-              {
-                title: '变量名',
-                dataIndex: 'name',
-                width: 180,
-                render: (name: string) => (
-                  <Tag 
-                    color="blue" 
-                    style={{ cursor: 'pointer', fontFamily: 'monospace' }}
-                    onClick={() => copyToClipboard(name)}
-                  >
-                    <CopyOutlined style={{ marginRight: 4 }} />
-                    {`{{${name}}}`}
-                  </Tag>
-                )
-              },
-              {
-                title: '说明',
-                dataIndex: 'description',
-                width: 200,
-              },
-              {
-                title: '数据来源',
-                dataIndex: 'source',
-                width: 160,
-                render: (source: string) => (
-                  <Text type="secondary" style={{ fontSize: 12 }}>{source}</Text>
-                )
-              },
-              {
-                title: '示例值',
-                dataIndex: 'example',
-                ellipsis: true,
-                render: (example: string) => (
-                  <Text code style={{ fontSize: 11, maxWidth: 200, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {example.length > 50 ? example.substring(0, 50) + '...' : example}
-                  </Text>
-                )
-              },
-              {
-                title: '可用于提示词',
-                dataIndex: 'usedIn',
-                width: 280,
-                render: (usedIn: string[]) => (
-                  <Space size={[4, 4]} wrap>
-                    {usedIn.length === 0 ? (
-                      <Text type="secondary" style={{ fontSize: 11 }}>仅数据存储</Text>
-                    ) : (
-                      usedIn.map(type => (
-                        <Tag key={type} style={{ fontSize: 11, margin: 0 }}>
-                          {PROMPT_TYPE_LABELS[type] || type}
-                        </Tag>
-                      ))
-                    )}
-                  </Space>
-                )
-              }
-            ]}
+            columns={columns}
+            style={{ 
+              fontSize: 13,
+            }}
+            rowClassName={() => 'variable-row'}
           />
         </Card>
       ))}
 
-      <Card title="💡 使用说明" size="small">
-        <ul style={{ margin: 0, paddingLeft: 20 }}>
-          <li><Text>运行时变量（如 <code>dialog_history</code>）由系统自动填充，无需手动设置</Text></li>
-          <li><Text>TMIP 相关变量需要场景配置了 TMIP 定义才能生效</Text></li>
-        </ul>
+      {/* 使用说明 */}
+      <Card 
+        size="small"
+        style={{ background: '#fffbe6', borderColor: '#ffe58f' }}
+        bodyStyle={{ padding: '12px 16px' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <span style={{ fontSize: 16 }}>💡</span>
+          <div style={{ fontSize: 13, color: '#666' }}>
+            <div style={{ marginBottom: 4 }}>
+              <strong>使用说明：</strong>
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 16 }}>
+              <li>运行时变量（如 <code>dialog_history</code>、<code>current_tmi_state</code>）由系统自动填充</li>
+              <li>TMIP 相关变量需要场景配置了 TMIP 定义才能生效</li>
+              <li>所有变量在 Manager V1/V2/V3 提示词中均可使用</li>
+            </ul>
+          </div>
+        </div>
       </Card>
+
+      {/* 添加样式 */}
+      <style>{`
+        .variable-row:hover {
+          background: #f5f5f5 !important;
+        }
+        .variable-row td {
+          padding: 10px 12px !important;
+          vertical-align: middle;
+        }
+        .ant-table-thead > tr > th {
+          background: #fafafa !important;
+          font-weight: 500 !important;
+          font-size: 12px !important;
+          color: #666 !important;
+          padding: 8px 12px !important;
+        }
+      `}</style>
     </div>
   );
 };
