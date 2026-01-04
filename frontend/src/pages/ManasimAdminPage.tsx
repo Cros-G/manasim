@@ -7,7 +7,7 @@
  * - 提示词管理
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Tabs, Card, Button, Table, Modal, Form, Input, InputNumber, 
   message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip
@@ -1492,12 +1492,42 @@ const ScenarioManagement: React.FC = () => {
 // ============================================================================
 // 提示词管理 Tab
 // ============================================================================
+
+// 简化的变量列表（用于编辑器侧边栏）
+const EDITOR_VARIABLES = [
+  {
+    category: '角色信息',
+    variables: ['name', 'age', 'position', 'bio', 'hidden_info', 'career_length', 'tenure', 'first_line', 'verbal_language_styles', 'non_verbal_language_styles']
+  },
+  {
+    category: '场景信息',
+    variables: ['task_title', 'scenario_background', 'background', 'background_thirdperson', 'learner_goal', 'key_strategies', 'ai_partner_intro']
+  },
+  {
+    category: 'TMI 状态',
+    variables: ['current_tmi_state', 'current_posture', 'behavior_guide', 'history_info', 'available_postures', 'posture_patterns', 'tmi_definition']
+  },
+  {
+    category: '对话信息',
+    variables: ['dialog_history', 'learner_last_message']
+  },
+  {
+    category: '初始/行为',
+    variables: ['initial_status', 'initial_emotional_state', 'key_behaviours', 'negative_behaviours']
+  },
+  {
+    category: '其他',
+    variables: ['cognitive_state', 'triggered_reaction', 'user_input']
+  }
+];
+
 const PromptManagement: React.FC = () => {
   const [prompts, setPrompts] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingPrompt, setEditingPrompt] = useState<any>(null);
   const [form] = Form.useForm();
+  const textAreaRef = useRef<any>(null);
 
   const loadPrompts = async () => {
     try {
@@ -1540,6 +1570,33 @@ const PromptManagement: React.FC = () => {
     } catch (error: any) {
       message.error(error.response?.data?.message || '更新失败');
     }
+  };
+
+  // 在光标位置插入变量
+  const insertVariable = (varName: string) => {
+    const textArea = textAreaRef.current?.resizableTextArea?.textArea;
+    if (!textArea) {
+      message.warning('无法获取编辑器引用');
+      return;
+    }
+
+    const currentValue = form.getFieldValue('template') || '';
+    const start = textArea.selectionStart;
+    const end = textArea.selectionEnd;
+    const insertText = `{{${varName}}}`;
+    
+    // 在光标位置插入变量
+    const newValue = currentValue.substring(0, start) + insertText + currentValue.substring(end);
+    form.setFieldsValue({ template: newValue });
+    
+    // 恢复焦点并设置新的光标位置
+    setTimeout(() => {
+      textArea.focus();
+      const newCursorPos = start + insertText.length;
+      textArea.setSelectionRange(newCursorPos, newCursorPos);
+    }, 10);
+    
+    message.success(`已插入 {{${varName}}}`);
   };
 
   const getPromptTypeLabel = (type: string) => {
@@ -1621,42 +1678,118 @@ const PromptManagement: React.FC = () => {
         />
       </Card>
 
-      {/* 提示词编辑弹窗 */}
+      {/* 提示词编辑弹窗 - 扩展版 */}
       <Modal
         title={`编辑提示词 - ${editingPrompt?.name}`}
         open={editModalVisible}
         onCancel={() => setEditModalVisible(false)}
         footer={null}
-        width={900}
+        width={1400}
+        styles={{ body: { padding: '16px 24px' } }}
       >
-        <Form form={form} layout="vertical" onFinish={handleSavePrompt}>
-          <Form.Item
-            name="template"
-            label="提示词模板"
-            rules={[{ required: true, message: '请输入提示词模板' }]}
-          >
-            <TextArea 
-              rows={20} 
-              style={{ fontFamily: 'monospace' }}
-              placeholder="输入提示词模板..."
-            />
-          </Form.Item>
+        <div style={{ display: 'flex', gap: 20 }}>
+          {/* 左侧：编辑区域 */}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Form form={form} layout="vertical" onFinish={handleSavePrompt}>
+              <Form.Item
+                name="template"
+                label="提示词模板"
+                rules={[{ required: true, message: '请输入提示词模板' }]}
+              >
+                <TextArea 
+                  ref={textAreaRef}
+                  rows={24} 
+                  style={{ 
+                    fontFamily: '"SF Mono", "Monaco", "Inconsolata", monospace',
+                    fontSize: 13,
+                    lineHeight: 1.6,
+                  }}
+                  placeholder="输入提示词模板..."
+                />
+              </Form.Item>
 
-          <Form.Item
-            name="variables"
-            label="变量列表"
-            extra="多个变量用英文逗号分隔，如: dialog_history, history_info"
-          >
-            <Input placeholder="dialog_history, history_info, ..." />
-          </Form.Item>
+              <Form.Item
+                name="variables"
+                label="已使用的变量"
+                extra="多个变量用英文逗号分隔"
+              >
+                <Input placeholder="dialog_history, history_info, ..." />
+              </Form.Item>
 
-          <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
-            <Space>
-              <Button onClick={() => setEditModalVisible(false)}>取消</Button>
-              <Button type="primary" htmlType="submit">保存</Button>
-            </Space>
-          </Form.Item>
-        </Form>
+              <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+                <Space>
+                  <Button onClick={() => setEditModalVisible(false)}>取消</Button>
+                  <Button type="primary" htmlType="submit">保存</Button>
+                </Space>
+              </Form.Item>
+            </Form>
+          </div>
+
+          {/* 右侧：变量列表 */}
+          <div style={{ 
+            width: 280, 
+            flexShrink: 0,
+            background: '#fafafa',
+            borderRadius: 8,
+            padding: 12,
+            maxHeight: 600,
+            overflowY: 'auto',
+          }}>
+            <div style={{ 
+              fontSize: 13, 
+              fontWeight: 600, 
+              color: '#333',
+              marginBottom: 12,
+              paddingBottom: 8,
+              borderBottom: '1px solid #e8e8e8',
+            }}>
+              📋 点击插入变量
+            </div>
+            
+            {EDITOR_VARIABLES.map(group => (
+              <div key={group.category} style={{ marginBottom: 12 }}>
+                <div style={{ 
+                  fontSize: 12, 
+                  color: '#666', 
+                  marginBottom: 6,
+                  fontWeight: 500,
+                }}>
+                  {group.category}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {group.variables.map(varName => (
+                    <Tag
+                      key={varName}
+                      style={{ 
+                        cursor: 'pointer',
+                        fontSize: 11,
+                        padding: '2px 8px',
+                        margin: 0,
+                        borderRadius: 4,
+                        transition: 'all 0.2s',
+                      }}
+                      color="blue"
+                      onClick={() => insertVariable(varName)}
+                    >
+                      {varName}
+                    </Tag>
+                  ))}
+                </div>
+              </div>
+            ))}
+            
+            <div style={{ 
+              fontSize: 11, 
+              color: '#999', 
+              marginTop: 16,
+              padding: '8px',
+              background: '#f0f0f0',
+              borderRadius: 4,
+            }}>
+              💡 点击变量名可在编辑器光标位置插入 <code style={{ fontSize: 10 }}>{`{{变量名}}`}</code>
+            </div>
+          </div>
+        </div>
       </Modal>
     </>
   );
