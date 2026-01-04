@@ -412,14 +412,15 @@ class ManasimScenarioService {
 
     // 调用 AI
     const client = openaiService.getClient(actualModel);
-    const completion = await client.chat.completions.create({
+    const request = {
       model: actualModel,
       messages: [
         { role: 'system', content: renderedPrompt },
         { role: 'user', content: '请根据以上描述生成场景配置' }
       ],
       temperature: 0.7
-    });
+    };
+    const completion = await client.chat.completions.create(request);
 
     const rawResponse = completion.choices[0]?.message?.content || '';
     console.log('[ManaSim] AI 响应长度:', rawResponse.length);
@@ -547,14 +548,15 @@ ${partner.bio}
     const startTime = Date.now();
 
     const client = openaiService.getClient(actualModel);
-    const completion = await client.chat.completions.create({
+    const request = {
       model: actualModel,
       messages: [
         { role: 'system', content: renderedPrompt },
         { role: 'user', content: '请根据上述场景信息，设计该场景特有的 TMIP 心理状态模型。' }
       ],
       temperature: 0.7
-    });
+    };
+    const completion = await client.chat.completions.create(request);
 
     const rawResponse = completion.choices[0]?.message?.content || '';
     const durationMs = Date.now() - startTime;
@@ -578,7 +580,8 @@ ${partner.bio}
       callType: 'manasim_scenario_to_tmip',
       promptId: prompt.id,
       promptName: prompt.name,
-      apiResponseFull: completion  // 完整的 LLM API 响应
+      apiRequestFull: request,      // 完整的 LLM API 请求
+      apiResponseFull: completion   // 完整的 LLM API 响应
     });
 
     return { tmip, rawResponse };

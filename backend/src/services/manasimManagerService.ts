@@ -51,7 +51,7 @@ class ManasimManagerService {
       });
 
       // 调用 AI
-      const { content: rawResponse, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       const output = this.parseManagerResponse(rawResponse);
       const durationMs = Date.now() - startTime;
 
@@ -75,7 +75,8 @@ class ManasimManagerService {
         callType: 'manasim_manager',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {
@@ -257,22 +258,25 @@ class ManasimManagerService {
   /**
    * 调用 AI（带完整返回）
    */
-  private async callAIWithCompletion(model: string, systemPrompt: string, dialogHistory: string): Promise<{ content: string; completion: any }> {
+  private async callAIWithCompletion(model: string, systemPrompt: string, dialogHistory: string): Promise<{ content: string; completion: any; request: any }> {
     const client = openaiService.getClient(model);
     const temperature = model.includes('gpt-5') ? 1 : 0.5;  // Manager 需要更多创造性
 
-    const completion = await client.chat.completions.create({
+    const request = {
       model,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: dialogHistory }
       ],
       temperature
-    });
+    };
+
+    const completion = await client.chat.completions.create(request);
 
     return {
       content: completion.choices[0]?.message?.content || '',
-      completion
+      completion,
+      request  // 返回原始请求对象
     };
   }
 
@@ -302,7 +306,7 @@ class ManasimManagerService {
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
       // 调用 AI
-      const { content: rawResponse, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       const output = this.parseManagerV2Response(rawResponse);
       const durationMs = Date.now() - startTime;
 
@@ -326,7 +330,8 @@ class ManasimManagerService {
         callType: 'manasim_manager_v2',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {
@@ -478,7 +483,7 @@ class ManasimManagerService {
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
       // 调用 AI
-      const { content: rawResponse, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       
       // V3: 直接使用原始输出作为回复内容
       const content = rawResponse.trim();
@@ -502,7 +507,8 @@ class ManasimManagerService {
         callType: 'manasim_manager_v3',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {

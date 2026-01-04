@@ -1329,6 +1329,16 @@ class ManasimConversationService {
         callType: 'manasim_manager_v3_stream',
         promptId: promptInfo.id,
         promptName: promptInfo.name,
+        // 流式调用构造模拟的 API 请求对象
+        apiRequestFull: {
+          model: actualModel,
+          messages: [
+            { role: 'system', content: promptInfo.renderedPrompt },
+            { role: 'user', content: dialogHistory }
+          ],
+          stream: true,
+          _note: '流式调用请求'
+        },
         // 流式调用构造模拟的 API 响应对象
         apiResponseFull: {
           id: `stream-${conversationId}-${Date.now()}`,

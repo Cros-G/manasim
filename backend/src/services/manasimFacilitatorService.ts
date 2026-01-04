@@ -166,7 +166,7 @@ class ManasimFacilitatorService {
         learner_last_message: learnerLastMessage
       });
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
       const output = this.parseTMIUpdaterResponse(content, currentState);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败，保持原状态';
@@ -188,7 +188,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_tmi_updater',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
@@ -232,7 +233,7 @@ class ManasimFacilitatorService {
         current_tmi_state: currentTMIStateStr
       });
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, currentTMIStateStr);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, currentTMIStateStr);
       const output = this.parseBehaviorDriverV2Response(content);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败，使用默认姿态';
@@ -254,7 +255,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_behavior_driver_v2',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
@@ -295,7 +297,7 @@ class ManasimFacilitatorService {
         history_info: JSON.stringify(historyInfo)
       });
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       const output = this.parseInfoExtractorResponse(content);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败';
@@ -317,7 +319,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_info_extractor',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {
@@ -355,7 +358,7 @@ class ManasimFacilitatorService {
         negative_behaviours: JSON.stringify(negativeBehaviours, null, 2)
       });
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       const output = this.parseBehaviorDriverResponse(content);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败';
@@ -377,7 +380,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_behavior_driver',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {
@@ -412,7 +416,7 @@ class ManasimFacilitatorService {
         current_trust_summary: currentTrust.summary
       });
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
       const output = this.parseTrustTrackerResponse(content);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败';
@@ -434,7 +438,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_trust_tracker',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return {
@@ -451,24 +456,27 @@ class ManasimFacilitatorService {
   }
 
   /**
-   * 调用 AI（带完整返回）
+   * 调用 AI（带完整返回，包含请求和响应）
    */
-  private async callAIWithCompletion(model: string, systemPrompt: string, dialogHistory: string): Promise<{ content: string; completion: any }> {
+  private async callAIWithCompletion(model: string, systemPrompt: string, dialogHistory: string): Promise<{ content: string; completion: any; request: any }> {
     const client = openaiService.getClient(model);
     const temperature = model.includes('gpt-5') ? 1 : 0.3;
 
-    const completion = await client.chat.completions.create({
+    const request = {
       model,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: dialogHistory }
       ],
       temperature
-    });
+    };
+
+    const completion = await client.chat.completions.create(request);
 
     return {
       content: completion.choices[0]?.message?.content || '',
-      completion
+      completion,
+      request  // 返回原始请求对象
     };
   }
 
@@ -913,7 +921,7 @@ class ManasimFacilitatorService {
 
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVariables);
 
-      const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
       const output = this.parseTMIBehaviorDriverResponse(content, currentState);
       const durationMs = Date.now() - startTime;
       const isParsingSuccessful = output.reasoning !== '解析失败';
@@ -935,7 +943,8 @@ class ManasimFacilitatorService {
         callType: 'manasim_tmi_behavior_driver',
         promptId: prompt.id,
         promptName: prompt.name,
-        apiResponseFull: completion  // 完整的 LLM API 响应
+        apiRequestFull: request,      // 完整的 LLM API 请求
+        apiResponseFull: completion   // 完整的 LLM API 响应
       });
 
       return { output, durationMs };
