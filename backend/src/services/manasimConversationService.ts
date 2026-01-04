@@ -1030,7 +1030,9 @@ class ManasimConversationService {
       tmiDefinition,
       posturePatterns,
       actualModel,
-      conversationId
+      conversationId,
+      partner,   // 传递角色信息以支持所有变量
+      scenario   // 传递场景信息以支持所有变量
     );
     console.log('✅ [ManaSim V3] Facilitator 完成，耗时:', facilitatorOutput.timing.total_ms, 'ms');
 
@@ -1195,7 +1197,9 @@ class ManasimConversationService {
           tmiDefinition,
           posturePatterns,
           actualModel,
-          conversationId
+          conversationId,
+          partner,   // 传递角色信息以支持所有变量
+          scenario   // 传递场景信息以支持所有变量
         ),
         manasimFacilitatorService.runInfoExtractorDirect(
           dialogHistory,

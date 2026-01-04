@@ -28,6 +28,9 @@ import {
   TMIUpdaterOutput,
   BehaviorDriverV2Output,
   ManasimFacilitatorV2Output,
+  // 场景和角色类型
+  ManasimPartner,
+  ManasimScenario,
   // V3 合并优化类型
   TMIBehaviorDriverOutput,
   TMIUpdatePartial,
@@ -756,7 +759,9 @@ class ManasimFacilitatorService {
     tmiDefinition: string,
     posturePatterns: string,
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    partner?: ManasimPartner | null,
+    scenario?: ManasimScenario | null
   ): Promise<ManasimFacilitatorV3Output> {
     const startTime = Date.now();
 
@@ -776,7 +781,9 @@ class ManasimFacilitatorService {
       tmiDefinition,
       posturePatterns,
       model,
-      conversationId
+      conversationId,
+      partner,
+      scenario
     );
 
     const totalMs = Date.now() - startTime;
@@ -828,7 +835,9 @@ class ManasimFacilitatorService {
     tmiDefinition: string,
     posturePatterns: string,
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    partner?: ManasimPartner | null,
+    scenario?: ManasimScenario | null
   ): Promise<TMIBehaviorDriverOutput> {
     const result = await this.runTMIBehaviorDriver(
       dialogHistory,
@@ -837,7 +846,9 @@ class ManasimFacilitatorService {
       tmiDefinition,
       posturePatterns,
       model,
-      conversationId
+      conversationId,
+      partner,
+      scenario
     );
     return result.output;
   }
@@ -852,7 +863,9 @@ class ManasimFacilitatorService {
     tmiDefinition: string,
     posturePatterns: string,
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    partner?: ManasimPartner | null,
+    scenario?: ManasimScenario | null
   ): Promise<{ output: TMIBehaviorDriverOutput; durationMs: number }> {
     const startTime = Date.now();
 
@@ -864,13 +877,36 @@ class ManasimFacilitatorService {
         interest: currentState.interest
       }, null, 2);
 
-      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      // 构建所有变量（包括场景和角色信息）
+      const allVariables: Record<string, string> = {
+        // 核心 TMI 变量
         tmi_definition: tmiDefinition,
         posture_patterns: posturePatterns,
         current_tmi_state: currentTMIStateStr,
         dialog_history: dialogHistory,
-        learner_last_message: learnerLastMessage
-      });
+        learner_last_message: learnerLastMessage,
+        // 场景信息
+        task_title: scenario?.task_title || '',
+        scenario_background: scenario?.background || '',
+        background: scenario?.background || '',
+        background_thirdperson: scenario?.background_thirdperson || '',
+        learner_goal: scenario?.learner_goal || '',
+        key_strategies: scenario?.key_strategies || '',
+        ai_partner_intro: scenario?.ai_partner_intro || '',
+        // 角色信息
+        name: partner?.name || '',
+        age: String(partner?.age || ''),
+        position: partner?.position || '',
+        bio: partner?.bio || '',
+        hidden_info: partner?.hidden_info || '',
+        career_length: partner?.career_length || '',
+        tenure: partner?.tenure || '',
+        verbal_language_styles: partner?.verbal_language_styles || '',
+        non_verbal_language_styles: partner?.non_verbal_language_styles || '',
+        first_line: partner?.first_line || '',
+      };
+
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVariables);
 
       const { content, completion } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
       const output = this.parseTMIBehaviorDriverResponse(content, currentState);
