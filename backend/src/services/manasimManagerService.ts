@@ -257,8 +257,9 @@ class ManasimManagerService {
 
   /**
    * 调用 AI（带完整返回）
+   * @param userMessage 本轮用户（学员）发言，作为 user message 传入
    */
-  private async callAIWithCompletion(model: string, systemPrompt: string, dialogHistory: string): Promise<{ content: string; completion: any; request: any }> {
+  private async callAIWithCompletion(model: string, systemPrompt: string, userMessage: string): Promise<{ content: string; completion: any; request: any }> {
     const client = openaiService.getClient(model);
     const temperature = model.includes('gpt-5') ? 1 : 0.5;  // Manager 需要更多创造性
 
@@ -266,7 +267,7 @@ class ManasimManagerService {
       model,
       messages: [
         { role: 'system' as const, content: systemPrompt },
-        { role: 'user' as const, content: dialogHistory }
+        { role: 'user' as const, content: userMessage }
       ],
       temperature
     };
@@ -388,10 +389,11 @@ class ManasimManagerService {
     dialogHistory: string,
     model: string,
     posturePatterns?: string,  // 场景特化的姿态模式定义
-    scenario?: ManasimScenario | null
+    scenario?: ManasimScenario | null,
+    userMessage?: string  // 本轮用户（学员）发言
   ): Promise<{
     stream: AsyncGenerator<string, void, unknown>;
-    promptInfo: { id: string; name: string; renderedPrompt: string };
+    promptInfo: { id: string; name: string; renderedPrompt: string; userMessage: string };
   }> {
     // 构建所有可用变量
     const allVars = this.buildAllPromptVariables(partner, scenario, tmiState, dialogHistory, posturePatterns);
@@ -399,12 +401,15 @@ class ManasimManagerService {
     // 获取并渲染 V3 提示词
     const prompt = await manasimPromptService.getPromptByType('manager_v3');
     const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
+    
+    // user message 是本轮用户发言
+    const actualUserMessage = userMessage || '请根据以上对话生成回复';
 
     // 创建流式生成器
     async function* streamGenerator(): AsyncGenerator<string, void, unknown> {
       console.log('[Manager V3 Stream] 开始流式生成，模型:', model);
       let chunkCount = 0;
-      for await (const chunk of openaiService.chatStream(model, renderedPrompt, dialogHistory)) {
+      for await (const chunk of openaiService.chatStream(model, renderedPrompt, actualUserMessage)) {
         chunkCount++;
         console.log(`[Manager V3 Stream] chunk #${chunkCount}:`, chunk.substring(0, 20));
         yield chunk;
@@ -417,7 +422,8 @@ class ManasimManagerService {
       promptInfo: {
         id: prompt.id,
         name: prompt.name,
-        renderedPrompt
+        renderedPrompt,
+        userMessage: actualUserMessage  // 本轮用户发言
       }
     };
   }
@@ -470,7 +476,8 @@ class ManasimManagerService {
     model: string,
     conversationId?: string,
     posturePatterns?: string,  // 场景特化的姿态模式定义
-    scenario?: ManasimScenario | null
+    scenario?: ManasimScenario | null,
+    userMessage?: string  // 本轮用户（学员）发言
   ): Promise<{ output: ManagerV3Output; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
@@ -482,8 +489,8 @@ class ManasimManagerService {
       const prompt = await manasimPromptService.getPromptByType('manager_v3');
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
-      // 调用 AI
-      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
+      // 调用 AI - user message 是本轮用户发言，而不是整个对话历史
+      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, userMessage || '请根据以上对话生成回复');
       
       // V3: 直接使用原始输出作为回复内容
       const content = rawResponse.trim();
@@ -494,7 +501,7 @@ class ManasimManagerService {
       await auditService.logAIInteraction({
         conversationId,
         systemPrompt: renderedPrompt,
-        userInput: dialogHistory,
+        userInput: userMessage || '请根据以上对话生成回复',  // 本轮用户发言
         aiRawOutput: rawResponse,
         aiParsedOutput: content,
         modelUsed: model,

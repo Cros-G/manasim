@@ -1053,7 +1053,8 @@ class ManasimConversationService {
       actualModel,
       conversationId,
       posturePatterns,  // 传入场景特化的姿态模式定义
-      scenario  // 传递场景信息以支持所有变量
+      scenario,  // 传递场景信息以支持所有变量
+      userMessage  // 本轮用户发言
     );
     console.log('✅ [ManaSim V3] Manager 完成，耗时:', managerResult.durationMs, 'ms');
 
@@ -1242,7 +1243,8 @@ class ManasimConversationService {
         dialogHistory,
         actualModel,
         posturePatterns,  // 传入场景特化的姿态模式定义
-        scenario  // 传递场景信息以支持所有变量
+        scenario,  // 传递场景信息以支持所有变量
+        userMessage  // 本轮用户发言
       );
       
       for await (const chunk of managerStream) {
@@ -1320,7 +1322,7 @@ class ManasimConversationService {
       await auditService.logAIInteraction({
         conversationId,
         systemPrompt: promptInfo.renderedPrompt,
-        userInput: dialogHistory,
+        userInput: promptInfo.userMessage,  // 本轮用户发言
         aiRawOutput: fullContent,
         aiParsedOutput: fullContent,
         modelUsed: actualModel,
@@ -1334,7 +1336,7 @@ class ManasimConversationService {
           model: actualModel,
           messages: [
             { role: 'system', content: promptInfo.renderedPrompt },
-            { role: 'user', content: dialogHistory }
+            { role: 'user', content: promptInfo.userMessage }  // 本轮用户发言
           ],
           stream: true,
           _note: '流式调用请求'
