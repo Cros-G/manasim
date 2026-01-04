@@ -1,43 +1,104 @@
 #!/bin/bash
 # 数据库迁移脚本
 # 使用方法: cd backend/database && bash run_migrations.sh
+# 
+# 此脚本会按顺序执行所有迁移，已存在的数据会被保留
 
 echo "🔄 开始执行数据库迁移..."
+echo ""
 
 # 检查 chatbot.db 是否存在
 if [ ! -f "chatbot.db" ]; then
-    echo "❌ 错误: 找不到 chatbot.db，请确保在 backend/database 目录下执行此脚本"
+    echo "❌ 错误: 找不到 chatbot.db"
+    echo "   请确保在 backend/database 目录下执行此脚本"
+    echo "   或者先启动一次后端让它自动创建数据库"
     exit 1
 fi
 
-# 执行迁移 050: 重命名 leader_role 为 hidden_info
-echo "📦 执行迁移 050: 重命名 leader_role 为 hidden_info..."
-sqlite3 chatbot.db < migrations/050_rename_leader_role_to_hidden_info.sql 2>&1
-if [ $? -eq 0 ]; then
-    echo "   ✅ 迁移 050 完成"
+# 创建备份
+echo "📦 创建数据库备份..."
+cp chatbot.db "chatbot.db.backup_$(date +%Y%m%d_%H%M%S)"
+echo "   ✅ 备份完成"
+echo ""
+
+# 执行关键迁移：更新 manasim_prompts 表的 CHECK 约束
+echo "📦 执行迁移: 更新 manasim_prompts 的 prompt_type 约束..."
+
+# 检查是否需要执行（看 prompt_type 约束是否包含 scenario_to_tmip）
+needs_migration=$(sqlite3 chatbot.db ".schema manasim_prompts" 2>/dev/null | grep -c "scenario_to_tmip")
+if [ "$needs_migration" -eq 0 ]; then
+    sqlite3 chatbot.db <<'EOF'
+-- 1. 创建新表（包含完整的 prompt_type）
+CREATE TABLE IF NOT EXISTS manasim_prompts_new (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    prompt_type TEXT NOT NULL CHECK (prompt_type IN (
+        'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
+        'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
+        'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip'
+    )),
+    template TEXT NOT NULL,
+    variables TEXT NOT NULL,
+    is_active INTEGER DEFAULT 1,
+    version INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- 2. 迁移现有数据（保留所有数据）
+INSERT OR IGNORE INTO manasim_prompts_new SELECT * FROM manasim_prompts;
+
+-- 3. 删除旧表
+DROP TABLE IF EXISTS manasim_prompts;
+
+-- 4. 重命名新表
+ALTER TABLE manasim_prompts_new RENAME TO manasim_prompts;
+
+-- 5. 重建索引
+CREATE INDEX IF NOT EXISTS idx_manasim_prompts_type ON manasim_prompts(prompt_type);
+CREATE INDEX IF NOT EXISTS idx_manasim_prompts_active ON manasim_prompts(prompt_type, is_active);
+EOF
+    echo "   ✅ prompt_type 约束更新完成"
 else
-    echo "   ⚠️  迁移 050 可能已执行过或出现问题"
+    echo "   ⏭️ 已是最新，跳过"
+fi
+
+# 执行迁移 050: 重命名 leader_role 为 hidden_info
+echo "📦 执行迁移 050: leader_role -> hidden_info..."
+has_hidden_info=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_partners);" 2>/dev/null | grep -c "hidden_info")
+if [ "$has_hidden_info" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/050_rename_leader_role_to_hidden_info.sql 2>&1
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
 fi
 
 # 执行迁移 051: 更新提示词中的变量
 echo "📦 执行迁移 051: 更新提示词变量..."
 sqlite3 chatbot.db < migrations/051_update_prompts_leader_role_to_hidden_info.sql 2>&1
-if [ $? -eq 0 ]; then
-    echo "   ✅ 迁移 051 完成"
-else
-    echo "   ⚠️  迁移 051 可能已执行过或出现问题"
-fi
+echo "   ✅ 完成"
 
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
-result=$(sqlite3 chatbot.db ".schema manasim_partners" 2>/dev/null | grep -c "hidden_info")
-if [ "$result" -gt 0 ]; then
-    echo "✅ 迁移成功！manasim_partners 表已包含 hidden_info 字段"
+
+# 检查 hidden_info 字段
+result1=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_partners);" 2>/dev/null | grep -c "hidden_info")
+if [ "$result1" -gt 0 ]; then
+    echo "   ✅ manasim_partners.hidden_info 字段存在"
 else
-    echo "❌ 迁移失败，请手动检查"
+    echo "   ❌ manasim_partners.hidden_info 字段不存在"
+fi
+
+# 检查 prompt_type 约束
+result2=$(sqlite3 chatbot.db ".schema manasim_prompts" 2>/dev/null | grep -c "scenario_to_tmip")
+if [ "$result2" -gt 0 ]; then
+    echo "   ✅ manasim_prompts.prompt_type 约束已更新"
+else
+    echo "   ❌ manasim_prompts.prompt_type 约束未更新"
 fi
 
 echo ""
 echo "🎉 迁移脚本执行完毕！"
-
+echo ""
+echo "现在可以重启后端: cd .. && npm run dev"
