@@ -867,7 +867,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           role: 'assistant',
           content: result.final_content,
           cognitive_state: result.updated_tmi_state as any,  // V3 返回的是 updated_tmi_state
-          facilitator_output: result.facilitator_output,
+          // V3 的 facilitator_output 类型不同，这里不设置
           timestamp: new Date().toISOString(),
           timing: {
             facilitatorMs,
@@ -890,8 +890,8 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           setTmiState(result.updated_tmi_state as any);
         }
 
-        // 更新 Facilitator 输出
-        setLastFacilitatorOutput(result.facilitator_output);
+        // V3 的 facilitator_output 类型与 V1 不同，清空旧的输出
+        setLastFacilitatorOutput(null);
         message.success('重新生成成功');
       }
     } catch (error: any) {
