@@ -415,8 +415,8 @@ class ManasimScenarioService {
     const request = {
       model: actualModel,
       messages: [
-        { role: 'system', content: renderedPrompt },
-        { role: 'user', content: '请根据以上描述生成场景配置' }
+        { role: 'system' as const, content: renderedPrompt },
+        { role: 'user' as const, content: '请根据以上描述生成场景配置' }
       ],
       temperature: 0.7
     };
@@ -551,8 +551,8 @@ ${partner.bio}
     const request = {
       model: actualModel,
       messages: [
-        { role: 'system', content: renderedPrompt },
-        { role: 'user', content: '请根据上述场景信息，设计该场景特有的 TMIP 心理状态模型。' }
+        { role: 'system' as const, content: renderedPrompt },
+        { role: 'user' as const, content: '请根据上述场景信息，设计该场景特有的 TMIP 心理状态模型。' }
       ],
       temperature: 0.7
     };
