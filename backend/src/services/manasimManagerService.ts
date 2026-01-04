@@ -12,6 +12,7 @@ import {
   ManagerInputVariables,
   ManagerOutput,
   ManasimPartner,
+  ManasimScenario,
   ManasimCognitiveState,
   // V2 类型
   ManasimTMIState,
@@ -29,25 +30,22 @@ class ManasimManagerService {
     cognitiveState: ManasimCognitiveState,
     dialogHistory: string,
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    scenario?: ManasimScenario | null
   ): Promise<{ output: ManagerOutput; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
     try {
-      // 构建输入变量
+      // 构建输入变量（旧方法，保持兼容）
       const inputVars = this.buildManagerInputVariables(partner, cognitiveState, dialogHistory);
+      // 构建所有可用变量（新方法）
+      const allVars = this.buildAllPromptVariables(partner, scenario, null, dialogHistory);
 
-      // 获取并渲染提示词
+      // 获取并渲染提示词（合并旧变量和新的全量变量）
       const prompt = await manasimPromptService.getPromptByType('manager');
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
-        name: inputVars.name,
-        age: String(inputVars.age),
-        position: inputVars.position,
-        bio: inputVars.bio,
-        hidden_info: inputVars.hidden_info,
-        verbal_language_styles: inputVars.verbal_language_styles,
-        non_verbal_language_styles: inputVars.non_verbal_language_styles,
-        dialog_history: inputVars.dialog_history,
+        ...allVars,  // 所有场景和角色变量
+        // 覆盖特定于 V1 的变量
         cognitive_state: inputVars.cognitive_state,
         triggered_reaction: inputVars.triggered_reaction || '无特定触发反应'
       });
@@ -121,6 +119,95 @@ class ManasimManagerService {
       triggered_reaction: cognitiveState.triggered_behavior
         ? `${cognitiveState.triggered_behavior.kb_name}（${cognitiveState.triggered_behavior.level || '负向'}）：${cognitiveState.triggered_behavior.reaction}`
         : null
+    };
+  }
+
+  /**
+   * 构建所有可用于提示词渲染的变量
+   * 这是一个统一的方法，确保所有场景和角色字段都可以在任何提示词中使用
+   */
+  buildAllPromptVariables(
+    partner: ManasimPartner,
+    scenario?: ManasimScenario | null,
+    tmiState?: ManasimTMIState | null,
+    dialogHistory?: string,
+    posturePatterns?: string
+  ): Record<string, string> {
+    // 角色信息 - 所有字段
+    const partnerVars: Record<string, string> = {
+      name: partner.name || '',
+      age: String(partner.age || ''),
+      position: partner.position || '',
+      career_length: partner.career_length || '',
+      tenure: partner.tenure || '',
+      bio: partner.bio || '',
+      hidden_info: partner.hidden_info || '',
+      verbal_language_styles: partner.verbal_language_styles || '',
+      non_verbal_language_styles: partner.non_verbal_language_styles || '',
+      first_line: partner.first_line || '',
+      key_behaviours: JSON.stringify(partner.key_behaviours || [], null, 2),
+      negative_behaviours: JSON.stringify(partner.negative_behaviours || [], null, 2),
+      initial_status: JSON.stringify(partner.initial_status || {}, null, 2),
+      initial_emotional_state: (partner.initial_status as any)?.emotional_state || '',
+      // 别名（用于兼容不同提示词）
+      partner_name: partner.name || '',
+      partner_position: partner.position || '',
+      partner_bio: partner.bio || '',
+    };
+
+    // 场景信息 - 所有字段
+    const scenarioVars: Record<string, string> = scenario ? {
+      task_title: scenario.task_title || '',
+      scenario_background: scenario.background || '',
+      background: scenario.background || '',
+      background_thirdperson: scenario.background_thirdperson || '',
+      learner_goal: scenario.learner_goal || '',
+      key_strategies: scenario.key_strategies || '',
+      ai_partner_intro: scenario.ai_partner_intro || '',
+    } : {
+      task_title: '',
+      scenario_background: '',
+      background: '',
+      background_thirdperson: '',
+      learner_goal: '',
+      key_strategies: '',
+      ai_partner_intro: '',
+    };
+
+    // TMI 状态信息
+    const tmiVars: Record<string, string> = tmiState ? {
+      current_tmi_state: JSON.stringify({
+        trust: tmiState.trust,
+        mindset: tmiState.mindset,
+        interest: tmiState.interest
+      }, null, 2),
+      current_posture: tmiState.current_posture?.pattern || '',
+      behavior_guide: tmiState.current_posture?.behavior_guide || '',
+      history_info: Array.isArray(tmiState.history_info) ? tmiState.history_info.join('\n') : (tmiState.history_info || ''),
+    } : {
+      current_tmi_state: '',
+      current_posture: '',
+      behavior_guide: '',
+      history_info: '',
+    };
+
+    // 对话历史
+    const dialogVars: Record<string, string> = {
+      dialog_history: dialogHistory || '',
+    };
+
+    // 姿态模式
+    const postureVars: Record<string, string> = {
+      available_postures: posturePatterns || this.getDefaultPosturePatterns(),
+    };
+
+    // 合并所有变量
+    return {
+      ...partnerVars,
+      ...scenarioVars,
+      ...tmiVars,
+      ...dialogVars,
+      ...postureVars,
     };
   }
 
@@ -200,32 +287,18 @@ class ManasimManagerService {
     tmiState: ManasimTMIState,
     dialogHistory: string,
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    scenario?: ManasimScenario | null
   ): Promise<{ output: ManagerV2Output; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
     try {
+      // 构建所有可用变量
+      const allVars = this.buildAllPromptVariables(partner, scenario, tmiState, dialogHistory);
+
       // 获取并渲染 V2 提示词
       const prompt = await manasimPromptService.getPromptByType('manager_v2');
-      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
-        name: partner.name,
-        age: String(partner.age),
-        position: partner.position,
-        career_length: partner.career_length || '',
-        tenure: partner.tenure || '',
-        bio: partner.bio,
-        hidden_info: partner.hidden_info,
-        verbal_language_styles: partner.verbal_language_styles,
-        non_verbal_language_styles: partner.non_verbal_language_styles,
-        current_tmi_state: JSON.stringify({
-          trust: tmiState.trust,
-          mindset: tmiState.mindset,
-          interest: tmiState.interest
-        }, null, 2),
-        current_posture: tmiState.current_posture.pattern,
-        behavior_guide: tmiState.current_posture.behavior_guide,
-        dialog_history: dialogHistory
-      });
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
       // 调用 AI
       const { content: rawResponse, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);
@@ -307,33 +380,18 @@ class ManasimManagerService {
     tmiState: ManasimTMIState,
     dialogHistory: string,
     model: string,
-    posturePatterns?: string  // 场景特化的姿态模式定义
+    posturePatterns?: string,  // 场景特化的姿态模式定义
+    scenario?: ManasimScenario | null
   ): Promise<{
     stream: AsyncGenerator<string, void, unknown>;
     promptInfo: { id: string; name: string; renderedPrompt: string };
   }> {
+    // 构建所有可用变量
+    const allVars = this.buildAllPromptVariables(partner, scenario, tmiState, dialogHistory, posturePatterns);
+
     // 获取并渲染 V3 提示词
     const prompt = await manasimPromptService.getPromptByType('manager_v3');
-    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
-      name: partner.name,
-      age: String(partner.age),
-      position: partner.position,
-      career_length: partner.career_length || '',
-      tenure: partner.tenure || '',
-      bio: partner.bio,
-      hidden_info: partner.hidden_info,
-      verbal_language_styles: partner.verbal_language_styles,
-      non_verbal_language_styles: partner.non_verbal_language_styles,
-      current_tmi_state: JSON.stringify({
-        trust: tmiState.trust,
-        mindset: tmiState.mindset,
-        interest: tmiState.interest
-      }, null, 2),
-      current_posture: tmiState.current_posture.pattern,
-      behavior_guide: tmiState.current_posture.behavior_guide,
-      available_postures: posturePatterns || this.getDefaultPosturePatterns(),
-      dialog_history: dialogHistory
-    });
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
     // 创建流式生成器
     async function* streamGenerator(): AsyncGenerator<string, void, unknown> {
@@ -364,9 +422,11 @@ class ManasimManagerService {
     partner: ManasimPartner,
     tmiState: ManasimTMIState,
     dialogHistory: string,
-    model: string
+    model: string,
+    posturePatterns?: string,
+    scenario?: ManasimScenario | null
   ): AsyncGenerator<string, void, unknown> {
-    const { stream } = await this.prepareV3Stream(partner, tmiState, dialogHistory, model);
+    const { stream } = await this.prepareV3Stream(partner, tmiState, dialogHistory, model, posturePatterns, scenario);
     yield* stream;
   }
 
@@ -402,33 +462,18 @@ class ManasimManagerService {
     dialogHistory: string,
     model: string,
     conversationId?: string,
-    posturePatterns?: string  // 场景特化的姿态模式定义
+    posturePatterns?: string,  // 场景特化的姿态模式定义
+    scenario?: ManasimScenario | null
   ): Promise<{ output: ManagerV3Output; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
     try {
+      // 构建所有可用变量
+      const allVars = this.buildAllPromptVariables(partner, scenario, tmiState, dialogHistory, posturePatterns);
+
       // 获取并渲染 V3 提示词
       const prompt = await manasimPromptService.getPromptByType('manager_v3');
-      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
-        name: partner.name,
-        age: String(partner.age),
-        position: partner.position,
-        career_length: partner.career_length || '',
-        tenure: partner.tenure || '',
-        bio: partner.bio,
-        hidden_info: partner.hidden_info,
-        verbal_language_styles: partner.verbal_language_styles,
-        non_verbal_language_styles: partner.non_verbal_language_styles,
-        current_tmi_state: JSON.stringify({
-          trust: tmiState.trust,
-          mindset: tmiState.mindset,
-          interest: tmiState.interest
-        }, null, 2),
-        current_posture: tmiState.current_posture.pattern,
-        behavior_guide: tmiState.current_posture.behavior_guide,
-        available_postures: posturePatterns || this.getDefaultPosturePatterns(),
-        dialog_history: dialogHistory
-      });
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
       // 调用 AI
       const { content: rawResponse, completion } = await this.callAIWithCompletion(model, renderedPrompt, dialogHistory);

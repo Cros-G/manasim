@@ -1688,13 +1688,14 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     icon: <UserOutlined />,
     color: '#1890ff',
     variables: [
-      { name: 'name', description: '角色姓名', source: 'partner.name', example: 'Susan', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'age', description: '角色年龄', source: 'partner.age', example: '42', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'position', description: '职位', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
-      { name: 'hidden_info', description: '隐藏信息（玩家不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
-      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
-      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
+      { name: 'name', description: '角色姓名', source: 'partner.name', example: 'Susan', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'age', description: '角色年龄', source: 'partner.age', example: '42', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'position', description: '职位', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'bio', description: '角色说明/背景描述', source: 'partner.bio', example: '业务能力强，有明确的工作边界感...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'hidden_info', description: '隐藏信息（玩家不可见）', source: 'partner.hidden_info', example: '对新领导有戒备心...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'career_length', description: '工龄', source: 'partner.career_length', example: '20年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'tenure', description: '司龄', source: 'partner.tenure', example: '9年', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'first_line', description: '开场白', source: 'partner.first_line', example: '[淡淡地] 领导找我有事？', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
     ]
   },
   {
@@ -1702,9 +1703,8 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     icon: <RobotOutlined />,
     color: '#52c41a',
     variables: [
-      { name: 'verbal_language_styles', description: '语言风格', source: 'partner.verbal_language_styles', example: '语气平和但有保留，不会主动展开...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'non_verbal_language_styles', description: '非语言表达风格', source: 'partner.non_verbal_language_styles', example: '表情平静，略有防备...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
-      { name: 'first_line', description: '开场白', source: 'partner.first_line', example: '[淡淡地] 领导找我有事？', usedIn: [] },
+      { name: 'verbal_language_styles', description: '语言风格', source: 'partner.verbal_language_styles', example: '语气平和但有保留，不会主动展开...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'non_verbal_language_styles', description: '非语言表达风格', source: 'partner.non_verbal_language_styles', example: '表情平静，略有防备...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
     ]
   },
   {
@@ -1736,18 +1736,19 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     icon: <SettingOutlined />,
     color: '#eb2f96',
     variables: [
-      { name: 'task_title', description: '场景标题', source: 'scenario.task_title', example: '如何说服资深员工接受任务？', usedIn: ['scenario_to_tmip'] },
-      { name: 'scenario_background', description: '场景背景描述（给学员，第二人称）', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['script_converter', 'scenario_to_tmip'] },
-      { name: 'background_thirdperson', description: '场景背景描述（给 Facilitator，第三人称）', source: 'scenario.background_thirdperson', example: 'Susan（AI陪练）是学员团队里...', usedIn: [] },
-      { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目', usedIn: ['script_converter', 'scenario_to_tmip'] },
-      { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '识别情绪，挖掘真实想法...', usedIn: [] },
-      { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强...', usedIn: [] },
-      { name: 'partner_name', description: '角色姓名（别名）', source: 'partner.name', example: 'Susan', usedIn: ['script_converter'] },
-      { name: 'partner_position', description: '角色职位（别名）', source: 'partner.position', example: '资深专员', usedIn: ['script_converter'] },
-      { name: 'partner_bio', description: '角色说明（别名）', source: 'partner.bio', example: '业务能力强...', usedIn: ['script_converter'] },
+      { name: 'task_title', description: '场景标题', source: 'scenario.task_title', example: '如何说服资深员工接受任务？', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
+      { name: 'scenario_background', description: '场景背景描述（给学员，第二人称）', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'background', description: '场景背景描述（同上，别名）', source: 'scenario.background', example: '你是XX部门的新任经理...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'background_thirdperson', description: '场景背景描述（给 Facilitator，第三人称）', source: 'scenario.background_thirdperson', example: 'Susan（AI陪练）是学员团队里...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter', 'scenario_to_tmip'] },
+      { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '识别情绪，挖掘真实想法...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强...', usedIn: ['manager', 'manager_v2', 'manager_v3'] },
+      { name: 'partner_name', description: '角色姓名（别名）', source: 'partner.name', example: 'Susan', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'partner_position', description: '角色职位（别名）', source: 'partner.position', example: '资深专员', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'partner_bio', description: '角色说明（别名）', source: 'partner.bio', example: '业务能力强...', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
       { name: 'partner_description', description: '角色完整描述（合成）', source: '多字段合成', example: '姓名：Susan\n年龄：42岁...', usedIn: ['scenario_to_tmip'] },
-      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status.emotional_state', example: '警惕/抵触', usedIn: ['script_converter'] },
-      { name: 'initial_status', description: '初始状态（JSON）', source: 'partner.initial_status', example: '{"trust_level": 2, "emotional_state": "警惕"}', usedIn: ['scenario_to_tmip'] },
+      { name: 'initial_emotional_state', description: '初始情绪状态', source: 'partner.initial_status.emotional_state', example: '警惕/抵触', usedIn: ['manager', 'manager_v2', 'manager_v3', 'script_converter'] },
+      { name: 'initial_status', description: '初始状态（JSON）', source: 'partner.initial_status', example: '{"trust_level": 2, "emotional_state": "警惕"}', usedIn: ['manager', 'manager_v2', 'manager_v3', 'scenario_to_tmip'] },
     ]
   },
   {
@@ -1755,8 +1756,8 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     icon: <ThunderboltOutlined />,
     color: '#13c2c2',
     variables: [
-      { name: 'key_behaviours', description: '正向关键行为列表', source: 'partner.key_behaviours', example: '[{"id": "PKB1", "name": "尊重询问"}]', usedIn: ['behavior_driver'] },
-      { name: 'negative_behaviours', description: '负向关键行为列表', source: 'partner.negative_behaviours', example: '[{"id": "NKB1", "name": "强压命令"}]', usedIn: ['behavior_driver'] },
+      { name: 'key_behaviours', description: '正向关键行为列表', source: 'partner.key_behaviours', example: '[{"id": "PKB1", "name": "尊重询问"}]', usedIn: ['manager', 'manager_v2', 'manager_v3', 'behavior_driver'] },
+      { name: 'negative_behaviours', description: '负向关键行为列表', source: 'partner.negative_behaviours', example: '[{"id": "NKB1", "name": "强压命令"}]', usedIn: ['manager', 'manager_v2', 'manager_v3', 'behavior_driver'] },
     ]
   },
   {

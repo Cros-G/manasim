@@ -132,7 +132,7 @@ class ManasimConversationService {
 
     // 1. 获取对话信息
     const { conversation, messages } = await this.getConversation(conversationId);
-    const { partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+    const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
 
     if (!partner) {
       throw new Error('场景没有配置陪练角色');
@@ -176,7 +176,8 @@ class ManasimConversationService {
       updatedState,
       dialogHistory,
       actualModel,
-      conversationId  // 传递 conversationId 用于审计
+      conversationId,  // 传递 conversationId 用于审计
+      scenario  // 传递场景信息以支持所有变量
     );
     console.log('✅ [ManaSim] Manager 完成，耗时:', managerResult.durationMs, 'ms');
 
@@ -881,7 +882,8 @@ class ManasimConversationService {
       updatedTMIState,
       dialogHistory,
       actualModel,
-      conversationId
+      conversationId,
+      scenario  // 传递场景信息以支持所有变量
     );
     console.log('✅ [ManaSim V2] Manager 完成，耗时:', managerResult.durationMs, 'ms');
 
@@ -1001,7 +1003,8 @@ class ManasimConversationService {
       dialogHistory,
       actualModel,
       conversationId,
-      posturePatterns  // 传入场景特化的姿态模式定义
+      posturePatterns,  // 传入场景特化的姿态模式定义
+      scenario  // 传递场景信息以支持所有变量
     );
     console.log('✅ [ManaSim V3] Manager 完成，耗时:', managerResult.durationMs, 'ms');
 
@@ -1187,7 +1190,8 @@ class ManasimConversationService {
         updatedTMIState,
         dialogHistory,
         actualModel,
-        posturePatterns  // 传入场景特化的姿态模式定义
+        posturePatterns,  // 传入场景特化的姿态模式定义
+        scenario  // 传递场景信息以支持所有变量
       );
       
       for await (const chunk of managerStream) {
