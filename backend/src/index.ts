@@ -24,6 +24,7 @@ import { maConversationRoutes } from './routes/maConversationRoutes';
 import { maTestScenarioRoutes } from './routes/maTestScenarioRoutes';
 // ManaSim Routes
 import manasimRoutes from './routes/manasimRoutes';
+import manasimCapabilityRoutes from './routes/manasimCapabilityRoutes';
 
 // Load environment variables
 dotenv.config();
@@ -75,6 +76,7 @@ app.use('/api/ma/scenarios', maTestScenarioRoutes);
 
 // ManaSim Routes
 app.use('/api/manasim', manasimRoutes);
+app.use('/api/manasim/capabilities', manasimCapabilityRoutes);
 
 // Error handling
 app.use(errorHandler);

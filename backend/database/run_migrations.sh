@@ -78,6 +78,23 @@ echo "📦 执行迁移 051: 更新提示词变量..."
 sqlite3 chatbot.db < migrations/051_update_prompts_leader_role_to_hidden_info.sql 2>&1
 echo "   ✅ 完成"
 
+# 执行迁移 052: 能力框架表
+echo "📦 执行迁移 052: 能力框架表..."
+has_capabilities=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_capabilities';" 2>/dev/null)
+if [ "$has_capabilities" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/052_capability_framework.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    # 检查 manasim_scenarios 是否有 capability_id 字段
+    has_cap_id=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_scenarios);" 2>/dev/null | grep -c "capability_id")
+    if [ "$has_cap_id" -eq 0 ]; then
+        sqlite3 chatbot.db "ALTER TABLE manasim_scenarios ADD COLUMN capability_id TEXT REFERENCES manasim_capabilities(id) ON DELETE SET NULL;" 2>&1 || true
+        echo "   ✅ 添加 capability_id 字段"
+    else
+        echo "   ⏭️ 已执行过，跳过"
+    fi
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."

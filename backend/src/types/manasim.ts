@@ -55,6 +55,7 @@ export interface ManasimScenario {
   key_strategies: string;          // 关键策略（展示给学员）
   ai_partner_intro: string;        // 对话角色介绍
   tmip_definition?: TMIPDefinition; // 场景特有的 TMIP 模型定义
+  capability_id?: string | null;   // 关联的能力ID
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
@@ -355,6 +356,7 @@ export interface ManasimScenarioRow {
   key_strategies: string;
   ai_partner_intro: string;
   tmip_definition: string | null;  // JSON 字符串
+  capability_id: string | null;    // 关联的能力ID
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -655,6 +657,129 @@ export interface ManasimReplyResultV3 {
   final_content: string;
   updated_tmi_state: ManasimTMIState;
   model_used: string;
+}
+
+// ============================================================================
+// 能力框架类型
+// ============================================================================
+
+/**
+ * 子能力等级标准
+ */
+export interface SubCapabilityLevelCriteria {
+  level: 1 | 2 | 3 | 4 | 5;
+  criteria: string;
+}
+
+/**
+ * 子能力
+ */
+export interface ManasimSubCapability {
+  id: string;
+  capability_id: string;
+  name: string;
+  definition: string;
+  level_1_criteria: string;  // 等级1标准（最低）
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;  // 等级5标准（最高）
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * 能力
+ */
+export interface ManasimCapability {
+  id: string;
+  name: string;
+  description: string | null;
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * 能力（含子能力列表）
+ */
+export interface ManasimCapabilityWithSubs extends ManasimCapability {
+  sub_capabilities: ManasimSubCapability[];
+}
+
+/**
+ * 子能力数据库行
+ */
+export interface ManasimSubCapabilityRow {
+  id: string;
+  capability_id: string;
+  name: string;
+  definition: string;
+  level_1_criteria: string;
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 能力数据库行
+ */
+export interface ManasimCapabilityRow {
+  id: string;
+  name: string;
+  description: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 创建能力请求
+ */
+export interface CreateCapabilityRequest {
+  name: string;
+  description?: string;
+}
+
+/**
+ * 更新能力请求
+ */
+export interface UpdateCapabilityRequest {
+  name?: string;
+  description?: string;
+  sort_order?: number;
+}
+
+/**
+ * 创建子能力请求
+ */
+export interface CreateSubCapabilityRequest {
+  name: string;
+  definition: string;
+  level_1_criteria: string;
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;
+}
+
+/**
+ * 更新子能力请求
+ */
+export interface UpdateSubCapabilityRequest {
+  name?: string;
+  definition?: string;
+  level_1_criteria?: string;
+  level_2_criteria?: string;
+  level_3_criteria?: string;
+  level_4_criteria?: string;
+  level_5_criteria?: string;
+  sort_order?: number;
 }
 
 
