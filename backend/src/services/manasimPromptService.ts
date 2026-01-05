@@ -158,6 +158,68 @@ class ManasimPromptService {
       updated_at: new Date(row.updated_at)
     };
   }
+
+  // ============================================================================
+  // 导出/导入
+  // ============================================================================
+
+  /**
+   * 导出所有提示词
+   */
+  async exportAllPrompts(): Promise<any[]> {
+    const prompts = await this.getAllPrompts();
+    return prompts.map(p => ({
+      name: p.name,
+      prompt_type: p.prompt_type,
+      template: p.template,
+      variables: p.variables,
+      is_active: p.is_active,
+      version: p.version
+    }));
+  }
+
+  /**
+   * 导入提示词（同名覆盖）
+   */
+  async importPrompts(data: any[]): Promise<{ imported: number; updated: number }> {
+    let imported = 0;
+    let updated = 0;
+
+    for (const item of data) {
+      if (!item.name || !item.prompt_type || !item.template) continue;
+
+      // 查找同名提示词
+      const existing = await db.get<ManasimPromptRow>(
+        'SELECT * FROM manasim_prompts WHERE name = ?',
+        [item.name]
+      );
+
+      const now = new Date().toISOString();
+      const variablesJson = JSON.stringify(item.variables || []);
+
+      if (existing) {
+        // 更新现有提示词
+        await db.run(
+          `UPDATE manasim_prompts 
+           SET template = ?, variables = ?, is_active = ?, version = ?, updated_at = ?
+           WHERE id = ?`,
+          [item.template, variablesJson, item.is_active ? 1 : 0, item.version || 1, now, existing.id]
+        );
+        updated++;
+      } else {
+        // 创建新提示词
+        const id = `prompt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        await db.run(
+          `INSERT INTO manasim_prompts (id, name, prompt_type, template, variables, is_active, version, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, item.name, item.prompt_type, item.template, variablesJson, item.is_active ? 1 : 0, item.version || 1, now, now]
+        );
+        imported++;
+      }
+    }
+
+    return { imported, updated };
+  }
 }
 
 export const manasimPromptService = new ManasimPromptService();

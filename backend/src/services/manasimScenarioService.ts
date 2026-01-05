@@ -714,6 +714,91 @@ ${partner.bio}
       [capabilityId, now, scenarioId]
     );
   }
+
+  // ============================================================================
+  // 导出/导入
+  // ============================================================================
+
+  /**
+   * 导出所有场景（含陪练角色）
+   */
+  async exportAllScenarios(): Promise<any[]> {
+    const scenarios = await this.getAllScenarios();
+    const result = [];
+
+    for (const scenario of scenarios) {
+      const { scenario: fullScenario, partner } = await this.getScenarioById(scenario.id);
+      result.push({
+        scenario: {
+          task_title: fullScenario.task_title,
+          background: fullScenario.background,
+          background_thirdperson: fullScenario.background_thirdperson,
+          learner_goal: fullScenario.learner_goal,
+          key_strategies: fullScenario.key_strategies,
+          key_points: fullScenario.key_points,
+          ai_partner_intro: fullScenario.ai_partner_intro,
+          tmip_definition: fullScenario.tmip_definition,
+          is_active: fullScenario.is_active
+        },
+        partner: partner ? {
+          name: partner.name,
+          age: partner.age,
+          position: partner.position,
+          career_length: partner.career_length,
+          tenure: partner.tenure,
+          bio: partner.bio,
+          hidden_info: partner.hidden_info,
+          verbal_language_styles: partner.verbal_language_styles,
+          non_verbal_language_styles: partner.non_verbal_language_styles,
+          first_line: partner.first_line
+        } : null
+      });
+    }
+
+    return result;
+  }
+
+  /**
+   * 导入场景（同名覆盖）
+   */
+  async importScenarios(data: any[]): Promise<{ imported: number; updated: number }> {
+    let imported = 0;
+    let updated = 0;
+
+    for (const item of data) {
+      const { scenario: scenarioData, partner: partnerData } = item;
+      if (!scenarioData?.task_title) continue;
+
+      // 查找同名场景
+      const existing = await db.get<ManasimScenarioRow>(
+        'SELECT * FROM manasim_scenarios WHERE task_title = ?',
+        [scenarioData.task_title]
+      );
+
+      if (existing) {
+        // 更新现有场景
+        await this.updateScenario(existing.id, scenarioData);
+        
+        // 更新陪练角色
+        if (partnerData) {
+          const existingPartner = await db.get<ManasimPartnerRow>(
+            'SELECT * FROM manasim_partners WHERE scenario_id = ?',
+            [existing.id]
+          );
+          if (existingPartner) {
+            await this.updatePartner(existingPartner.id, partnerData);
+          }
+        }
+        updated++;
+      } else {
+        // 创建新场景
+        await this.createScenario(scenarioData, partnerData);
+        imported++;
+      }
+    }
+
+    return { imported, updated };
+  }
 }
 
 export const manasimScenarioService = new ManasimScenarioService();

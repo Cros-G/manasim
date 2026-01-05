@@ -806,3 +806,81 @@ export async function updateScenarioCapability(
   }
 }
 
+// ============================================================================
+// 导出/导入相关
+// ============================================================================
+
+/**
+ * 导出所有场景（含陪练角色）
+ */
+export async function exportScenarios(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await manasimScenarioService.exportAllScenarios();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 导入场景（同名覆盖）
+ */
+export async function importScenarios(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { scenarios } = req.body;
+    if (!Array.isArray(scenarios)) {
+      res.status(400).json({ success: false, error: '无效的导入数据格式' });
+      return;
+    }
+    const result = await manasimScenarioService.importScenarios(scenarios);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 导出所有提示词
+ */
+export async function exportPrompts(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await manasimPromptService.exportAllPrompts();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 导入提示词（同名覆盖）
+ */
+export async function importPrompts(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { prompts } = req.body;
+    if (!Array.isArray(prompts)) {
+      res.status(400).json({ success: false, error: '无效的导入数据格式' });
+      return;
+    }
+    const result = await manasimPromptService.importPrompts(prompts);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+

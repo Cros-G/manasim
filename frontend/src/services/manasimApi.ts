@@ -140,7 +140,18 @@ export const scenarioApi = {
    * 保存场景的 TMIP 定义
    */
   saveTMIP: (scenarioId: string, tmip: any) =>
-    api.put<{ success: boolean; message: string }>(`/scenarios/${scenarioId}/tmip`, { tmip })
+    api.put<{ success: boolean; message: string }>(`/scenarios/${scenarioId}/tmip`, { tmip }),
+
+  /**
+   * 导出所有场景
+   */
+  export: () => api.get<{ success: boolean; data: any[] }>('/scenarios/export'),
+
+  /**
+   * 导入场景
+   */
+  import: (scenarios: any[]) => 
+    api.post<{ success: boolean; imported: number; updated: number }>('/scenarios/import', { scenarios })
 };
 
 // ============================================================================
@@ -388,7 +399,18 @@ export const promptApi = {
    * 更新提示词
    */
   update: (id: string, data: { template?: string; variables?: string[] }) =>
-    api.put<{ success: boolean; message: string }>(`/prompts/${id}`, data)
+    api.put<{ success: boolean; message: string }>(`/prompts/${id}`, data),
+
+  /**
+   * 导出所有提示词
+   */
+  export: () => api.get<{ success: boolean; data: any[] }>('/prompts/export'),
+
+  /**
+   * 导入提示词
+   */
+  import: (prompts: any[]) =>
+    api.post<{ success: boolean; imported: number; updated: number }>('/prompts/import', { prompts })
 };
 
 // ============================================================================

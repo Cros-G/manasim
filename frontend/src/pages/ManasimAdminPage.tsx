@@ -10,13 +10,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Tabs, Card, Button, Table, Modal, Form, Input, InputNumber, 
-  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip, Alert
+  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip, Alert, Upload
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
   UserOutlined, FileTextOutlined, SettingOutlined,
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
-  CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined, BarChartOutlined
+  CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined, BarChartOutlined,
+  DownloadOutlined, UploadOutlined
 } from '@ant-design/icons';
 import {
   DndContext,
@@ -35,7 +36,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { manasimApi, capabilityApi } from '../services/manasimApi';
+import { manasimApi, capabilityApi, scenarioApi, promptApi } from '../services/manasimApi';
 import type { 
   ManasimScenario, 
   ManasimPartner, 
@@ -129,6 +130,48 @@ const ScenarioManagement: React.FC = () => {
     loadScenarios();
     loadCapabilitiesForSelector();
   }, []);
+
+  // 导出所有场景
+  const handleExportScenarios = async () => {
+    try {
+      const res = await scenarioApi.export();
+      if (res.data.success) {
+        const blob = new Blob([JSON.stringify(res.data.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `manasim_scenarios_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        message.success(`已导出 ${res.data.data.length} 个场景`);
+      }
+    } catch (error) {
+      message.error('导出失败');
+    }
+  };
+
+  // 导入场景
+  const handleImportScenarios = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string);
+        if (!Array.isArray(data)) {
+          message.error('无效的导入文件格式');
+          return;
+        }
+        const res = await scenarioApi.import(data);
+        if (res.data.success) {
+          message.success(`导入完成：新增 ${res.data.imported} 个，更新 ${res.data.updated} 个`);
+          loadScenarios();
+        }
+      } catch (error) {
+        message.error('导入失败，请检查文件格式');
+      }
+    };
+    reader.readAsText(file);
+    return false; // 阻止默认上传行为
+  };
 
   // 手动创建 - 打开空白三栏布局
   const handleCreateScenario = () => {
@@ -627,6 +670,16 @@ const ScenarioManagement: React.FC = () => {
         title="场景管理"
         extra={
           <Space>
+            <Button icon={<DownloadOutlined />} onClick={handleExportScenarios}>
+              导出
+            </Button>
+            <Upload 
+              accept=".json" 
+              showUploadList={false} 
+              beforeUpload={handleImportScenarios}
+            >
+              <Button icon={<UploadOutlined />}>导入</Button>
+            </Upload>
             <Button 
               type="primary" 
               icon={<ThunderboltOutlined />} 
@@ -1711,6 +1764,48 @@ const PromptManagement: React.FC = () => {
     loadPrompts();
   }, []);
 
+  // 导出所有提示词
+  const handleExportPrompts = async () => {
+    try {
+      const res = await promptApi.export();
+      if (res.data.success) {
+        const blob = new Blob([JSON.stringify(res.data.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `manasim_prompts_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        message.success(`已导出 ${res.data.data.length} 个提示词`);
+      }
+    } catch (error) {
+      message.error('导出失败');
+    }
+  };
+
+  // 导入提示词
+  const handleImportPrompts = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string);
+        if (!Array.isArray(data)) {
+          message.error('无效的导入文件格式');
+          return;
+        }
+        const res = await promptApi.import(data);
+        if (res.data.success) {
+          message.success(`导入完成：新增 ${res.data.imported} 个，更新 ${res.data.updated} 个`);
+          loadPrompts();
+        }
+      } catch (error) {
+        message.error('导入失败，请检查文件格式');
+      }
+    };
+    reader.readAsText(file);
+    return false;
+  };
+
   const handleEditPrompt = (prompt: any) => {
     setEditingPrompt(prompt);
     const template = prompt.template || '';
@@ -1847,7 +1942,23 @@ const PromptManagement: React.FC = () => {
 
   return (
     <>
-      <Card title="提示词管理">
+      <Card 
+        title="提示词管理"
+        extra={
+          <Space>
+            <Button icon={<DownloadOutlined />} onClick={handleExportPrompts}>
+              导出
+            </Button>
+            <Upload 
+              accept=".json" 
+              showUploadList={false} 
+              beforeUpload={handleImportPrompts}
+            >
+              <Button icon={<UploadOutlined />}>导入</Button>
+            </Upload>
+          </Space>
+        }
+      >
         <Table
           dataSource={prompts}
           columns={columns}

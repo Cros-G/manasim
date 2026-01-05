@@ -16,6 +16,12 @@ const router = Router();
 // 获取所有场景
 router.get('/scenarios', manasimController.getAllScenarios);
 
+// 导出所有场景
+router.get('/scenarios/export', manasimController.exportScenarios);
+
+// 导入场景
+router.post('/scenarios/import', manasimController.importScenarios);
+
 // 获取场景详情（含陪练角色）
 router.get('/scenarios/:id', manasimController.getScenarioById);
 
@@ -99,6 +105,12 @@ router.get('/conversations/:id/evaluation', manasimController.getEvaluation);
 
 // 获取所有提示词
 router.get('/prompts', manasimController.getAllPrompts);
+
+// 导出所有提示词
+router.get('/prompts/export', manasimController.exportPrompts);
+
+// 导入提示词
+router.post('/prompts/import', manasimController.importPrompts);
 
 // 更新提示词
 router.put('/prompts/:id', manasimController.updatePrompt);
