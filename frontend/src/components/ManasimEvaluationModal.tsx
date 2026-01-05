@@ -168,6 +168,10 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
                       fill="#1890ff"
                       fillOpacity={0.5}
                     />
+                    <Tooltip 
+                      formatter={(value: number) => [`${value} 分`, '得分']}
+                      labelFormatter={(label: string) => `📌 ${label}`}
+                    />
                   </RadarChart>
                 </ResponsiveContainer>
               ) : (
