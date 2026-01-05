@@ -2396,10 +2396,11 @@ interface SortableCapabilityItemProps {
   onDeleteCap: (id: string) => void;
   onEditSub: (sub: ManasimSubCapability) => void;
   onDeleteSub: (id: string) => void;
+  onUpdateSubWeight: (subId: string, weight: number) => void;
 }
 
 const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
-  cap, capIndex, expandedKeys, onToggleExpand, onAddSub, onEditCap, onDeleteCap, onEditSub, onDeleteSub
+  cap, capIndex, expandedKeys, onToggleExpand, onAddSub, onEditCap, onDeleteCap, onEditSub, onDeleteSub, onUpdateSubWeight
 }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cap.id });
   
@@ -2491,7 +2492,17 @@ const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
                 <Space>
                   <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
                   <Text strong>{sub.name}</Text>
-                  <Tag color="blue">权重: {sub.weight ?? 1}</Tag>
+                  <Tooltip title="权重 (1-100)">
+                    <InputNumber
+                      size="small"
+                      min={1}
+                      max={100}
+                      value={sub.weight ?? 1}
+                      onChange={(val) => val && onUpdateSubWeight(sub.id, val)}
+                      style={{ width: 65 }}
+                      addonAfter="%"
+                    />
+                  </Tooltip>
                 </Space>
                 <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
                   <Text type="secondary">定义：</Text>{sub.definition}
@@ -2520,6 +2531,14 @@ const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
               </Space>
             </div>
           ))}
+          
+          {/* 收起按钮 */}
+          <div 
+            style={{ marginTop: 4, color: '#1890ff', fontSize: 12, cursor: 'pointer', textAlign: 'center' }}
+            onClick={() => onToggleExpand(cap.id)}
+          >
+            点击收起 ▲
+          </div>
         </div>
       )}
 
@@ -2683,6 +2702,22 @@ const CapabilityFramework: React.FC = () => {
     }
   };
 
+  // 更新子能力权重
+  const handleUpdateSubWeight = async (subId: string, weight: number) => {
+    try {
+      await capabilityApi.updateSub(subId, { weight });
+      // 直接更新本地状态，避免重新加载
+      setCapabilities(prev => prev.map(cap => ({
+        ...cap,
+        sub_capabilities: cap.sub_capabilities.map(sub => 
+          sub.id === subId ? { ...sub, weight } : sub
+        )
+      })));
+    } catch (error) {
+      message.error('权重更新失败');
+    }
+  };
+
   // 切换展开
   const toggleExpand = (capId: string) => {
     setExpandedKeys(prev => 
@@ -2751,6 +2786,7 @@ const CapabilityFramework: React.FC = () => {
                     onDeleteCap={handleDeleteCapability}
                     onEditSub={handleEditSubCapability}
                     onDeleteSub={handleDeleteSubCapability}
+                    onUpdateSubWeight={handleUpdateSubWeight}
                   />
                 ))}
               </div>
