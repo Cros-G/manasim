@@ -212,7 +212,7 @@ export async function updateSubCapability(
 ): Promise<void> {
   try {
     const id = req.params['id'] as string;
-    const { name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, sort_order } = req.body;
+    const { name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, weight, sort_order } = req.body;
     
     const subCapability = await manasimCapabilityService.updateSubCapability(id, {
       name: name?.trim(),
@@ -222,6 +222,7 @@ export async function updateSubCapability(
       level_3_criteria: level_3_criteria?.trim(),
       level_4_criteria: level_4_criteria?.trim(),
       level_5_criteria: level_5_criteria?.trim(),
+      weight,
       sort_order
     });
     
