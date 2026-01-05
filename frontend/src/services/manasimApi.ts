@@ -447,13 +447,13 @@ export const capabilityApi = {
    * 更新子能力
    */
   updateSub: (subId: string, data: UpdateSubCapabilityRequest) =>
-    api.put<{ success: boolean; message: string }>(`/sub-capabilities/${subId}`, data),
+    api.put<{ success: boolean; message: string }>(`/capabilities/subs/${subId}`, data),
 
   /**
    * 删除子能力
    */
   deleteSub: (subId: string) =>
-    api.delete<{ success: boolean; message: string }>(`/sub-capabilities/${subId}`),
+    api.delete<{ success: boolean; message: string }>(`/capabilities/subs/${subId}`),
 
   /**
    * 更新子能力排序
