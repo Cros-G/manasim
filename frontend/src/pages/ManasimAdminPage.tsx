@@ -2492,17 +2492,23 @@ const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
                 <Space>
                   <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
                   <Text strong>{sub.name}</Text>
-                  <Tooltip title="权重 (1-100)">
-                    <InputNumber
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Input
                       size="small"
+                      type="number"
                       min={1}
                       max={100}
                       value={sub.weight ?? 1}
-                      onChange={(val) => val && onUpdateSubWeight(sub.id, val)}
-                      style={{ width: 65 }}
-                      addonAfter="%"
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val) && val >= 1 && val <= 100) {
+                          onUpdateSubWeight(sub.id, val);
+                        }
+                      }}
+                      style={{ width: 50, textAlign: 'center' }}
                     />
-                  </Tooltip>
+                    <Text type="secondary" style={{ fontSize: 12 }}>%</Text>
+                  </span>
                 </Space>
                 <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
                   <Text type="secondary">定义：</Text>{sub.definition}
