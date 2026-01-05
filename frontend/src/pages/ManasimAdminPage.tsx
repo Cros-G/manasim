@@ -16,8 +16,25 @@ import {
   PlusOutlined, EditOutlined, DeleteOutlined, 
   UserOutlined, FileTextOutlined, SettingOutlined,
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
-  CodeOutlined, CopyOutlined, CheckCircleOutlined
+  CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined
 } from '@ant-design/icons';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { manasimApi, capabilityApi } from '../services/manasimApi';
 import type { 
   ManasimScenario, 
@@ -2332,6 +2349,147 @@ const VariableReference: React.FC = () => {
 // ============================================================================
 // 能力框架管理 Tab
 // ============================================================================
+// 可拖拽的能力项组件
+interface SortableCapabilityItemProps {
+  cap: ManasimCapabilityWithSubs;
+  capIndex: number;
+  expandedKeys: string[];
+  onToggleExpand: (id: string) => void;
+  onAddSub: (capId: string) => void;
+  onEditCap: (cap: ManasimCapabilityWithSubs) => void;
+  onDeleteCap: (id: string) => void;
+  onEditSub: (sub: ManasimSubCapability) => void;
+  onDeleteSub: (id: string) => void;
+}
+
+const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
+  cap, capIndex, expandedKeys, onToggleExpand, onAddSub, onEditCap, onDeleteCap, onEditSub, onDeleteSub
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cap.id });
+  
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <Card 
+      ref={setNodeRef}
+      style={{ ...style, border: '1px solid #e8e8e8', marginBottom: 12 }}
+      size="small"
+    >
+      {/* 能力头部 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+          <span {...attributes} {...listeners} style={{ cursor: 'grab', marginRight: 8, color: '#999' }}>
+            <HolderOutlined />
+          </span>
+          <div 
+            style={{ flex: 1, cursor: 'pointer' }}
+            onClick={() => onToggleExpand(cap.id)}
+          >
+            <Space>
+              <Tag color="blue">{capIndex + 1}</Tag>
+              <Text strong style={{ fontSize: 15 }}>{cap.name}</Text>
+              {cap.description && (
+                <Text type="secondary" style={{ fontSize: 13 }}>({cap.description})</Text>
+              )}
+              <Tag>{cap.sub_capabilities.length} 个子能力</Tag>
+            </Space>
+          </div>
+        </div>
+        <Space>
+          <Button 
+            type="link" 
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={() => onAddSub(cap.id)}
+          >
+            添加子能力
+          </Button>
+          <Button 
+            type="link" 
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => onEditCap(cap)}
+          />
+          <Popconfirm
+            title="确认删除？"
+            description={cap.sub_capabilities.length > 0 
+              ? `该能力下有 ${cap.sub_capabilities.length} 个子能力，删除后将一并移除。如有场景关联此能力，关联将被清除。`
+              : '删除后无法恢复'}
+            onConfirm={() => onDeleteCap(cap.id)}
+          >
+            <Button type="link" size="small" danger icon={<DeleteOutlined />} />
+          </Popconfirm>
+        </Space>
+      </div>
+
+      {/* 子能力列表 */}
+      {expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
+        <div style={{ marginTop: 12, paddingLeft: 24, borderLeft: '2px solid #1890ff' }}>
+          {cap.sub_capabilities.map((sub, subIndex) => (
+            <div 
+              key={sub.id}
+              style={{ 
+                padding: '8px 12px', 
+                background: '#fafafa', 
+                marginBottom: 8,
+                borderRadius: 4,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start'
+              }}
+            >
+              <div style={{ flex: 1 }}>
+                <Space>
+                  <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
+                  <Text strong>{sub.name}</Text>
+                </Space>
+                <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
+                  <Text type="secondary">定义：</Text>{sub.definition}
+                </div>
+                <div style={{ marginTop: 4, fontSize: 11, color: '#999' }}>
+                  <Space split={<span style={{ color: '#ddd' }}>|</span>}>
+                    <span>L1: {sub.level_1_criteria.slice(0, 15)}...</span>
+                    <span>L3: {sub.level_3_criteria.slice(0, 15)}...</span>
+                    <span>L5: {sub.level_5_criteria.slice(0, 15)}...</span>
+                  </Space>
+                </div>
+              </div>
+              <Space>
+                <Button 
+                  type="link" 
+                  size="small" 
+                  icon={<EditOutlined />}
+                  onClick={() => onEditSub(sub)}
+                />
+                <Popconfirm
+                  title="确认删除子能力？"
+                  onConfirm={() => onDeleteSub(sub.id)}
+                >
+                  <Button type="link" size="small" danger icon={<DeleteOutlined />} />
+                </Popconfirm>
+              </Space>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 展开提示 */}
+      {!expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
+        <div 
+          style={{ marginTop: 8, color: '#1890ff', fontSize: 12, cursor: 'pointer' }}
+          onClick={() => onToggleExpand(cap.id)}
+        >
+          点击展开查看 {cap.sub_capabilities.length} 个子能力 ▼
+        </div>
+      )}
+    </Card>
+  );
+};
+
 const CapabilityFramework: React.FC = () => {
   const [capabilities, setCapabilities] = useState<ManasimCapabilityWithSubs[]>([]);
   const [loading, setLoading] = useState(false);
@@ -2349,6 +2507,14 @@ const CapabilityFramework: React.FC = () => {
   
   // 展开的能力 ID
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  
+  // 拖拽排序 sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   // 加载所有能力
   const loadCapabilities = async () => {
@@ -2469,10 +2635,32 @@ const CapabilityFramework: React.FC = () => {
     );
   };
 
+  // 拖拽结束处理
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    
+    if (over && active.id !== over.id) {
+      const oldIndex = capabilities.findIndex(c => c.id === active.id);
+      const newIndex = capabilities.findIndex(c => c.id === over.id);
+      
+      // 乐观更新
+      const newCapabilities = arrayMove(capabilities, oldIndex, newIndex);
+      setCapabilities(newCapabilities);
+      
+      // 调用 API 保存
+      try {
+        await capabilityApi.updateOrder(newCapabilities.map(c => c.id));
+      } catch (error) {
+        message.error('保存排序失败');
+        loadCapabilities(); // 恢复
+      }
+    }
+  };
+
   return (
     <Card>
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text type="secondary">定义评估能力框架，每个能力可包含多个子能力</Text>
+        <Text type="secondary">定义评估能力框架，拖拽调整顺序</Text>
         <Button type="primary" icon={<PlusOutlined />} onClick={handleAddCapability}>
           新增能力
         </Button>
@@ -2484,118 +2672,33 @@ const CapabilityFramework: React.FC = () => {
             暂无能力，点击上方按钮添加
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {capabilities.map((cap, capIndex) => (
-              <Card 
-                key={cap.id} 
-                size="small"
-                style={{ border: '1px solid #e8e8e8' }}
-              >
-                {/* 能力头部 */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div 
-                    style={{ flex: 1, cursor: 'pointer' }}
-                    onClick={() => toggleExpand(cap.id)}
-                  >
-                    <Space>
-                      <Tag color="blue">{capIndex + 1}</Tag>
-                      <Text strong style={{ fontSize: 15 }}>{cap.name}</Text>
-                      {cap.description && (
-                        <Text type="secondary" style={{ fontSize: 13 }}>({cap.description})</Text>
-                      )}
-                      <Tag>{cap.sub_capabilities.length} 个子能力</Tag>
-                    </Space>
-                  </div>
-                  <Space>
-                    <Button 
-                      type="link" 
-                      size="small"
-                      icon={<PlusOutlined />}
-                      onClick={() => handleAddSubCapability(cap.id)}
-                    >
-                      添加子能力
-                    </Button>
-                    <Button 
-                      type="link" 
-                      size="small"
-                      icon={<EditOutlined />}
-                      onClick={() => handleEditCapability(cap)}
-                    />
-                    <Popconfirm
-                      title="确认删除？"
-                      description={cap.sub_capabilities.length > 0 
-                        ? `该能力下有 ${cap.sub_capabilities.length} 个子能力，删除后将一并移除。如有场景关联此能力，关联将被清除。`
-                        : '删除后无法恢复'}
-                      onConfirm={() => handleDeleteCapability(cap.id)}
-                    >
-                      <Button type="link" size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  </Space>
-                </div>
-
-                {/* 子能力列表 */}
-                {expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
-                  <div style={{ marginTop: 12, paddingLeft: 24, borderLeft: '2px solid #1890ff' }}>
-                    {cap.sub_capabilities.map((sub, subIndex) => (
-                      <div 
-                        key={sub.id}
-                        style={{ 
-                          padding: '8px 12px', 
-                          background: '#fafafa', 
-                          marginBottom: 8,
-                          borderRadius: 4,
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'flex-start'
-                        }}
-                      >
-                        <div style={{ flex: 1 }}>
-                          <Space>
-                            <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
-                            <Text strong>{sub.name}</Text>
-                          </Space>
-                          <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
-                            <Text type="secondary">定义：</Text>{sub.definition}
-                          </div>
-                          <div style={{ marginTop: 4, fontSize: 11, color: '#999' }}>
-                            <Space split={<span style={{ color: '#ddd' }}>|</span>}>
-                              <span>L1: {sub.level_1_criteria.slice(0, 15)}...</span>
-                              <span>L3: {sub.level_3_criteria.slice(0, 15)}...</span>
-                              <span>L5: {sub.level_5_criteria.slice(0, 15)}...</span>
-                            </Space>
-                          </div>
-                        </div>
-                        <Space>
-                          <Button 
-                            type="link" 
-                            size="small" 
-                            icon={<EditOutlined />}
-                            onClick={() => handleEditSubCapability(sub)}
-                          />
-                          <Popconfirm
-                            title="确认删除子能力？"
-                            onConfirm={() => handleDeleteSubCapability(sub.id)}
-                          >
-                            <Button type="link" size="small" danger icon={<DeleteOutlined />} />
-                          </Popconfirm>
-                        </Space>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* 展开提示 */}
-                {!expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
-                  <div 
-                    style={{ marginTop: 8, color: '#1890ff', fontSize: 12, cursor: 'pointer' }}
-                    onClick={() => toggleExpand(cap.id)}
-                  >
-                    点击展开查看 {cap.sub_capabilities.length} 个子能力 ▼
-                  </div>
-                )}
-              </Card>
-            ))}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={capabilities.map(c => c.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {capabilities.map((cap, capIndex) => (
+                  <SortableCapabilityItem
+                    key={cap.id}
+                    cap={cap}
+                    capIndex={capIndex}
+                    expandedKeys={expandedKeys}
+                    onToggleExpand={toggleExpand}
+                    onAddSub={handleAddSubCapability}
+                    onEditCap={handleEditCapability}
+                    onDeleteCap={handleDeleteCapability}
+                    onEditSub={handleEditSubCapability}
+                    onDeleteSub={handleDeleteSubCapability}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         )}
       </Spin>
 

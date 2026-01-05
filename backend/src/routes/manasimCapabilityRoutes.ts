@@ -17,6 +17,9 @@ router.get('/', controller.getAllCapabilities);
 // 获取能力列表（用于选择器）- 必须在 /:id 之前
 router.get('/selector', controller.getForSelector);
 
+// 能力排序 - 必须在 /:id 之前
+router.put('/reorder', controller.reorderCapabilities);
+
 // 获取单个能力
 router.get('/:id', controller.getCapabilityById);
 
@@ -28,9 +31,6 @@ router.put('/:id', controller.updateCapability);
 
 // 删除能力
 router.delete('/:id', controller.deleteCapability);
-
-// 能力排序
-router.put('/reorder', controller.reorderCapabilities);
 
 // ============================================================================
 // 子能力路由

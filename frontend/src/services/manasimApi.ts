@@ -428,7 +428,7 @@ export const capabilityApi = {
    * 更新能力排序
    */
   updateOrder: (orderedIds: string[]) =>
-    api.put<{ success: boolean; message: string }>('/capabilities/order', { orderedIds }),
+    api.put<{ success: boolean; message: string }>('/capabilities/reorder', { ids: orderedIds }),
 
   // ----- 子能力 -----
 
