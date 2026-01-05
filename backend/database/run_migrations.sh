@@ -95,6 +95,39 @@ else
     fi
 fi
 
+# 执行迁移 053: 评估报告表
+echo "📦 执行迁移 053: 评估报告表..."
+has_evaluations=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_evaluations';" 2>/dev/null)
+if [ "$has_evaluations" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/053_evaluation_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 054: 更新提示词 CHECK 约束并添加评估提示词
+echo "📦 执行迁移 054: 评估提示词..."
+has_eval_prompts=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='evaluation_outcome';" 2>/dev/null)
+if [ "$has_eval_prompts" -eq 0 ]; then
+    # 先更新 CHECK 约束
+    sqlite3 chatbot.db < migrations/054_update_prompts_check.sql 2>&1 || true
+    # 再插入提示词
+    sqlite3 chatbot.db < migrations/054_evaluation_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 055: 能力框架种子数据
+echo "📦 执行迁移 055: 能力框架种子数据..."
+has_capability_data=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities;" 2>/dev/null)
+if [ "$has_capability_data" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/055_capability_seed_data.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已有能力数据，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."

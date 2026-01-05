@@ -9,6 +9,7 @@ import { manasimScenarioService } from '../services/manasimScenarioService';
 import { manasimConversationService } from '../services/manasimConversationService';
 import { manasimPromptService } from '../services/manasimPromptService';
 import { manasimFacilitatorService } from '../services/manasimFacilitatorService';
+import { manasimEvaluationService } from '../services/manasimEvaluationService';
 
 /**
  * 获取所有场景
@@ -728,6 +729,80 @@ export async function sendMessageV3StreamWithTTS(
     if (ttsConnected) {
       await ttsClient.disconnect();
     }
+  }
+}
+
+// ============================================================================
+// 评估相关控制器
+// ============================================================================
+
+/**
+ * 生成评估报告
+ */
+export async function generateEvaluation(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const conversationId = req.params['id'] as string;
+    const evaluation = await manasimEvaluationService.generateEvaluation(conversationId);
+    res.json({ success: true, data: evaluation });
+  } catch (error: any) {
+    // 业务错误返回 400
+    if (error.message?.includes('不存在') || 
+        error.message?.includes('不足') || 
+        error.message?.includes('请先')) {
+      res.status(400).json({ success: false, error: error.message });
+      return;
+    }
+    next(error);
+  }
+}
+
+/**
+ * 获取评估报告
+ */
+export async function getEvaluation(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const conversationId = req.params['id'] as string;
+    const evaluation = await manasimEvaluationService.getEvaluation(conversationId);
+    
+    if (!evaluation) {
+      res.status(404).json({ success: false, error: '评估报告不存在' });
+      return;
+    }
+    
+    res.json({ success: true, data: evaluation });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 更新场景的能力标签
+ */
+export async function updateScenarioCapability(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['id'] as string;
+    const { capabilityId } = req.body;
+    
+    await manasimScenarioService.updateScenarioCapability(scenarioId, capabilityId);
+    res.json({ success: true, message: '能力标签更新成功' });
+  } catch (error: any) {
+    if (error.message?.includes('不存在')) {
+      res.status(404).json({ success: false, error: error.message });
+      return;
+    }
+    next(error);
   }
 }
 

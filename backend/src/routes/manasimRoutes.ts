@@ -31,6 +31,9 @@ router.post('/scenarios/:id/generate-tmip', manasimController.generateTMIP);
 // 保存场景的 TMIP 定义
 router.put('/scenarios/:id/tmip', manasimController.saveTMIP);
 
+// 更新场景的能力标签
+router.put('/scenarios/:id/capability', manasimController.updateScenarioCapability);
+
 // 更新场景
 router.put('/scenarios/:id', manasimController.updateScenario);
 
@@ -79,6 +82,16 @@ router.get('/conversations/:id/info-extractor', manasimController.getInfoExtract
 
 // 删除对话
 router.delete('/conversations/:id', manasimController.deleteConversation);
+
+// ============================================================================
+// 评估相关路由
+// ============================================================================
+
+// 生成评估报告
+router.post('/conversations/:id/evaluate', manasimController.generateEvaluation);
+
+// 获取评估报告
+router.get('/conversations/:id/evaluation', manasimController.getEvaluation);
 
 // ============================================================================
 // 提示词相关路由

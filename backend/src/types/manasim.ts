@@ -326,7 +326,10 @@ export type ManasimPromptType =
   | 'manager_v3'          // Manager V3 - 直接输出回复
   // 工具类
   | 'scenario_generator'  // 智能场景生成器
-  | 'scenario_to_tmip';   // 场景到 TMIP 转化器
+  | 'scenario_to_tmip'    // 场景到 TMIP 转化器
+  // 评估类
+  | 'evaluation_outcome'  // 评估-谈话可能结果
+  | 'evaluation_analysis';// 评估-能力分析
 
 /**
  * ManaSim 提示词
@@ -780,6 +783,103 @@ export interface UpdateSubCapabilityRequest {
   level_4_criteria?: string;
   level_5_criteria?: string;
   sort_order?: number;
+}
+
+// ============================================================================
+// 评估报告类型
+// ============================================================================
+
+/**
+ * 子能力快照（评估时保存）
+ */
+export interface SubCapabilitySnapshot {
+  id: string;
+  name: string;
+  definition: string;
+  level_1_criteria: string;
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;
+}
+
+/**
+ * 子能力表现总结
+ */
+export interface SubCapabilitySummary {
+  highlights: string[];    // 亮点 0-3个
+  improvements: string[];  // 待提升点 0-3个
+}
+
+/**
+ * 评估报告
+ */
+export interface ManasimEvaluation {
+  id: string;
+  conversation_id: string;
+  
+  // 快照
+  capability_id: string;
+  capability_name: string;
+  sub_capabilities_snapshot: SubCapabilitySnapshot[];
+  
+  // 评估结果
+  possible_outcome: string;                              // 谈话可能结果
+  radar_scores: Record<string, number>;                  // {子能力ID: 分数(0-100)}
+  sub_capability_summaries: Record<string, SubCapabilitySummary>;  // {子能力ID: 总结}
+  encouragement: string;                                 // 鼓励语
+  
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * 评估报告数据库行
+ */
+export interface ManasimEvaluationRow {
+  id: string;
+  conversation_id: string;
+  capability_id: string;
+  capability_name: string;
+  sub_capabilities_snapshot: string;  // JSON
+  possible_outcome: string | null;
+  radar_scores: string | null;        // JSON
+  sub_capability_summaries: string | null;  // JSON
+  encouragement: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 生成评估请求
+ */
+export interface GenerateEvaluationRequest {
+  conversation_id: string;
+}
+
+/**
+ * 生成评估响应
+ */
+export interface GenerateEvaluationResponse {
+  success: boolean;
+  data?: ManasimEvaluation;
+  error?: string;
+}
+
+/**
+ * 提示词1输出：谈话可能结果
+ */
+export interface EvaluationOutcomeOutput {
+  possible_outcome: string;
+}
+
+/**
+ * 提示词2输出：能力分析
+ */
+export interface EvaluationAnalysisOutput {
+  scores: Record<string, number>;                        // {子能力ID: 分数}
+  summaries: Record<string, SubCapabilitySummary>;       // {子能力ID: 总结}
+  encouragement: string;
 }
 
 

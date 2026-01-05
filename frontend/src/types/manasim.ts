@@ -468,4 +468,52 @@ export interface UpdateSubCapabilityRequest {
   sort_order?: number;
 }
 
+// ============================================================================
+// 评估报告类型
+// ============================================================================
+
+/**
+ * 子能力快照
+ */
+export interface SubCapabilitySnapshot {
+  id: string;
+  name: string;
+  definition: string;
+  level_1_criteria: string;
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;
+}
+
+/**
+ * 子能力表现总结
+ */
+export interface SubCapabilitySummary {
+  highlights: string[];    // 亮点 0-3个
+  improvements: string[];  // 待提升点 0-3个
+}
+
+/**
+ * 评估报告
+ */
+export interface ManasimEvaluation {
+  id: string;
+  conversation_id: string;
+  
+  // 快照
+  capability_id: string;
+  capability_name: string;
+  sub_capabilities_snapshot: SubCapabilitySnapshot[];
+  
+  // 评估结果
+  possible_outcome: string;                              // 谈话可能结果
+  radar_scores: Record<string, number>;                  // {子能力ID: 分数(0-100)}
+  sub_capability_summaries: Record<string, SubCapabilitySummary>;  // {子能力ID: 总结}
+  encouragement: string;                                 // 鼓励语
+  
+  created_at: string;
+  updated_at: string;
+}
+
 

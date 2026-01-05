@@ -403,7 +403,8 @@ class Database {
         prompt_type TEXT NOT NULL CHECK (prompt_type IN (
           'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
           'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
-          'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip'
+          'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip',
+          'evaluation_outcome', 'evaluation_analysis'
         )),
         template TEXT NOT NULL,
         variables TEXT NOT NULL,

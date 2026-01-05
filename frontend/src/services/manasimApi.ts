@@ -22,7 +22,9 @@ import {
   UpdateCapabilityRequest,
   ManasimSubCapability,
   CreateSubCapabilityRequest,
-  UpdateSubCapabilityRequest
+  UpdateSubCapabilityRequest,
+  // 评估类型
+  ManasimEvaluation
 } from '../types/manasim';
 
 // 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
@@ -474,12 +476,35 @@ export const capabilityApi = {
     )
 };
 
+// ============================================================================
+// 评估 API
+// ============================================================================
+
+export const evaluationApi = {
+  /**
+   * 生成评估报告
+   */
+  generate: (conversationId: string) =>
+    api.post<{ success: boolean; data?: ManasimEvaluation; error?: string }>(
+      `/conversations/${conversationId}/evaluate`
+    ),
+
+  /**
+   * 获取评估报告
+   */
+  get: (conversationId: string) =>
+    api.get<{ success: boolean; data?: ManasimEvaluation; error?: string }>(
+      `/conversations/${conversationId}/evaluation`
+    )
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
   conversations: conversationApi,
   prompts: promptApi,
-  capabilities: capabilityApi
+  capabilities: capabilityApi,
+  evaluations: evaluationApi
 };
 
 

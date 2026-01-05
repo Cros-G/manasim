@@ -688,6 +688,26 @@ ${partner.bio}
       throw new Error('TMIP 生成结果解析失败，请重试');
     }
   }
+
+  /**
+   * 更新场景的能力标签
+   */
+  async updateScenarioCapability(scenarioId: string, capabilityId: string | null): Promise<void> {
+    // 先检查场景是否存在
+    const scenario = await db.get<ManasimScenarioRow>(
+      'SELECT id FROM manasim_scenarios WHERE id = ?',
+      [scenarioId]
+    );
+    if (!scenario) {
+      throw new Error('场景不存在');
+    }
+    
+    const now = new Date().toISOString();
+    await db.run(
+      `UPDATE manasim_scenarios SET capability_id = ?, updated_at = ? WHERE id = ?`,
+      [capabilityId, now, scenarioId]
+    );
+  }
 }
 
 export const manasimScenarioService = new ManasimScenarioService();

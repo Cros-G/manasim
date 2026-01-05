@@ -18,8 +18,10 @@ import {
   ArrowLeftOutlined, SendOutlined, UserOutlined, RobotOutlined,
   BulbOutlined, HeartOutlined, FileTextOutlined, ThunderboltOutlined,
   ClockCircleOutlined, RedoOutlined, HistoryOutlined, ExperimentOutlined,
-  SoundOutlined
+  SoundOutlined, BarChartOutlined
 } from '@ant-design/icons';
+import ManasimEvaluationModal from './ManasimEvaluationModal';
+import type { ManasimEvaluation } from '../types/manasim';
 import { manasimApi } from '../services/manasimApi';
 import ManasimTMIPanel from './ManasimTMIPanel';
 import type { 
@@ -78,6 +80,12 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // V3 信息提取器状态
   const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
   const [infoExtractorPending, setInfoExtractorPending] = useState(false);
+  
+  // 评估状态
+  const [evaluationVisible, setEvaluationVisible] = useState(false);
+  const [evaluation, setEvaluation] = useState<ManasimEvaluation | null>(null);
+  const [evaluationLoading, setEvaluationLoading] = useState(false);
+  const [evaluationError, setEvaluationError] = useState<string | null>(null);
   const infoExtractorPollRef = useRef<NodeJS.Timeout | null>(null);
 
   // 实时计时状态
@@ -906,6 +914,74 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     }
   };
 
+  // 打开评估弹窗（先检查是否有已保存的评估）
+  const handleOpenEvaluation = async () => {
+    setEvaluationVisible(true);
+    setEvaluationLoading(true);
+    setEvaluationError(null);
+    
+    try {
+      // 1. 先尝试获取已保存的评估
+      const existingResponse = await manasimApi.evaluations.get(conversationId);
+      if (existingResponse.data?.success && existingResponse.data.data) {
+        // 有已保存的评估，直接显示
+        setEvaluation(existingResponse.data.data);
+        setEvaluationLoading(false);
+        return;
+      }
+    } catch {
+      // 404 表示没有评估，继续生成新的
+    }
+    
+    // 2. 没有已保存的评估，生成新的
+    try {
+      const response = await manasimApi.evaluations.generate(conversationId);
+      if (response.data?.success && response.data.data) {
+        setEvaluation(response.data.data);
+      } else {
+        setEvaluationError(response.data?.error || '评估生成失败');
+      }
+    } catch (error: any) {
+      console.error('评估生成失败:', error);
+      setEvaluationError(error.response?.data?.error || error.message || '评估生成失败');
+    } finally {
+      setEvaluationLoading(false);
+    }
+  };
+
+  // 重新生成评估
+  const handleRegenerateEvaluation = async () => {
+    setEvaluationLoading(true);
+    setEvaluationError(null);
+    
+    try {
+      const response = await manasimApi.evaluations.generate(conversationId);
+      if (response.data?.success && response.data.data) {
+        setEvaluation(response.data.data);
+        message.success('评估已更新');
+      } else {
+        setEvaluationError(response.data?.error || '评估生成失败');
+      }
+    } catch (error: any) {
+      console.error('评估生成失败:', error);
+      setEvaluationError(error.response?.data?.error || error.message || '评估生成失败');
+    } finally {
+      setEvaluationLoading(false);
+    }
+  };
+
+  // 关闭评估弹窗
+  const handleCloseEvaluation = () => {
+    setEvaluationVisible(false);
+  };
+
+  // 再练一遍
+  const handleRetry = () => {
+    setEvaluationVisible(false);
+    // 可以在这里添加重新开始对话的逻辑
+    message.info('继续加油！');
+  };
+
   // 渲染消息
   const renderMessage = (msg: DisplayMessage, index: number) => {
     const isUser = msg.role === 'user';
@@ -1432,6 +1508,16 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 />
               </Space>
             </Tooltip>
+            {/* 评估按钮 */}
+            <Tooltip title={messages.length < 6 ? '至少需要3轮对话才能评估' : '生成评估报告'}>
+              <Button
+                icon={<BarChartOutlined />}
+                onClick={handleOpenEvaluation}
+                disabled={messages.length < 6}
+              >
+                评估
+              </Button>
+            </Tooltip>
           </Space>
         </div>
       </Card>
@@ -1518,6 +1604,17 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           )}
         </div>
       </div>
+
+      {/* 评估弹窗 */}
+      <ManasimEvaluationModal
+        visible={evaluationVisible}
+        evaluation={evaluation}
+        loading={evaluationLoading}
+        error={evaluationError}
+        onClose={handleCloseEvaluation}
+        onRetry={handleRetry}
+        onRegenerate={handleRegenerateEvaluation}
+      />
     </div>
   );
 };

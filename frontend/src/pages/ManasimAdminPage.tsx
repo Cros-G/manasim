@@ -16,7 +16,7 @@ import {
   PlusOutlined, EditOutlined, DeleteOutlined, 
   UserOutlined, FileTextOutlined, SettingOutlined,
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
-  CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined
+  CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined, BarChartOutlined
 } from '@ant-design/icons';
 import {
   DndContext,
@@ -565,6 +565,33 @@ const ScenarioManagement: React.FC = () => {
         record.tmip_definition ? 
           <Tag color="green">已配置</Tag> : 
           <Tag color="default">未配置</Tag>
+      )
+    },
+    {
+      title: '能力标签',
+      key: 'capability',
+      width: 150,
+      render: (_: any, record: ManasimScenario) => (
+        <Select
+          size="small"
+          style={{ width: '100%' }}
+          placeholder="选择能力"
+          allowClear
+          value={record.capability_id || undefined}
+          onChange={async (value) => {
+            try {
+              await capabilityApi.updateScenarioCapability(record.id, value || null);
+              message.success('能力标签更新成功');
+              loadScenarios();
+            } catch (error) {
+              message.error('能力标签更新失败');
+            }
+          }}
+        >
+          {capabilitiesForSelector.map(cap => (
+            <Select.Option key={cap.id} value={cap.id}>{cap.name}</Select.Option>
+          ))}
+        </Select>
       )
     },
     {
@@ -2118,6 +2145,15 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     color: '#8c8c8c',
     variables: [
       { name: 'user_input', description: '用户输入的场景描述', source: '用户在"智能生成场景"时输入的文本', example: '我想练习如何说服一个资深员工接受新任务...' },
+    ]
+  },
+  {
+    category: '评估报告专用（运行时生成）',
+    icon: <BarChartOutlined />,
+    color: '#eb2f96',
+    variables: [
+      { name: 'sub_capabilities_list', description: '子能力列表（名称+定义）', source: '从场景关联的能力下的子能力生成，格式为"1. 名称：定义"', example: '1. 阐明背景：清晰说明任务的来源、目的和重要性\n2. 明确标准：清楚说明任务的完成标准...' },
+      { name: 'sub_capabilities_with_criteria', description: '子能力+评分标准', source: '从能力框架生成，包含子能力定义和5级评分标准', example: '### 子能力1: 阐明背景（ID: xxx）\n**定义**：...\n**评分标准**：\n- 等级1（最低）：...' },
     ]
   }
 ];
