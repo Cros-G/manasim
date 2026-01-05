@@ -14,7 +14,15 @@ import {
   ManasimReplyResultV2,
   // V3 类型
   ManasimReplyResultV3,
-  InfoExtractorOutput
+  InfoExtractorOutput,
+  // 能力框架类型
+  ManasimCapability,
+  ManasimCapabilityWithSubs,
+  CreateCapabilityRequest,
+  UpdateCapabilityRequest,
+  ManasimSubCapability,
+  CreateSubCapabilityRequest,
+  UpdateSubCapabilityRequest
 } from '../types/manasim';
 
 // 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
@@ -381,11 +389,97 @@ export const promptApi = {
     api.put<{ success: boolean; message: string }>(`/prompts/${id}`, data)
 };
 
+// ============================================================================
+// 能力框架 API
+// ============================================================================
+
+export const capabilityApi = {
+  /**
+   * 获取所有能力（含子能力）
+   */
+  getAll: () => 
+    api.get<{ success: boolean; data: ManasimCapabilityWithSubs[] }>('/capabilities'),
+
+  /**
+   * 获取能力列表（仅用于选择器，不含子能力）
+   */
+  getForSelector: () => 
+    api.get<{ success: boolean; data: { id: string; name: string }[] }>('/capabilities/selector'),
+
+  /**
+   * 创建能力
+   */
+  create: (data: CreateCapabilityRequest) =>
+    api.post<{ success: boolean; data: ManasimCapability }>('/capabilities', data),
+
+  /**
+   * 更新能力
+   */
+  update: (id: string, data: UpdateCapabilityRequest) =>
+    api.put<{ success: boolean; message: string }>(`/capabilities/${id}`, data),
+
+  /**
+   * 删除能力
+   */
+  delete: (id: string) =>
+    api.delete<{ success: boolean; message: string }>(`/capabilities/${id}`),
+
+  /**
+   * 更新能力排序
+   */
+  updateOrder: (orderedIds: string[]) =>
+    api.put<{ success: boolean; message: string }>('/capabilities/order', { orderedIds }),
+
+  // ----- 子能力 -----
+
+  /**
+   * 创建子能力
+   */
+  createSub: (capabilityId: string, data: CreateSubCapabilityRequest) =>
+    api.post<{ success: boolean; data: ManasimSubCapability }>(
+      `/capabilities/${capabilityId}/subs`, 
+      data
+    ),
+
+  /**
+   * 更新子能力
+   */
+  updateSub: (subId: string, data: UpdateSubCapabilityRequest) =>
+    api.put<{ success: boolean; message: string }>(`/sub-capabilities/${subId}`, data),
+
+  /**
+   * 删除子能力
+   */
+  deleteSub: (subId: string) =>
+    api.delete<{ success: boolean; message: string }>(`/sub-capabilities/${subId}`),
+
+  /**
+   * 更新子能力排序
+   */
+  updateSubOrder: (capabilityId: string, orderedIds: string[]) =>
+    api.put<{ success: boolean; message: string }>(
+      `/capabilities/${capabilityId}/subs/order`, 
+      { orderedIds }
+    ),
+
+  // ----- 场景关联 -----
+
+  /**
+   * 更新场景的能力标签
+   */
+  updateScenarioCapability: (scenarioId: string, capabilityId: string | null) =>
+    api.put<{ success: boolean; message: string }>(
+      `/scenarios/${scenarioId}/capability`, 
+      { capabilityId }
+    )
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
   conversations: conversationApi,
-  prompts: promptApi
+  prompts: promptApi,
+  capabilities: capabilityApi
 };
 
 

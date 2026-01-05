@@ -38,6 +38,7 @@ export interface ManasimScenario {
   key_strategies: string;
   ai_partner_intro: string;
   tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义
+  capability_id?: string | null;     // 关联的能力 ID
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -381,5 +382,90 @@ export const POSTURE_LABELS: Record<PosturePattern, string> = {
   the_haggle: '讨价还价',
   active_ownership: '主动承担'
 };
+
+// ============================================================================
+// 能力框架类型
+// ============================================================================
+
+/**
+ * 子能力
+ */
+export interface ManasimSubCapability {
+  id: string;
+  capability_id: string;
+  name: string;
+  definition: string;
+  level_1_criteria: string;  // 等级1标准（最低）
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;  // 等级5标准（最高）
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 能力
+ */
+export interface ManasimCapability {
+  id: string;
+  name: string;
+  description: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 能力（含子能力列表）
+ */
+export interface ManasimCapabilityWithSubs extends ManasimCapability {
+  sub_capabilities: ManasimSubCapability[];
+}
+
+/**
+ * 创建能力请求
+ */
+export interface CreateCapabilityRequest {
+  name: string;
+  description?: string;
+}
+
+/**
+ * 更新能力请求
+ */
+export interface UpdateCapabilityRequest {
+  name?: string;
+  description?: string;
+  sort_order?: number;
+}
+
+/**
+ * 创建子能力请求
+ */
+export interface CreateSubCapabilityRequest {
+  name: string;
+  definition: string;
+  level_1_criteria: string;
+  level_2_criteria: string;
+  level_3_criteria: string;
+  level_4_criteria: string;
+  level_5_criteria: string;
+}
+
+/**
+ * 更新子能力请求
+ */
+export interface UpdateSubCapabilityRequest {
+  name?: string;
+  definition?: string;
+  level_1_criteria?: string;
+  level_2_criteria?: string;
+  level_3_criteria?: string;
+  level_4_criteria?: string;
+  level_5_criteria?: string;
+  sort_order?: number;
+}
 
 

@@ -283,3 +283,19 @@ export async function reorderSubCapabilities(
   }
 }
 
+/**
+ * 获取能力列表（用于选择器）
+ */
+export async function getForSelector(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const capabilities = await manasimCapabilityService.getForSelector();
+    res.json({ success: true, data: capabilities });
+  } catch (error) {
+    next(error);
+  }
+}
+

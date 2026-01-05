@@ -195,6 +195,10 @@ class ManasimScenarioService {
       updates.push('is_active = ?');
       values.push(data.is_active ? 1 : 0);
     }
+    if (data.capability_id !== undefined) {
+      updates.push('capability_id = ?');
+      values.push(data.capability_id);
+    }
 
     if (updates.length > 0) {
       updates.push('updated_at = ?');
@@ -328,6 +332,7 @@ class ManasimScenarioService {
       learner_goal: row.learner_goal,
       key_strategies: row.key_strategies || '',
       ai_partner_intro: row.ai_partner_intro || '',
+      capability_id: row.capability_id || null,
       is_active: Boolean(row.is_active),
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)

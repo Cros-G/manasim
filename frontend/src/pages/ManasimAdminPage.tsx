@@ -18,8 +18,13 @@ import {
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
   CodeOutlined, CopyOutlined, CheckCircleOutlined
 } from '@ant-design/icons';
-import { manasimApi } from '../services/manasimApi';
-import type { ManasimScenario, ManasimPartner } from '../types/manasim';
+import { manasimApi, capabilityApi } from '../services/manasimApi';
+import type { 
+  ManasimScenario, 
+  ManasimPartner, 
+  ManasimCapabilityWithSubs, 
+  ManasimSubCapability 
+} from '../types/manasim';
 
 const { TextArea } = Input;
 const { Title, Text } = Typography;
@@ -70,6 +75,19 @@ const ScenarioManagement: React.FC = () => {
   // 手动创建模式（用三栏布局创建新场景）
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
+  
+  // 能力列表（用于场景关联）
+  const [capabilitiesForSelector, setCapabilitiesForSelector] = useState<{ id: string; name: string }[]>([]);
+
+  // 加载能力列表（用于选择器）
+  const loadCapabilitiesForSelector = async () => {
+    try {
+      const response = await capabilityApi.getForSelector();
+      setCapabilitiesForSelector(response.data?.data || []);
+    } catch (error) {
+      console.error('加载能力列表失败:', error);
+    }
+  };
 
   const loadScenarios = async () => {
     try {
@@ -92,6 +110,7 @@ const ScenarioManagement: React.FC = () => {
 
   useEffect(() => {
     loadScenarios();
+    loadCapabilitiesForSelector();
   }, []);
 
   // 手动创建 - 打开空白三栏布局
@@ -943,6 +962,21 @@ const ScenarioManagement: React.FC = () => {
                             style={{ fontSize: 12 }}
                           />
                         </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>能力标签</Text>
+                          <Select
+                            size="small"
+                            style={{ width: '100%' }}
+                            placeholder="选择关联的能力（可选）"
+                            allowClear
+                            value={scenarioEditData.capability_id || undefined}
+                            onChange={(value) => setScenarioEditData({ ...scenarioEditData, capability_id: value || null })}
+                          >
+                            {capabilitiesForSelector.map(cap => (
+                              <Select.Option key={cap.id} value={cap.id}>{cap.name}</Select.Option>
+                            ))}
+                          </Select>
+                        </div>
                       </Space>
                     ) : detailScenario ? (
                       /* 查看模式 */
@@ -1009,6 +1043,18 @@ const ScenarioManagement: React.FC = () => {
                           <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
                           <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic' }}>
                             {detailScenario.ai_partner_intro || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>能力标签</Text>
+                          <div>
+                            {detailScenario.capability_id ? (
+                              <Tag color="blue">
+                                {capabilitiesForSelector.find(c => c.id === detailScenario.capability_id)?.name || '未知能力'}
+                              </Tag>
+                            ) : (
+                              <Text type="secondary" style={{ fontSize: 12 }}>未设置</Text>
+                            )}
                           </div>
                         </div>
                         <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 8, marginTop: 4 }}>
@@ -2284,6 +2330,384 @@ const VariableReference: React.FC = () => {
 };
 
 // ============================================================================
+// 能力框架管理 Tab
+// ============================================================================
+const CapabilityFramework: React.FC = () => {
+  const [capabilities, setCapabilities] = useState<ManasimCapabilityWithSubs[]>([]);
+  const [loading, setLoading] = useState(false);
+  
+  // 能力编辑
+  const [capModalVisible, setCapModalVisible] = useState(false);
+  const [editingCap, setEditingCap] = useState<ManasimCapabilityWithSubs | null>(null);
+  const [capForm] = Form.useForm();
+  
+  // 子能力编辑
+  const [subModalVisible, setSubModalVisible] = useState(false);
+  const [editingSub, setEditingSub] = useState<ManasimSubCapability | null>(null);
+  const [currentCapId, setCurrentCapId] = useState<string | null>(null);
+  const [subForm] = Form.useForm();
+  
+  // 展开的能力 ID
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+
+  // 加载所有能力
+  const loadCapabilities = async () => {
+    try {
+      setLoading(true);
+      const response = await capabilityApi.getAll();
+      setCapabilities(response.data?.data || []);
+    } catch (error) {
+      message.error('加载能力框架失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCapabilities();
+  }, []);
+
+  // ========== 能力 CRUD ==========
+  const handleAddCapability = () => {
+    setEditingCap(null);
+    capForm.resetFields();
+    setCapModalVisible(true);
+  };
+
+  const handleEditCapability = (cap: ManasimCapabilityWithSubs) => {
+    setEditingCap(cap);
+    capForm.setFieldsValue({
+      name: cap.name,
+      description: cap.description || ''
+    });
+    setCapModalVisible(true);
+  };
+
+  const handleSaveCapability = async () => {
+    try {
+      const values = await capForm.validateFields();
+      if (editingCap) {
+        await capabilityApi.update(editingCap.id, values);
+        message.success('能力更新成功');
+      } else {
+        await capabilityApi.create(values);
+        message.success('能力创建成功');
+      }
+      setCapModalVisible(false);
+      loadCapabilities();
+    } catch (error) {
+      message.error('保存失败');
+    }
+  };
+
+  const handleDeleteCapability = async (id: string) => {
+    try {
+      await capabilityApi.delete(id);
+      message.success('能力删除成功');
+      loadCapabilities();
+    } catch (error) {
+      message.error('删除失败');
+    }
+  };
+
+  // ========== 子能力 CRUD ==========
+  const handleAddSubCapability = (capId: string) => {
+    setCurrentCapId(capId);
+    setEditingSub(null);
+    subForm.resetFields();
+    setSubModalVisible(true);
+  };
+
+  const handleEditSubCapability = (sub: ManasimSubCapability) => {
+    setCurrentCapId(sub.capability_id);
+    setEditingSub(sub);
+    subForm.setFieldsValue({
+      name: sub.name,
+      definition: sub.definition,
+      level_1_criteria: sub.level_1_criteria,
+      level_2_criteria: sub.level_2_criteria,
+      level_3_criteria: sub.level_3_criteria,
+      level_4_criteria: sub.level_4_criteria,
+      level_5_criteria: sub.level_5_criteria
+    });
+    setSubModalVisible(true);
+  };
+
+  const handleSaveSubCapability = async () => {
+    try {
+      const values = await subForm.validateFields();
+      if (editingSub) {
+        await capabilityApi.updateSub(editingSub.id, values);
+        message.success('子能力更新成功');
+      } else if (currentCapId) {
+        await capabilityApi.createSub(currentCapId, values);
+        message.success('子能力创建成功');
+      }
+      setSubModalVisible(false);
+      loadCapabilities();
+    } catch (error) {
+      message.error('保存失败');
+    }
+  };
+
+  const handleDeleteSubCapability = async (id: string) => {
+    try {
+      await capabilityApi.deleteSub(id);
+      message.success('子能力删除成功');
+      loadCapabilities();
+    } catch (error) {
+      message.error('删除失败');
+    }
+  };
+
+  // 切换展开
+  const toggleExpand = (capId: string) => {
+    setExpandedKeys(prev => 
+      prev.includes(capId) 
+        ? prev.filter(k => k !== capId)
+        : [...prev, capId]
+    );
+  };
+
+  return (
+    <Card>
+      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text type="secondary">定义评估能力框架，每个能力可包含多个子能力</Text>
+        <Button type="primary" icon={<PlusOutlined />} onClick={handleAddCapability}>
+          新增能力
+        </Button>
+      </div>
+
+      <Spin spinning={loading}>
+        {capabilities.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+            暂无能力，点击上方按钮添加
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {capabilities.map((cap, capIndex) => (
+              <Card 
+                key={cap.id} 
+                size="small"
+                style={{ border: '1px solid #e8e8e8' }}
+              >
+                {/* 能力头部 */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div 
+                    style={{ flex: 1, cursor: 'pointer' }}
+                    onClick={() => toggleExpand(cap.id)}
+                  >
+                    <Space>
+                      <Tag color="blue">{capIndex + 1}</Tag>
+                      <Text strong style={{ fontSize: 15 }}>{cap.name}</Text>
+                      {cap.description && (
+                        <Text type="secondary" style={{ fontSize: 13 }}>({cap.description})</Text>
+                      )}
+                      <Tag>{cap.sub_capabilities.length} 个子能力</Tag>
+                    </Space>
+                  </div>
+                  <Space>
+                    <Button 
+                      type="link" 
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => handleAddSubCapability(cap.id)}
+                    >
+                      添加子能力
+                    </Button>
+                    <Button 
+                      type="link" 
+                      size="small"
+                      icon={<EditOutlined />}
+                      onClick={() => handleEditCapability(cap)}
+                    />
+                    <Popconfirm
+                      title="确认删除？"
+                      description={cap.sub_capabilities.length > 0 
+                        ? `该能力下有 ${cap.sub_capabilities.length} 个子能力，删除后将一并移除。如有场景关联此能力，关联将被清除。`
+                        : '删除后无法恢复'}
+                      onConfirm={() => handleDeleteCapability(cap.id)}
+                    >
+                      <Button type="link" size="small" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
+                  </Space>
+                </div>
+
+                {/* 子能力列表 */}
+                {expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
+                  <div style={{ marginTop: 12, paddingLeft: 24, borderLeft: '2px solid #1890ff' }}>
+                    {cap.sub_capabilities.map((sub, subIndex) => (
+                      <div 
+                        key={sub.id}
+                        style={{ 
+                          padding: '8px 12px', 
+                          background: '#fafafa', 
+                          marginBottom: 8,
+                          borderRadius: 4,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start'
+                        }}
+                      >
+                        <div style={{ flex: 1 }}>
+                          <Space>
+                            <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
+                            <Text strong>{sub.name}</Text>
+                          </Space>
+                          <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
+                            <Text type="secondary">定义：</Text>{sub.definition}
+                          </div>
+                          <div style={{ marginTop: 4, fontSize: 11, color: '#999' }}>
+                            <Space split={<span style={{ color: '#ddd' }}>|</span>}>
+                              <span>L1: {sub.level_1_criteria.slice(0, 15)}...</span>
+                              <span>L3: {sub.level_3_criteria.slice(0, 15)}...</span>
+                              <span>L5: {sub.level_5_criteria.slice(0, 15)}...</span>
+                            </Space>
+                          </div>
+                        </div>
+                        <Space>
+                          <Button 
+                            type="link" 
+                            size="small" 
+                            icon={<EditOutlined />}
+                            onClick={() => handleEditSubCapability(sub)}
+                          />
+                          <Popconfirm
+                            title="确认删除子能力？"
+                            onConfirm={() => handleDeleteSubCapability(sub.id)}
+                          >
+                            <Button type="link" size="small" danger icon={<DeleteOutlined />} />
+                          </Popconfirm>
+                        </Space>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 展开提示 */}
+                {!expandedKeys.includes(cap.id) && cap.sub_capabilities.length > 0 && (
+                  <div 
+                    style={{ marginTop: 8, color: '#1890ff', fontSize: 12, cursor: 'pointer' }}
+                    onClick={() => toggleExpand(cap.id)}
+                  >
+                    点击展开查看 {cap.sub_capabilities.length} 个子能力 ▼
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </Spin>
+
+      {/* 能力编辑弹窗 */}
+      <Modal
+        title={editingCap ? '编辑能力' : '新增能力'}
+        open={capModalVisible}
+        onOk={handleSaveCapability}
+        onCancel={() => setCapModalVisible(false)}
+        width={500}
+      >
+        <Form form={capForm} layout="vertical">
+          <Form.Item 
+            name="name" 
+            label="能力名称" 
+            rules={[{ required: true, message: '请输入能力名称' }]}
+          >
+            <Input placeholder="如：沟通能力、领导力、决策能力" />
+          </Form.Item>
+          <Form.Item name="description" label="能力描述">
+            <TextArea rows={2} placeholder="可选，简要描述该能力" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 子能力编辑弹窗 */}
+      <Modal
+        title={editingSub ? '编辑子能力' : '新增子能力'}
+        open={subModalVisible}
+        onOk={handleSaveSubCapability}
+        onCancel={() => setSubModalVisible(false)}
+        width={700}
+      >
+        <Form form={subForm} layout="vertical">
+          <Form.Item 
+            name="name" 
+            label="子能力名称" 
+            rules={[{ required: true, message: '请输入子能力名称' }]}
+          >
+            <Input placeholder="如：倾听能力、反馈技巧" />
+          </Form.Item>
+          <Form.Item 
+            name="definition" 
+            label="子能力定义"
+            rules={[{ required: true, message: '请输入定义' }]}
+          >
+            <TextArea rows={2} placeholder="对该子能力的详细定义" />
+          </Form.Item>
+          
+          <div style={{ background: '#f5f5f5', padding: 12, borderRadius: 6, marginBottom: 16 }}>
+            <Text strong style={{ display: 'block', marginBottom: 8 }}>等级标准（1最低，5最高）</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              描述每个等级的具体表现标准，用于评估
+            </Text>
+          </div>
+          
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item 
+                name="level_1_criteria" 
+                label="等级 1（最低）"
+                rules={[{ required: true, message: '请输入' }]}
+              >
+                <TextArea rows={2} placeholder="该等级的表现标准" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item 
+                name="level_2_criteria" 
+                label="等级 2"
+                rules={[{ required: true, message: '请输入' }]}
+              >
+                <TextArea rows={2} placeholder="该等级的表现标准" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={8}>
+              <Form.Item 
+                name="level_3_criteria" 
+                label="等级 3（中等）"
+                rules={[{ required: true, message: '请输入' }]}
+              >
+                <TextArea rows={2} placeholder="该等级的表现标准" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item 
+                name="level_4_criteria" 
+                label="等级 4"
+                rules={[{ required: true, message: '请输入' }]}
+              >
+                <TextArea rows={2} placeholder="该等级的表现标准" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item 
+                name="level_5_criteria" 
+                label="等级 5（最高）"
+                rules={[{ required: true, message: '请输入' }]}
+              >
+                <TextArea rows={2} placeholder="该等级的表现标准" />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Modal>
+    </Card>
+  );
+};
+
+// ============================================================================
 // 主页面
 // ============================================================================
 const ManasimAdminPage: React.FC = () => {
@@ -2311,6 +2735,12 @@ const ManasimAdminPage: React.FC = () => {
           key="variables"
         >
           <VariableReference />
+        </TabPane>
+        <TabPane 
+          tab={<span><ThunderboltOutlined /> 能力框架</span>} 
+          key="capabilities"
+        >
+          <CapabilityFramework />
         </TabPane>
       </Tabs>
     </div>

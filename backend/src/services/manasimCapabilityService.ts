@@ -315,6 +315,20 @@ class ManasimCapabilityService {
   }
 
   // ============================================================================
+  // 选择器专用
+  // ============================================================================
+
+  /**
+   * 获取能力列表（仅 id 和 name，用于下拉选择器）
+   */
+  async getForSelector(): Promise<{ id: string; name: string }[]> {
+    const rows = await db.all<{ id: string; name: string }>(
+      'SELECT id, name FROM manasim_capabilities ORDER BY sort_order ASC, created_at ASC'
+    );
+    return rows;
+  }
+
+  // ============================================================================
   // 辅助方法
   // ============================================================================
 
