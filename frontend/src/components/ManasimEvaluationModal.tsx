@@ -52,11 +52,22 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
   const radarData = evaluation?.sub_capabilities_snapshot.map(sub => ({
     name: sub.name,
     value: evaluation.radar_scores[sub.id] || 0,
-    fullMark: 100
+    fullMark: 100,
+    weight: sub.weight ?? 1
   })) || [];
 
   // 根据子能力数量决定图表类型
   const subCount = evaluation?.sub_capabilities_snapshot.length || 0;
+
+  // 计算加权总分
+  const calculateWeightedScore = (): number => {
+    if (!evaluation || radarData.length === 0) return 0;
+    const totalWeight = radarData.reduce((sum, d) => sum + d.weight, 0);
+    if (totalWeight === 0) return 0;
+    const weightedSum = radarData.reduce((sum, d) => sum + d.value * d.weight, 0);
+    return Math.round(weightedSum / totalWeight);
+  };
+  const weightedScore = calculateWeightedScore();
 
   // 颜色配置
   const getScoreColor = (score: number) => {
@@ -121,7 +132,25 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
             </Paragraph>
           </Card>
 
-          {/* 2. 能力雷达图 + 子能力表现 */}
+          {/* 2. 加权总分 + 能力雷达图 + 子能力表现 */}
+          <Card 
+            size="small" 
+            style={{ 
+              textAlign: 'center', 
+              background: 'linear-gradient(135deg, #fff7e6 0%, #fff2e8 100%)'
+            }}
+          >
+            <Space align="center">
+              <TrophyOutlined style={{ fontSize: 28, color: '#faad14' }} />
+              <div>
+                <Text type="secondary" style={{ fontSize: 12 }}>综合得分</Text>
+                <Title level={2} style={{ margin: 0, color: getScoreColor(weightedScore) }}>
+                  {weightedScore}<Text type="secondary" style={{ fontSize: 14 }}> / 100</Text>
+                </Title>
+              </div>
+            </Space>
+          </Card>
+
           <div style={{ display: 'flex', gap: 16 }}>
             {/* 左侧：雷达图/条形图 */}
             <Card size="small" title="📊 能力雷达" style={{ flex: 1 }}>

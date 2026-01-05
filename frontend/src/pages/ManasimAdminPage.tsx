@@ -10,7 +10,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Tabs, Card, Button, Table, Modal, Form, Input, InputNumber, 
-  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip
+  message, Popconfirm, Space, Tag, Typography, Switch, Collapse, Spin, Row, Col, Select, Tooltip, Alert
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
@@ -2432,6 +2432,15 @@ const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
                 <Text type="secondary" style={{ fontSize: 13 }}>({cap.description})</Text>
               )}
               <Tag>{cap.sub_capabilities.length} 个子能力</Tag>
+              {cap.sub_capabilities.length > 0 && (
+                <Tag color={
+                  cap.sub_capabilities.reduce((sum, s) => sum + (s.weight ?? 1), 0) === 100 
+                    ? 'green' 
+                    : 'orange'
+                }>
+                  权重合计: {cap.sub_capabilities.reduce((sum, s) => sum + (s.weight ?? 1), 0)}/100
+                </Tag>
+              )}
             </Space>
           </div>
         </div>
@@ -2482,6 +2491,7 @@ const SortableCapabilityItem: React.FC<SortableCapabilityItemProps> = ({
                 <Space>
                   <Tag color="green">{capIndex + 1}.{subIndex + 1}</Tag>
                   <Text strong>{sub.name}</Text>
+                  <Tag color="blue">权重: {sub.weight ?? 1}</Tag>
                 </Space>
                 <div style={{ marginTop: 4, fontSize: 12, color: '#666' }}>
                   <Text type="secondary">定义：</Text>{sub.definition}
@@ -2630,9 +2640,20 @@ const CapabilityFramework: React.FC = () => {
       level_2_criteria: sub.level_2_criteria,
       level_3_criteria: sub.level_3_criteria,
       level_4_criteria: sub.level_4_criteria,
-      level_5_criteria: sub.level_5_criteria
+      level_5_criteria: sub.level_5_criteria,
+      weight: sub.weight ?? 1
     });
     setSubModalVisible(true);
+  };
+
+  // 计算当前能力下子能力的权重总和（不包含正在编辑的子能力）
+  const getCurrentWeightSum = (): number => {
+    if (!currentCapId) return 0;
+    const cap = capabilities.find(c => c.id === currentCapId);
+    if (!cap) return 0;
+    return cap.sub_capabilities
+      .filter(s => !editingSub || s.id !== editingSub.id)
+      .reduce((sum, s) => sum + (s.weight ?? 1), 0);
   };
 
   const handleSaveSubCapability = async () => {
@@ -2769,13 +2790,62 @@ const CapabilityFramework: React.FC = () => {
         width={700}
       >
         <Form form={subForm} layout="vertical">
-          <Form.Item 
-            name="name" 
-            label="子能力名称" 
-            rules={[{ required: true, message: '请输入子能力名称' }]}
-          >
-            <Input placeholder="如：倾听能力、反馈技巧" />
+          <Row gutter={16}>
+            <Col span={16}>
+              <Form.Item 
+                name="name" 
+                label="子能力名称" 
+                rules={[{ required: true, message: '请输入子能力名称' }]}
+              >
+                <Input placeholder="如：倾听能力、反馈技巧" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item 
+                name="weight" 
+                label="权重"
+                rules={[
+                  { required: true, message: '请输入权重' },
+                  { type: 'number', min: 1, max: 100, message: '权重需在 1-100 之间' }
+                ]}
+                tooltip="同一能力下所有子能力的权重之和应为 100"
+              >
+                <InputNumber 
+                  min={1} 
+                  max={100} 
+                  style={{ width: '100%' }} 
+                  placeholder="1-100"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          
+          <Form.Item noStyle shouldUpdate>
+            {() => {
+              const currentWeight = subForm.getFieldValue('weight') || 0;
+              const otherWeightsSum = getCurrentWeightSum();
+              const totalWeight = otherWeightsSum + currentWeight;
+              const isValid = totalWeight === 100;
+              return (
+                <Alert
+                  type={isValid ? 'success' : totalWeight > 100 ? 'error' : 'warning'}
+                  message={
+                    <span>
+                      权重总和: <strong>{totalWeight}</strong> / 100
+                      {!isValid && (
+                        <span style={{ marginLeft: 8 }}>
+                          {totalWeight > 100 ? '(超出！)' : `(还差 ${100 - totalWeight})`}
+                        </span>
+                      )}
+                    </span>
+                  }
+                  style={{ marginBottom: 16 }}
+                  showIcon
+                />
+              );
+            }}
           </Form.Item>
+          
           <Form.Item 
             name="definition" 
             label="子能力定义"

@@ -128,6 +128,16 @@ else
     echo "   ⏭️ 已有能力数据，跳过"
 fi
 
+# 执行迁移 056: 子能力添加权重字段
+echo "📦 执行迁移 056: 子能力权重字段..."
+has_weight=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_sub_capabilities);" 2>/dev/null | grep -c "weight")
+if [ "$has_weight" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/056_sub_capability_weight.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."

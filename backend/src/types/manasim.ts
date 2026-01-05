@@ -687,6 +687,7 @@ export interface ManasimSubCapability {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;  // 等级5标准（最高）
+  weight: number;            // 权重（1-100的正整数，同一能力下子能力权重之和应为100）
   sort_order: number;
   created_at: Date;
   updated_at: Date;
@@ -724,6 +725,7 @@ export interface ManasimSubCapabilityRow {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;
+  weight: number;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -769,6 +771,7 @@ export interface CreateSubCapabilityRequest {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;
+  weight?: number;  // 可选，默认为 1
 }
 
 /**
@@ -782,6 +785,7 @@ export interface UpdateSubCapabilityRequest {
   level_3_criteria?: string;
   level_4_criteria?: string;
   level_5_criteria?: string;
+  weight?: number;
   sort_order?: number;
 }
 
@@ -801,6 +805,7 @@ export interface SubCapabilitySnapshot {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;
+  weight: number;  // 权重
 }
 
 /**

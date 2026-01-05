@@ -70,7 +70,8 @@ class ManasimEvaluationService {
       level_2_criteria: sub.level_2_criteria,
       level_3_criteria: sub.level_3_criteria,
       level_4_criteria: sub.level_4_criteria,
-      level_5_criteria: sub.level_5_criteria
+      level_5_criteria: sub.level_5_criteria,
+      weight: sub.weight ?? 1
     }));
 
     const subCapabilitiesList = subCapabilitiesSnapshot

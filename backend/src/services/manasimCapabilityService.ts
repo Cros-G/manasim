@@ -191,15 +191,17 @@ class ManasimCapabilityService {
     );
     const sortOrder = (maxOrder?.max_order ?? -1) + 1;
 
+    const weight = data.weight ?? 1;
+
     await db.run(
       `INSERT INTO manasim_sub_capabilities 
-       (id, capability_id, name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, capability_id, name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, weight, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, capabilityId, data.name, data.definition,
         data.level_1_criteria, data.level_2_criteria, data.level_3_criteria,
         data.level_4_criteria, data.level_5_criteria,
-        sortOrder, now, now
+        weight, sortOrder, now, now
       ]
     );
 
@@ -213,6 +215,7 @@ class ManasimCapabilityService {
       level_3_criteria: data.level_3_criteria,
       level_4_criteria: data.level_4_criteria,
       level_5_criteria: data.level_5_criteria,
+      weight,
       sort_order: sortOrder,
       created_at: new Date(now),
       updated_at: new Date(now)
@@ -260,6 +263,10 @@ class ManasimCapabilityService {
     if (data.level_5_criteria !== undefined) {
       updates.push('level_5_criteria = ?');
       values.push(data.level_5_criteria);
+    }
+    if (data.weight !== undefined) {
+      updates.push('weight = ?');
+      values.push(data.weight);
     }
     if (data.sort_order !== undefined) {
       updates.push('sort_order = ?');
@@ -354,6 +361,7 @@ class ManasimCapabilityService {
       level_3_criteria: row.level_3_criteria,
       level_4_criteria: row.level_4_criteria,
       level_5_criteria: row.level_5_criteria,
+      weight: row.weight ?? 1,
       sort_order: row.sort_order,
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)
