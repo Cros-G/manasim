@@ -53,6 +53,7 @@ export interface ManasimScenario {
   background_thirdperson: string;  // 背景（输入给 Facilitator）
   learner_goal: string;            // 学员目标
   key_strategies: string;          // 关键策略（展示给学员）
+  key_points: string;              // 考点（可在提示词中引用）
   ai_partner_intro: string;        // 对话角色介绍
   tmip_definition?: TMIPDefinition; // 场景特有的 TMIP 模型定义
   capability_id?: string | null;   // 关联的能力ID
@@ -357,6 +358,7 @@ export interface ManasimScenarioRow {
   background_thirdperson: string;
   learner_goal: string;
   key_strategies: string;
+  key_points: string;
   ai_partner_intro: string;
   tmip_definition: string | null;  // JSON 字符串
   capability_id: string | null;    // 关联的能力ID

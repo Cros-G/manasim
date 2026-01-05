@@ -138,6 +138,16 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 058: 场景添加考点字段
+echo "📦 执行迁移 058: 场景考点字段..."
+has_key_points=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_scenarios);" 2>/dev/null | grep -c "key_points")
+if [ "$has_key_points" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/058_scenario_key_points.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."

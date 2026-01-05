@@ -78,8 +78,8 @@ class ManasimScenarioService {
     await db.run(
       `INSERT INTO manasim_scenarios 
        (id, task_title, background, background_thirdperson, learner_goal, 
-        key_strategies, ai_partner_intro, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        key_strategies, key_points, ai_partner_intro, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         scenarioId,
         scenarioData.task_title || '',
@@ -87,6 +87,7 @@ class ManasimScenarioService {
         scenarioData.background_thirdperson || '',
         scenarioData.learner_goal || '',
         keyStrategies,
+        scenarioData.key_points || '',
         scenarioData.ai_partner_intro || '',
         1,
         now,
@@ -182,6 +183,10 @@ class ManasimScenarioService {
         ks = JSON.stringify(ks, null, 2);
       }
       values.push(ks);
+    }
+    if (data.key_points !== undefined) {
+      updates.push('key_points = ?');
+      values.push(data.key_points);
     }
     if (data.ai_partner_intro !== undefined) {
       updates.push('ai_partner_intro = ?');
@@ -331,6 +336,7 @@ class ManasimScenarioService {
       background_thirdperson: row.background_thirdperson,
       learner_goal: row.learner_goal,
       key_strategies: row.key_strategies || '',
+      key_points: row.key_points || '',
       ai_partner_intro: row.ai_partner_intro || '',
       capability_id: row.capability_id || null,
       is_active: Boolean(row.is_active),

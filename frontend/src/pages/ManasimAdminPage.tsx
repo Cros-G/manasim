@@ -695,6 +695,10 @@ const ScenarioManagement: React.FC = () => {
             <TextArea rows={3} placeholder="1. 先听后说&#10;2. 表达理解..." />
           </Form.Item>
 
+          <Form.Item name="key_points" label="考点">
+            <TextArea rows={3} placeholder="本场景需要考察的关键能力点..." />
+          </Form.Item>
+
           <Form.Item name="ai_partner_intro" label="对话角色介绍">
             <TextArea rows={2} placeholder="你的下属小李..." />
           </Form.Item>
@@ -998,6 +1002,15 @@ const ScenarioManagement: React.FC = () => {
                           />
                         </div>
                         <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>考点</Text>
+                          <TextArea 
+                            rows={2}
+                            value={scenarioEditData.key_points || ''} 
+                            onChange={(e) => setScenarioEditData({ ...scenarioEditData, key_points: e.target.value })}
+                            style={{ fontSize: 12 }}
+                          />
+                        </div>
+                        <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
                           <TextArea 
                             rows={2}
@@ -1081,6 +1094,12 @@ const ScenarioManagement: React.FC = () => {
                           <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
                           <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
                             {detailScenario.key_strategies || <Text type="secondary">未设置</Text>}
+                          </div>
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>考点</Text>
+                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                            {detailScenario.key_points || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
@@ -1609,6 +1628,7 @@ const EDITOR_VARIABLES: { category: string; variables: { name: string; label: st
       { name: 'background_thirdperson', label: '背景(给AI)' },
       { name: 'learner_goal', label: '学员目标' },
       { name: 'key_strategies', label: '关键策略' },
+      { name: 'key_points', label: '考点' },
       { name: 'ai_partner_intro', label: '角色简介' },
     ]
   },
@@ -2097,6 +2117,7 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
       { name: 'background_thirdperson', description: '场景背景（第三人称，给 AI）', source: 'scenario.background_thirdperson', example: 'Susan是学员团队里资历最深的成员...' },
       { name: 'learner_goal', description: '学员目标', source: 'scenario.learner_goal', example: '说服 Susan 接受新项目' },
       { name: 'key_strategies', description: '关键策略提示', source: 'scenario.key_strategies', example: '1. 识别情绪 2. 挖掘真实想法 3. 提供支持' },
+      { name: 'key_points', description: '考点（本场景考察的关键能力点）', source: 'scenario.key_points', example: '1. 阐明意图与价值 2. 明确交付标准 3. 对齐理解并获得承诺' },
       { name: 'ai_partner_intro', description: 'AI 陪练角色简介', source: 'scenario.ai_partner_intro', example: '团队资深成员，业务能力强，对新领导有戒备' },
     ]
   },

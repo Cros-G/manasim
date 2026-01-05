@@ -165,6 +165,7 @@ class ManasimManagerService {
       background_thirdperson: scenario.background_thirdperson || '',
       learner_goal: scenario.learner_goal || '',
       key_strategies: scenario.key_strategies || '',
+      key_points: scenario.key_points || '',
       ai_partner_intro: scenario.ai_partner_intro || '',
     } : {
       task_title: '',
@@ -173,6 +174,7 @@ class ManasimManagerService {
       background_thirdperson: '',
       learner_goal: '',
       key_strategies: '',
+      key_points: '',
       ai_partner_intro: '',
     };
 

@@ -36,6 +36,7 @@ export interface ManasimScenario {
   background_thirdperson: string;
   learner_goal: string;
   key_strategies: string;
+  key_points: string;                // 考点
   ai_partner_intro: string;
   tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义
   capability_id?: string | null;     // 关联的能力 ID

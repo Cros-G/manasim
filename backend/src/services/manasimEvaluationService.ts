@@ -94,6 +94,7 @@ class ManasimEvaluationService {
     const variables = {
       scenario_background: scenario.background,
       learner_goal: scenario.learner_goal,
+      key_points: scenario.key_points || '',
       dialog_history: dialogHistory,
       sub_capabilities_list: subCapabilitiesList,
       sub_capabilities_with_criteria: subCapabilitiesWithCriteria
