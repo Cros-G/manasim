@@ -24,6 +24,7 @@ import ManasimEvaluationModal from './ManasimEvaluationModal';
 import type { ManasimEvaluation } from '../types/manasim';
 import { manasimApi } from '../services/manasimApi';
 import ManasimTMIPanel from './ManasimTMIPanel';
+import ManasimNumericTMIPanel from './ManasimNumericTMIPanel';
 import type { 
   ManasimMessage, 
   ManasimConversation, 
@@ -32,7 +33,9 @@ import type {
   ManasimTMIState,
   ManasimFacilitatorV2Output,
   InfoExtractorOutput,
-  TMIPDefinition
+  TMIPDefinition,
+  NumericTMIState,
+  TMIMode as ScenarioTMIMode
 } from '../types/manasim';
 
 // 扩展消息类型，添加计时信息
@@ -76,6 +79,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   
   // 场景特化 TMIP 定义
   const [scenarioTMIP, setScenarioTMIP] = useState<TMIPDefinition | null>(null);
+  
+  // 场景 TMI 模式（语义式 or 数值式）
+  const [scenarioTmiMode, setScenarioTmiMode] = useState<ScenarioTMIMode>('semantic');
+  const [numericTmiState, setNumericTmiState] = useState<NumericTMIState | null>(null);
   
   // V3 信息提取器状态
   const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
@@ -504,6 +511,11 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             const scenarioResponse = await manasimApi.scenarios.getById(data.conversation.scenario_id);
             const scenarioData = scenarioResponse.data?.data;
             
+            // 检测场景 TMI 模式
+            const scenarioTmiModeValue = scenarioData?.scenario?.tmi_mode || 'semantic';
+            setScenarioTmiMode(scenarioTmiModeValue);
+            console.log('📋 [ManaSim] 场景 TMI 模式:', scenarioTmiModeValue);
+            
             // 保存场景 TMIP 定义（用于 Panel 显示正确的级别标签）
             if (scenarioData?.scenario?.tmip_definition) {
               console.log('📋 [ManaSim] 加载场景特化 TMIP 定义');
@@ -513,29 +525,58 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             // 检查是否有用户消息（有的话说明是继续对话，需要恢复状态）
             const hasUserMessages = data.messages.some((m: any) => m.role === 'user');
             
-            // 🔥 修复：优先从 conversation.cognitive_state 恢复（和后端逻辑一致）
-            // 因为后端每次处理消息后都会 updateConversationState 更新对话表
-            if (hasUserMessages && data.conversation?.cognitive_state) {
-              console.log('📋 [ManaSim] 从对话表的 cognitive_state 恢复 TMI');
-              console.log('📋 [ManaSim] conversation.cognitive_state:', data.conversation.cognitive_state);
-              const recoveredTMI = recoverTMIStateFromCognitive(data.conversation.cognitive_state);
-              setTmiState(recoveredTMI);
-              console.log('📋 [ManaSim] 恢复的 TMI 状态:', recoveredTMI);
-              console.log('📋 [ManaSim] 恢复的 history_info:', recoveredTMI.history_info);
+            // 数值式 TMI 模式处理
+            if (scenarioTmiModeValue === 'numeric') {
+              // 恢复或初始化数值式 TMI 状态
+              if (hasUserMessages && data.conversation?.cognitive_state) {
+                // 从对话状态恢复（cognitive_state 存储的是 NumericTMIState）
+                const cs = data.conversation.cognitive_state as any;
+                if (typeof cs.trust === 'number') {
+                  setNumericTmiState({
+                    trust: cs.trust,
+                    mindset: cs.mindset,
+                    interest: cs.interest
+                  });
+                  console.log('📋 [ManaSim] 恢复数值式 TMI:', cs);
+                }
+              } else {
+                // 从场景定义初始化
+                const numDef = scenarioData?.scenario?.numeric_tmi_definition;
+                if (numDef) {
+                  setNumericTmiState({
+                    trust: numDef.trust?.initial_score || 3,
+                    mindset: numDef.mindset?.initial_score || 3,
+                    interest: numDef.interest?.initial_score || 3
+                  });
+                  console.log('📋 [ManaSim] 初始化数值式 TMI:', numDef);
+                }
+              }
             } else {
-              // 首次对话，使用初始状态
-              // 优先从 TMIP 的 initial_state 初始化
-              if (scenarioData?.scenario?.tmip_definition?.initial_state) {
-                console.log('📋 [ManaSim] 从 TMIP initial_state 初始化 TMI 状态');
-                const initialState = scenarioData.scenario.tmip_definition.initial_state;
-                const posturePatterns = scenarioData.scenario.tmip_definition.posture_patterns;
-                const initialTMI = getInitialTMIStateFromTMIP(initialState, posturePatterns);
-                setTmiState(initialTMI);
-              } else if (scenarioData?.partner?.initial_status) {
-                // Fallback: 使用老的 initial_status
-                console.log('📋 [ManaSim] Fallback: 使用 initial_status 初始化 TMI 状态');
-                const initialTMI = getInitialTMIState(scenarioData.partner.initial_status);
-                setTmiState(initialTMI);
+              // 语义式 TMI 模式处理（原有逻辑）
+              // 🔥 修复：优先从 conversation.cognitive_state 恢复（和后端逻辑一致）
+              // 因为后端每次处理消息后都会 updateConversationState 更新对话表
+              if (hasUserMessages && data.conversation?.cognitive_state) {
+                console.log('📋 [ManaSim] 从对话表的 cognitive_state 恢复 TMI');
+                console.log('📋 [ManaSim] conversation.cognitive_state:', data.conversation.cognitive_state);
+                const recoveredTMI = recoverTMIStateFromCognitive(data.conversation.cognitive_state);
+                setTmiState(recoveredTMI);
+                console.log('📋 [ManaSim] 恢复的 TMI 状态:', recoveredTMI);
+                console.log('📋 [ManaSim] 恢复的 history_info:', recoveredTMI.history_info);
+              } else {
+                // 首次对话，使用初始状态
+                // 优先从 TMIP 的 initial_state 初始化
+                if (scenarioData?.scenario?.tmip_definition?.initial_state) {
+                  console.log('📋 [ManaSim] 从 TMIP initial_state 初始化 TMI 状态');
+                  const initialState = scenarioData.scenario.tmip_definition.initial_state;
+                  const posturePatterns = scenarioData.scenario.tmip_definition.posture_patterns;
+                  const initialTMI = getInitialTMIStateFromTMIP(initialState, posturePatterns);
+                  setTmiState(initialTMI);
+                } else if (scenarioData?.partner?.initial_status) {
+                  // Fallback: 使用老的 initial_status
+                  console.log('📋 [ManaSim] Fallback: 使用 initial_status 初始化 TMI 状态');
+                  const initialTMI = getInitialTMIState(scenarioData.partner.initial_status);
+                  setTmiState(initialTMI);
+                }
               }
             }
           } catch (err) {
@@ -1575,12 +1616,23 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           {/* 根据模式显示不同的状态面板 */}
           {tmiMode === 'v3' ? (
             <>
-              {tmiState ? (
-                <ManasimTMIPanel tmiState={tmiState} tmipDefinition={scenarioTMIP} />
+              {/* 根据场景 TMI 模式选择面板 */}
+              {scenarioTmiMode === 'numeric' ? (
+                numericTmiState ? (
+                  <ManasimNumericTMIPanel tmiState={numericTmiState} />
+                ) : (
+                  <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
+                    <Text type="secondary">发送消息后将显示 TMI 状态</Text>
+                  </Card>
+                )
               ) : (
-                <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
-                  <Text type="secondary">发送消息后将显示 TMI 状态</Text>
-                </Card>
+                tmiState ? (
+                  <ManasimTMIPanel tmiState={tmiState} tmipDefinition={scenarioTMIP} />
+                ) : (
+                  <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
+                    <Text type="secondary">发送消息后将显示 TMI 状态</Text>
+                  </Card>
+                )
               )}
               {renderV3InfoExtractorPanel()}
             </>
