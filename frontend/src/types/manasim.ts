@@ -29,6 +29,32 @@ export interface NegativeKeyBehavior {
 // 场景和角色类型
 // ============================================================================
 
+// TMI 模式
+export type TMIMode = 'semantic' | 'numeric';
+
+// 数值式 TMI 单维度定义
+export interface NumericTMIDimension {
+  initial_score: number;        // 初始分值 1-5
+  increase_direction: string;   // 加分方向描述
+  decrease_direction: string;   // 减分方向描述
+  score_5_criteria: string;     // 满分标准
+  score_1_criteria: string;     // 1分标准
+}
+
+// 数值式 TMI 定义
+export interface NumericTMIDefinition {
+  trust: NumericTMIDimension;
+  mindset: NumericTMIDimension;
+  interest: NumericTMIDimension;
+}
+
+// 数值式 TMI 状态
+export interface NumericTMIState {
+  trust: number;    // 1-5
+  mindset: number;  // 1-5
+  interest: number; // 1-5
+}
+
 export interface ManasimScenario {
   id: string;
   task_title: string;
@@ -38,7 +64,9 @@ export interface ManasimScenario {
   key_strategies: string;
   key_points: string;                // 考点
   ai_partner_intro: string;
-  tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义
+  tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义（语义式）
+  tmi_mode?: TMIMode;                // TMI 模式：semantic | numeric
+  numeric_tmi_definition?: NumericTMIDefinition;  // 数值式 TMI 定义
   capability_id?: string | null;     // 关联的能力 ID
   is_active: boolean;
   created_at: string;

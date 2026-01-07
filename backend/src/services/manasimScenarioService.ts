@@ -14,7 +14,9 @@ import {
   PositiveKeyBehavior,
   NegativeKeyBehavior,
   ManasimInitialStatus,
-  TMIPDefinition
+  TMIPDefinition,
+  TMIMode,
+  NumericTMIDefinition
 } from '../types/manasim';
 import { manasimPromptService } from './manasimPromptService';
 import { openaiService } from './openaiService';
@@ -75,11 +77,18 @@ class ManasimScenarioService {
       keyStrategies = JSON.stringify(keyStrategies, null, 2);
     }
 
+    // 处理 TMI 模式和数值式定义
+    const tmiMode = scenarioData.tmi_mode || 'semantic';
+    const numericTmiDefinition = scenarioData.numeric_tmi_definition
+      ? JSON.stringify(scenarioData.numeric_tmi_definition)
+      : null;
+
     await db.run(
       `INSERT INTO manasim_scenarios 
        (id, task_title, background, background_thirdperson, learner_goal, 
-        key_strategies, key_points, ai_partner_intro, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        key_strategies, key_points, ai_partner_intro, tmi_mode, numeric_tmi_definition, 
+        is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         scenarioId,
         scenarioData.task_title || '',
@@ -89,6 +98,8 @@ class ManasimScenarioService {
         keyStrategies,
         scenarioData.key_points || '',
         scenarioData.ai_partner_intro || '',
+        tmiMode,
+        numericTmiDefinition,
         1,
         now,
         now
@@ -195,6 +206,14 @@ class ManasimScenarioService {
     if (data.tmip_definition !== undefined) {
       updates.push('tmip_definition = ?');
       values.push(data.tmip_definition ? JSON.stringify(data.tmip_definition) : null);
+    }
+    if (data.tmi_mode !== undefined) {
+      updates.push('tmi_mode = ?');
+      values.push(data.tmi_mode);
+    }
+    if (data.numeric_tmi_definition !== undefined) {
+      updates.push('numeric_tmi_definition = ?');
+      values.push(data.numeric_tmi_definition ? JSON.stringify(data.numeric_tmi_definition) : null);
     }
     if (data.is_active !== undefined) {
       updates.push('is_active = ?');
@@ -319,13 +338,23 @@ class ManasimScenarioService {
    * 映射数据库行到场景对象
    */
   private mapRowToScenario(row: ManasimScenarioRow): ManasimScenario {
-    // 解析 TMIP 定义
+    // 解析 TMIP 定义（语义式）
     let tmipDefinition: TMIPDefinition | undefined;
     if (row.tmip_definition) {
       try {
         tmipDefinition = JSON.parse(row.tmip_definition);
       } catch {
         console.error('[ManaSim] 解析 TMIP 定义失败:', row.id);
+      }
+    }
+
+    // 解析数值式 TMI 定义
+    let numericTmiDefinition: NumericTMIDefinition | undefined;
+    if (row.numeric_tmi_definition) {
+      try {
+        numericTmiDefinition = JSON.parse(row.numeric_tmi_definition);
+      } catch {
+        console.error('[ManaSim] 解析数值式 TMI 定义失败:', row.id);
       }
     }
 
@@ -338,6 +367,7 @@ class ManasimScenarioService {
       key_strategies: row.key_strategies || '',
       key_points: row.key_points || '',
       ai_partner_intro: row.ai_partner_intro || '',
+      tmi_mode: (row.tmi_mode as TMIMode) || 'semantic',
       capability_id: row.capability_id || null,
       is_active: Boolean(row.is_active),
       created_at: new Date(row.created_at),
@@ -347,6 +377,11 @@ class ManasimScenarioService {
     // 只有有值时才添加 tmip_definition
     if (tmipDefinition) {
       scenario.tmip_definition = tmipDefinition;
+    }
+
+    // 只有有值时才添加 numeric_tmi_definition
+    if (numericTmiDefinition) {
+      scenario.numeric_tmi_definition = numericTmiDefinition;
     }
 
     return scenario;
@@ -738,6 +773,8 @@ ${partner.bio}
           key_points: fullScenario.key_points,
           ai_partner_intro: fullScenario.ai_partner_intro,
           tmip_definition: fullScenario.tmip_definition,
+          tmi_mode: fullScenario.tmi_mode,
+          numeric_tmi_definition: fullScenario.numeric_tmi_definition,
           is_active: fullScenario.is_active
         },
         partner: partner ? {

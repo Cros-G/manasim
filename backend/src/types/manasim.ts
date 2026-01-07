@@ -55,7 +55,9 @@ export interface ManasimScenario {
   key_strategies: string;          // 关键策略（展示给学员）
   key_points: string;              // 考点（可在提示词中引用）
   ai_partner_intro: string;        // 对话角色介绍
-  tmip_definition?: TMIPDefinition; // 场景特有的 TMIP 模型定义
+  tmip_definition?: TMIPDefinition; // 场景特有的 TMIP 模型定义（语义式）
+  tmi_mode: TMIMode;               // TMI 模式：semantic | numeric
+  numeric_tmi_definition?: NumericTMIDefinition; // 数值式 TMI 定义
   capability_id?: string | null;   // 关联的能力ID
   is_active: boolean;
   created_at: Date;
@@ -325,6 +327,9 @@ export type ManasimPromptType =
   // V3 合并优化
   | 'tmi_behavior_driver' // TMI 更新 + 行为驱动合并（V3）
   | 'manager_v3'          // Manager V3 - 直接输出回复
+  // 数值式 TMI 模式
+  | 'tmi_behavior_driver_numeric' // 数值式 TMI 状态更新与行为驱动
+  | 'manager_numeric'             // 数值式模式下的下属回复
   // 工具类
   | 'scenario_generator'  // 智能场景生成器
   | 'scenario_to_tmip'    // 场景到 TMIP 转化器
@@ -360,7 +365,9 @@ export interface ManasimScenarioRow {
   key_strategies: string;
   key_points: string;
   ai_partner_intro: string;
-  tmip_definition: string | null;  // JSON 字符串
+  tmip_definition: string | null;  // JSON 字符串（语义式）
+  tmi_mode: string;                // TMI 模式：semantic | numeric
+  numeric_tmi_definition: string | null;  // JSON 字符串（数值式）
   capability_id: string | null;    // 关联的能力ID
   is_active: number;
   created_at: string;
@@ -887,6 +894,58 @@ export interface EvaluationAnalysisOutput {
   scores: Record<string, number>;                        // {子能力ID: 分数}
   summaries: Record<string, SubCapabilitySummary>;       // {子能力ID: 总结}
   encouragement: string;
+}
+
+// ============================================================================
+// 数值式 TMI 模式类型
+// ============================================================================
+
+/**
+ * TMI 模式
+ * - semantic: 语义标签式（现有）
+ * - numeric: 数值式（新增）
+ */
+export type TMIMode = 'semantic' | 'numeric';
+
+/**
+ * 数值式 TMI 单维度定义
+ */
+export interface NumericTMIDimension {
+  initial_score: number;        // 初始分值 1-5
+  increase_direction: string;   // 加分方向描述
+  decrease_direction: string;   // 减分方向描述
+  score_5_criteria: string;     // 满分标准
+  score_1_criteria: string;     // 1分标准
+}
+
+/**
+ * 数值式 TMI 定义
+ */
+export interface NumericTMIDefinition {
+  trust: NumericTMIDimension;
+  mindset: NumericTMIDimension;
+  interest: NumericTMIDimension;
+}
+
+/**
+ * 数值式 TMI 状态
+ */
+export interface NumericTMIState {
+  trust: number;    // 1-5
+  mindset: number;  // 1-5
+  interest: number; // 1-5
+}
+
+/**
+ * 数值式 TMI 更新输出（LLM 返回）
+ */
+export interface NumericTMIUpdateOutput {
+  trust_change: -1 | 0 | 1;
+  trust_reason: string;
+  mindset_change: -1 | 0 | 1;
+  mindset_reason: string;
+  interest_change: -1 | 0 | 1;
+  interest_reason: string;
 }
 
 

@@ -41,7 +41,9 @@ import type {
   ManasimScenario, 
   ManasimPartner, 
   ManasimCapabilityWithSubs, 
-  ManasimSubCapability 
+  ManasimSubCapability,
+  NumericTMIDefinition,
+  TMIMode
 } from '../types/manasim';
 
 const { TextArea } = Input;
@@ -76,6 +78,10 @@ const ScenarioManagement: React.FC = () => {
   const [tmipGenerating, setTmipGenerating] = useState(false);
   const [tmipSaving, setTmipSaving] = useState(false);
   const [editingTmip, setEditingTmip] = useState<any>(null);
+  
+  // 数值式 TMI 相关状态
+  const [tmiMode, setTmiMode] = useState<'semantic' | 'numeric'>('semantic');
+  const [editingNumericTmi, setEditingNumericTmi] = useState<NumericTMIDefinition | null>(null);
   
   // 场景栏编辑状态
   const [scenarioEditMode, setScenarioEditMode] = useState(false);
@@ -313,6 +319,9 @@ const ScenarioManagement: React.FC = () => {
       setDetailScenario(scenario);
       setDetailPartner(partner);
       setEditingTmip(scenario?.tmip_definition || null);
+      // 设置 TMI 模式和数值式定义
+      setTmiMode(scenario?.tmi_mode || 'semantic');
+      setEditingNumericTmi(scenario?.numeric_tmi_definition || null);
     } catch (error) {
       message.error('加载场景详情失败');
     } finally {
@@ -1436,7 +1445,158 @@ const ScenarioManagement: React.FC = () => {
                 }
               >
                 <div style={{ maxHeight: 600, overflow: 'auto' }}>
-                  {editingTmip ? (
+                  {/* TMI 模式切换器 */}
+                  <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 4 }}>
+                    <Space>
+                      <Text style={{ fontSize: 12 }}>模式：</Text>
+                      <Select
+                        size="small"
+                        value={tmiMode}
+                        onChange={(value: TMIMode) => {
+                          setTmiMode(value);
+                          // 切换模式时，初始化对应的配置
+                          if (value === 'numeric' && !editingNumericTmi) {
+                            setEditingNumericTmi({
+                              trust: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
+                              mindset: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
+                              interest: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' }
+                            });
+                          }
+                        }}
+                        style={{ width: 120 }}
+                        options={[
+                          { value: 'semantic', label: '语义标签式' },
+                          { value: 'numeric', label: '数值式' }
+                        ]}
+                        disabled={isCreateMode}
+                      />
+                    </Space>
+                  </div>
+                  
+                  {/* 数值式 TMI 配置界面 */}
+                  {tmiMode === 'numeric' ? (
+                    <div>
+                      {(['trust', 'mindset', 'interest'] as const).map((dim) => (
+                        <Card 
+                          key={dim} 
+                          size="small" 
+                          title={<Tag color="purple">{dim.toUpperCase()}</Tag>}
+                          style={{ marginBottom: 12 }}
+                        >
+                          <Space direction="vertical" style={{ width: '100%' }} size="small">
+                            <div>
+                              <Text style={{ fontSize: 11 }}>初始分值 (1-5)：</Text>
+                              <Select
+                                size="small"
+                                value={editingNumericTmi?.[dim]?.initial_score || 3}
+                                onChange={(value) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], initial_score: value }
+                                  } : null);
+                                }}
+                                style={{ width: 60, marginLeft: 8 }}
+                                options={[1, 2, 3, 4, 5].map(n => ({ value: n, label: n }))}
+                              />
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 11 }}>加分方向：</Text>
+                              <Input
+                                size="small"
+                                placeholder="描述什么情况下加分"
+                                value={editingNumericTmi?.[dim]?.increase_direction || ''}
+                                onChange={(e) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], increase_direction: e.target.value }
+                                  } : null);
+                                }}
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 11 }}>减分方向：</Text>
+                              <Input
+                                size="small"
+                                placeholder="描述什么情况下减分"
+                                value={editingNumericTmi?.[dim]?.decrease_direction || ''}
+                                onChange={(e) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], decrease_direction: e.target.value }
+                                  } : null);
+                                }}
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 11 }}>满分标准 (5分)：</Text>
+                              <Input
+                                size="small"
+                                placeholder="达到什么状态算5分"
+                                value={editingNumericTmi?.[dim]?.score_5_criteria || ''}
+                                onChange={(e) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], score_5_criteria: e.target.value }
+                                  } : null);
+                                }}
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 11 }}>1分标准：</Text>
+                              <Input
+                                size="small"
+                                placeholder="达到什么状态算1分"
+                                value={editingNumericTmi?.[dim]?.score_1_criteria || ''}
+                                onChange={(e) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], score_1_criteria: e.target.value }
+                                  } : null);
+                                }}
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
+                          </Space>
+                        </Card>
+                      ))}
+                      {!isCreateMode && (
+                        <Button 
+                          type="primary" 
+                          size="small" 
+                          onClick={async () => {
+                            if (!detailScenario || !editingNumericTmi) return;
+                            try {
+                              setTmipSaving(true);
+                              await manasimApi.scenarios.update(detailScenario.id, {
+                                tmi_mode: 'numeric',
+                                numeric_tmi_definition: editingNumericTmi
+                              });
+                              message.success('数值式 TMI 配置保存成功');
+                              // 刷新场景详情
+                              const response = await manasimApi.scenarios.getById(detailScenario.id);
+                              const { scenario } = response.data?.data || {};
+                              setDetailScenario(scenario);
+                              setTmiMode(scenario?.tmi_mode || 'semantic');
+                              setEditingNumericTmi(scenario?.numeric_tmi_definition || null);
+                            } catch (error) {
+                              message.error('保存失败');
+                            } finally {
+                              setTmipSaving(false);
+                            }
+                          }}
+                          loading={tmipSaving}
+                          style={{ marginTop: 8 }}
+                        >
+                          保存数值式 TMI 配置
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    /* 语义标签式 TMI 配置界面（原有逻辑） */
+                    editingTmip ? (
                     <Space direction="vertical" style={{ width: '100%' }} size="small">
                       <Collapse defaultActiveKey={['dimensions', 'postures', 'initial_state']} size="small">
                         {/* 心理维度 */}
@@ -1640,6 +1800,7 @@ const ScenarioManagement: React.FC = () => {
                         </>
                       )}
                     </div>
+                  )
                   )}
                 </div>
               </Card>
@@ -2244,13 +2405,38 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     ]
   },
   {
-    category: 'TMIP 定义（场景详情→TMIP 设置）',
+    category: 'TMIP 定义-语义式（场景详情→TMIP 设置）',
     icon: <ThunderboltOutlined />,
     color: '#13c2c2',
     variables: [
       { name: 'available_postures', description: '场景可用的姿态模式列表', source: '从 scenario.tmip_definition.posture_patterns 格式化，或使用默认值', example: '## 可用姿态模式\\n1. polite_wall: 礼貌墙...' },
       { name: 'posture_patterns', description: '姿态模式详细定义', source: '从 scenario.tmip_definition.posture_patterns 格式化', example: '## polite_wall\\n触发条件: Trust=guarded...' },
       { name: 'tmi_definition', description: 'TMI 模型完整定义', source: '从 scenario.tmip_definition 格式化', example: '## Trust 维度\\n定义: 对领导意图的判断...' },
+    ]
+  },
+  {
+    category: 'TMI 数值式（场景详情→TMIP 设置）',
+    icon: <BarChartOutlined />,
+    color: '#722ed1',
+    variables: [
+      { name: 'trust_score', description: 'Trust 当前分值', source: '对话的数值式 TMI 状态', example: '3' },
+      { name: 'trust_increase_direction', description: 'Trust 加分方向', source: 'scenario.numeric_tmi_definition.trust.increase_direction', example: '领导表达理解和支持时' },
+      { name: 'trust_decrease_direction', description: 'Trust 减分方向', source: 'scenario.numeric_tmi_definition.trust.decrease_direction', example: '领导施压或忽视感受时' },
+      { name: 'trust_score_5_criteria', description: 'Trust 满分标准', source: 'scenario.numeric_tmi_definition.trust.score_5_criteria', example: '完全信任领导意图，愿意坦诚沟通' },
+      { name: 'trust_score_1_criteria', description: 'Trust 1分标准', source: 'scenario.numeric_tmi_definition.trust.score_1_criteria', example: '高度戒备，拒绝真实表达' },
+      { name: 'mindset_score', description: 'Mindset 当前分值', source: '对话的数值式 TMI 状态', example: '2' },
+      { name: 'mindset_increase_direction', description: 'Mindset 加分方向', source: 'scenario.numeric_tmi_definition.mindset.increase_direction', example: '任务与个人价值挂钩时' },
+      { name: 'mindset_decrease_direction', description: 'Mindset 减分方向', source: 'scenario.numeric_tmi_definition.mindset.decrease_direction', example: '任务被认为是负担时' },
+      { name: 'mindset_score_5_criteria', description: 'Mindset 满分标准', source: 'scenario.numeric_tmi_definition.mindset.score_5_criteria', example: '认为任务是成长机会' },
+      { name: 'mindset_score_1_criteria', description: 'Mindset 1分标准', source: 'scenario.numeric_tmi_definition.mindset.score_1_criteria', example: '视任务为纯粹负担' },
+      { name: 'interest_score', description: 'Interest 当前分值', source: '对话的数值式 TMI 状态', example: '4' },
+      { name: 'interest_increase_direction', description: 'Interest 加分方向', source: 'scenario.numeric_tmi_definition.interest.increase_direction', example: '看到个人收益或成长时' },
+      { name: 'interest_decrease_direction', description: 'Interest 减分方向', source: 'scenario.numeric_tmi_definition.interest.decrease_direction', example: '只看到付出没有回报时' },
+      { name: 'interest_score_5_criteria', description: 'Interest 满分标准', source: 'scenario.numeric_tmi_definition.interest.score_5_criteria', example: '充满热情，主动投入' },
+      { name: 'interest_score_1_criteria', description: 'Interest 1分标准', source: 'scenario.numeric_tmi_definition.interest.score_1_criteria', example: '完全不感兴趣，抗拒' },
+      { name: 'trust_state_description', description: 'Trust 状态描述（根据分值生成）', source: '根据 trust_score 和定义动态生成', example: '处于中等信任状态，愿意交流但保持警惕' },
+      { name: 'mindset_state_description', description: 'Mindset 状态描述（根据分值生成）', source: '根据 mindset_score 和定义动态生成', example: '对任务持消极态度，视为额外负担' },
+      { name: 'interest_state_description', description: 'Interest 状态描述（根据分值生成）', source: '根据 interest_score 和定义动态生成', example: '对任务较感兴趣，愿意尝试' },
     ]
   },
   {

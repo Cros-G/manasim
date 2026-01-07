@@ -148,6 +148,26 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 059: 场景添加数值式 TMI 模式支持
+echo "📦 执行迁移 059: 数值式 TMI 模式..."
+has_tmi_mode=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_scenarios);" 2>/dev/null | grep -c "tmi_mode")
+if [ "$has_tmi_mode" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/059_scenario_tmi_mode.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 060: 数值式 TMI 提示词
+echo "📦 执行迁移 060: 数值式 TMI 提示词..."
+has_numeric_tmi_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='tmi_behavior_driver_numeric';" 2>/dev/null)
+if [ "$has_numeric_tmi_prompt" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/060_numeric_tmi_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
