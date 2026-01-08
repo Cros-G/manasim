@@ -138,6 +138,17 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 057: 重置能力框架（新的4大能力体系）
+echo "📦 执行迁移 057: 重置能力框架..."
+# 检查是否有新的能力体系（通过 cap-assign-task 判断）
+has_new_cap=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities WHERE id='cap-assign-task';" 2>/dev/null)
+if [ "$has_new_cap" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/057_reset_capability_framework.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 执行迁移 058: 场景添加考点字段
 echo "📦 执行迁移 058: 场景考点字段..."
 has_key_points=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_scenarios);" 2>/dev/null | grep -c "key_points")
