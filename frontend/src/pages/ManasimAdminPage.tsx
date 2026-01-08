@@ -158,8 +158,17 @@ const ScenarioManagement: React.FC = () => {
 
   // 导入场景
   const handleImportScenarios = (file: File) => {
+    console.log('[ManaSim 导入] 开始处理文件:', file.name, file.size, 'bytes');
+    
     const reader = new FileReader();
+    
+    reader.onerror = (error) => {
+      console.error('[ManaSim 导入] FileReader 错误:', error);
+      message.error('文件读取失败');
+    };
+    
     reader.onload = async (e) => {
+      console.log('[ManaSim 导入] FileReader onload 触发');
       try {
         const rawContent = e.target?.result as string;
         console.log('[ManaSim 导入] 文件内容长度:', rawContent?.length);
