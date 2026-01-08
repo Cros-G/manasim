@@ -874,14 +874,20 @@ export async function importScenarios(
 ): Promise<void> {
   try {
     const { scenarios } = req.body;
+    console.log('[ManaSim Controller] 导入请求，scenarios 类型:', typeof scenarios, Array.isArray(scenarios) ? `长度: ${scenarios.length}` : '非数组');
+    
     if (!Array.isArray(scenarios)) {
+      console.log('[ManaSim Controller] 导入失败：scenarios 不是数组');
       res.status(400).json({ success: false, error: '无效的导入数据格式' });
       return;
     }
+    
     const result = await manasimScenarioService.importScenarios(scenarios);
+    console.log('[ManaSim Controller] 导入成功:', result);
     res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
+  } catch (error: any) {
+    console.error('[ManaSim Controller] 导入错误:', error.message, error.stack);
+    res.status(500).json({ success: false, error: error.message || '导入失败' });
   }
 }
 
