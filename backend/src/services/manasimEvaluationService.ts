@@ -251,6 +251,15 @@ class ManasimEvaluationService {
       jsonStr = jsonMatch[1].trim();
     }
 
+    // 预处理：修复 LLM 常见的 JSON 格式问题
+    jsonStr = jsonStr
+      .replace(/，/g, ',')   // 中文逗号 → 英文逗号
+      .replace(/：/g, ':')   // 中文冒号 → 英文冒号
+      .replace(/"/g, '"')    // 中文左引号 → 英文引号
+      .replace(/"/g, '"')    // 中文右引号 → 英文引号
+      .replace(/】/g, ']')   // 中文方括号
+      .replace(/【/g, '[');
+
     try {
       const parsed = JSON.parse(jsonStr);
       
