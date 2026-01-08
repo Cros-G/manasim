@@ -853,7 +853,11 @@ ${partner.bio}
     }
 
     console.log(`[ManaSim 导入] 完成：新增 ${imported}，更新 ${updated}，错误 ${errors.length}`);
-    return { imported, updated, errors: errors.length > 0 ? errors : undefined };
+    const result: { imported: number; updated: number; errors?: string[] } = { imported, updated };
+    if (errors.length > 0) {
+      result.errors = errors;
+    }
+    return result;
   }
 }
 
