@@ -799,12 +799,20 @@ ${partner.bio}
    * 导入场景（同名覆盖）
    */
   async importScenarios(data: any[]): Promise<{ imported: number; updated: number }> {
+    console.log('[ManaSim 导入] 开始处理，数据条数:', data.length);
     let imported = 0;
     let updated = 0;
 
-    for (const item of data) {
+    for (let i = 0; i < data.length; i++) {
+      const item = data[i];
       const { scenario: scenarioData, partner: partnerData } = item;
-      if (!scenarioData?.task_title) continue;
+      
+      console.log(`[ManaSim 导入] 处理第 ${i + 1} 条:`, scenarioData?.task_title || '无标题');
+      
+      if (!scenarioData?.task_title) {
+        console.log(`[ManaSim 导入] 跳过第 ${i + 1} 条：无 task_title`);
+        continue;
+      }
 
       // 查找同名场景
       const existing = await db.get<ManasimScenarioRow>(
@@ -813,6 +821,7 @@ ${partner.bio}
       );
 
       if (existing) {
+        console.log(`[ManaSim 导入] 更新现有场景: ${existing.id}`);
         // 更新现有场景
         await this.updateScenario(existing.id, scenarioData);
         
@@ -823,17 +832,20 @@ ${partner.bio}
             [existing.id]
           );
           if (existingPartner) {
+            console.log(`[ManaSim 导入] 更新陪练角色: ${existingPartner.id}`);
             await this.updatePartner(existingPartner.id, partnerData);
           }
         }
         updated++;
       } else {
+        console.log(`[ManaSim 导入] 创建新场景: ${scenarioData.task_title}`);
         // 创建新场景
         await this.createScenario(scenarioData, partnerData);
         imported++;
       }
     }
 
+    console.log(`[ManaSim 导入] 完成：新增 ${imported}，更新 ${updated}`);
     return { imported, updated };
   }
 }

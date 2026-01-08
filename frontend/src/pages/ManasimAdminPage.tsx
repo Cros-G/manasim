@@ -161,18 +161,36 @@ const ScenarioManagement: React.FC = () => {
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
-        const data = JSON.parse(e.target?.result as string);
+        const rawContent = e.target?.result as string;
+        console.log('[ManaSim 导入] 文件内容长度:', rawContent?.length);
+        
+        const data = JSON.parse(rawContent);
+        console.log('[ManaSim 导入] 解析后类型:', typeof data, Array.isArray(data) ? `数组长度: ${data.length}` : '非数组');
+        
         if (!Array.isArray(data)) {
-          message.error('无效的导入文件格式');
+          message.error('无效的导入文件格式：需要是数组');
+          console.error('[ManaSim 导入] 格式错误，期望数组，实际:', data);
           return;
         }
+        
+        if (data.length === 0) {
+          message.warning('导入文件为空');
+          return;
+        }
+        
+        console.log('[ManaSim 导入] 准备导入', data.length, '个场景');
         const res = await scenarioApi.import(data);
+        console.log('[ManaSim 导入] API 响应:', res.data);
+        
         if (res.data.success) {
           message.success(`导入完成：新增 ${res.data.imported} 个，更新 ${res.data.updated} 个`);
           loadScenarios();
+        } else {
+          message.error(`导入失败：${(res.data as any).error || '未知错误'}`);
         }
-      } catch (error) {
-        message.error('导入失败，请检查文件格式');
+      } catch (error: any) {
+        console.error('[ManaSim 导入] 错误:', error);
+        message.error(`导入失败：${error.message || '请检查文件格式'}`);
       }
     };
     reader.readAsText(file);
