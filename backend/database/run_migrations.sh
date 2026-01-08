@@ -119,14 +119,10 @@ else
 fi
 
 # 执行迁移 055: 能力框架种子数据
+# ⚠️ 此迁移会覆盖用户自定义的能力数据，默认跳过
+# 如需执行，请手动运行: sqlite3 chatbot.db < migrations/055_capability_seed_data.sql
 echo "📦 执行迁移 055: 能力框架种子数据..."
-has_capability_data=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities;" 2>/dev/null)
-if [ "$has_capability_data" -eq 0 ]; then
-    sqlite3 chatbot.db < migrations/055_capability_seed_data.sql 2>&1 || true
-    echo "   ✅ 完成"
-else
-    echo "   ⏭️ 已有能力数据，跳过"
-fi
+echo "   ⏭️ 跳过（避免覆盖用户自定义能力）"
 
 # 执行迁移 056: 子能力添加权重字段
 echo "📦 执行迁移 056: 子能力权重字段..."
@@ -139,15 +135,10 @@ else
 fi
 
 # 执行迁移 057: 重置能力框架（新的4大能力体系）
+# ⚠️ 此迁移会清空并重置所有能力数据，默认跳过
+# 如需执行，请手动运行: sqlite3 chatbot.db < migrations/057_reset_capability_framework.sql
 echo "📦 执行迁移 057: 重置能力框架..."
-# 检查是否有新的能力体系（通过 cap-assign-task 判断）
-has_new_cap=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities WHERE id='cap-assign-task';" 2>/dev/null)
-if [ "$has_new_cap" -eq 0 ]; then
-    sqlite3 chatbot.db < migrations/057_reset_capability_framework.sql 2>&1 || true
-    echo "   ✅ 完成"
-else
-    echo "   ⏭️ 已执行过，跳过"
-fi
+echo "   ⏭️ 跳过（避免清空用户自定义能力）"
 
 # 执行迁移 058: 场景添加考点字段
 echo "📦 执行迁移 058: 场景考点字段..."
