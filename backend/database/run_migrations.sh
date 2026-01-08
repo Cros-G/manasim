@@ -181,9 +181,17 @@ else
 fi
 
 # 执行迁移 062: 更新评估提示词（谈话结果引用能力分析）
+# ⚠️ 此迁移会覆盖用户自定义的评估提示词
 echo "📦 执行迁移 062: 更新评估提示词..."
-sqlite3 chatbot.db < migrations/062_update_outcome_prompt.sql 2>&1 || true
-echo "   ✅ 完成"
+# 检查提示词是否已包含 analysis_summaries（新功能需要）
+has_new_var=$(sqlite3 chatbot.db "SELECT template FROM manasim_prompts WHERE prompt_type='evaluation_outcome';" 2>/dev/null | grep -c "analysis_summaries" || true)
+if [ "$has_new_var" -eq 0 ]; then
+    echo "   ⚠️ 提示词需要更新以支持新功能"
+    echo "   如需更新，请手动运行: sqlite3 chatbot.db < migrations/062_update_outcome_prompt.sql"
+    echo "   ⏭️ 跳过（避免覆盖用户自定义内容）"
+else
+    echo "   ⏭️ 已包含新变量，跳过"
+fi
 
 # 验证
 echo ""
