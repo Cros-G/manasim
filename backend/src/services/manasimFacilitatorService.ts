@@ -1279,9 +1279,9 @@ class ManasimFacilitatorService {
       return {
         output: {
           tmi_update: {
-            trust: { score_change: 0, reason: '调用失败' },
-            mindset: { score_change: 0, reason: '调用失败' },
-            interest: { score_change: 0, reason: '调用失败' }
+            trust: { score: currentState.trust, reason: '调用失败' },
+            mindset: { score: currentState.mindset, reason: '调用失败' },
+            interest: { score: currentState.interest, reason: '调用失败' }
           },
           new_tmi_state: currentState,
           reasoning: '调用失败'
@@ -1294,29 +1294,26 @@ class ManasimFacilitatorService {
   /**
    * 解析数值式 TMI 行为驱动响应
    * 支持两种格式：
-   * 1. 嵌套格式: { tmi_update: { trust: { score_change, reason }, ... }, reasoning }
-   * 2. 扁平格式: { trust_change, trust_reason, mindset_change, ... }
+   * 1. 嵌套格式: { tmi_update: { trust: { score, reason }, ... }, reasoning }
+   * 2. 扁平格式: { trust, trust_reason, mindset, mindset_reason, ... }
+   * 
+   * 注意：现在是直接替换模式，LLM 输出目标分数（1-5），不再是变化量
    */
   parseNumericTMIBehaviorDriverResponse(rawResponse: string, currentState: NumericTMIState): NumericTMIBehaviorDriverOutput {
     try {
-      let jsonStr = this.extractJsonFromResponse(rawResponse);
-      
-      // 🔥 预处理：修复 LLM 常见的非法 JSON 格式
-      // 把 "+1" 替换为 "1"（JSON 规范中正数不能带 + 号）
-      jsonStr = jsonStr.replace(/:\s*\+(\d+)/g, ': $1');
-      
+      const jsonStr = this.extractJsonFromResponse(rawResponse);
       const parsed = JSON.parse(jsonStr);
 
-      // 提取变化值，限制在 -1, 0, 1
-      const clampChange = (val: number): -1 | 0 | 1 => {
-        if (val >= 1) return 1;
-        if (val <= -1) return -1;
-        return 0;
+      // 限制分数在 1-5 范围内
+      const clampScore = (score: number, fallback: number): number => {
+        const num = Number(score);
+        if (isNaN(num)) return fallback;
+        return Math.max(1, Math.min(5, Math.round(num)));
       };
 
-      let trustChange: -1 | 0 | 1;
-      let mindsetChange: -1 | 0 | 1;
-      let interestChange: -1 | 0 | 1;
+      let trustScore: number;
+      let mindsetScore: number;
+      let interestScore: number;
       let trustReason: string;
       let mindsetReason: string;
       let interestReason: string;
@@ -1326,41 +1323,37 @@ class ManasimFacilitatorService {
       if (parsed.tmi_update) {
         // 嵌套格式
         const tmiUpdate = parsed.tmi_update;
-        trustChange = clampChange(tmiUpdate.trust?.score_change || 0);
-        mindsetChange = clampChange(tmiUpdate.mindset?.score_change || 0);
-        interestChange = clampChange(tmiUpdate.interest?.score_change || 0);
+        trustScore = clampScore(tmiUpdate.trust?.score, currentState.trust);
+        mindsetScore = clampScore(tmiUpdate.mindset?.score, currentState.mindset);
+        interestScore = clampScore(tmiUpdate.interest?.score, currentState.interest);
         trustReason = tmiUpdate.trust?.reason || '';
         mindsetReason = tmiUpdate.mindset?.reason || '';
         interestReason = tmiUpdate.interest?.reason || '';
         reasoning = parsed.reasoning || '';
       } else {
         // 扁平格式 (LLM 常用返回格式)
-        trustChange = clampChange(parsed.trust_change || 0);
-        mindsetChange = clampChange(parsed.mindset_change || 0);
-        interestChange = clampChange(parsed.interest_change || 0);
+        trustScore = clampScore(parsed.trust, currentState.trust);
+        mindsetScore = clampScore(parsed.mindset, currentState.mindset);
+        interestScore = clampScore(parsed.interest, currentState.interest);
         trustReason = parsed.trust_reason || '';
         mindsetReason = parsed.mindset_reason || '';
         interestReason = parsed.interest_reason || '';
-        reasoning = parsed.reasoning || `T:${trustChange} M:${mindsetChange} I:${interestChange}`;
+        reasoning = parsed.reasoning || `T:${trustScore} M:${mindsetScore} I:${interestScore}`;
       }
 
-      // 计算新状态，限制在 1-5
-      const clampScore = (score: number): number => Math.max(1, Math.min(5, score));
-
       const newTmiState: NumericTMIState = {
-        trust: clampScore(currentState.trust + trustChange),
-        mindset: clampScore(currentState.mindset + mindsetChange),
-        interest: clampScore(currentState.interest + interestChange)
+        trust: trustScore,
+        mindset: mindsetScore,
+        interest: interestScore
       };
 
-      console.log(`[ManaSim Numeric] TMI 变化: T:${trustChange} M:${mindsetChange} I:${interestChange}`);
-      console.log(`[ManaSim Numeric] 新状态: T:${newTmiState.trust} M:${newTmiState.mindset} I:${newTmiState.interest}`);
+      console.log(`[ManaSim Numeric] TMI 直接替换: T:${trustScore} M:${mindsetScore} I:${interestScore}`);
 
       return {
         tmi_update: {
-          trust: { score_change: trustChange, reason: trustReason },
-          mindset: { score_change: mindsetChange, reason: mindsetReason },
-          interest: { score_change: interestChange, reason: interestReason }
+          trust: { score: trustScore, reason: trustReason },
+          mindset: { score: mindsetScore, reason: mindsetReason },
+          interest: { score: interestScore, reason: interestReason }
         },
         new_tmi_state: newTmiState,
         reasoning
@@ -1369,9 +1362,9 @@ class ManasimFacilitatorService {
       console.error('[ManaSim Numeric] 解析 TMI 行为驱动响应失败:', error);
       return {
         tmi_update: {
-          trust: { score_change: 0, reason: '解析失败' },
-          mindset: { score_change: 0, reason: '解析失败' },
-          interest: { score_change: 0, reason: '解析失败' }
+          trust: { score: currentState.trust, reason: '解析失败' },
+          mindset: { score: currentState.mindset, reason: '解析失败' },
+          interest: { score: currentState.interest, reason: '解析失败' }
         },
         new_tmi_state: currentState,
         reasoning: '解析失败'

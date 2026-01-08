@@ -236,6 +236,21 @@ class ManasimEvaluationService {
   }
 
   /**
+   * 修复 LLM 输出的 JSON 格式问题
+   */
+  private fixLLMJson(s: string): string {
+    // 1. 中文弯双引号 → 英文双引号
+    s = s.replace(/[\u201c\u201d]/g, '"');
+    // 2. 中文弯单引号 → 英文单引号
+    s = s.replace(/[\u2018\u2019]/g, "'");
+    // 3. 中文全角逗号 → 英文逗号
+    s = s.replace(/\uff0c/g, ',');
+    // 4. 修复 ",X 模式（逗号后没有引号直接跟中文字符，说明漏了引号）
+    s = s.replace(/"([,])\s*([^\s"\[\]\{\}])/g, '"$1"$2');
+    return s;
+  }
+
+  /**
    * 解析能力分析输出
    */
   private parseAnalysisOutput(
@@ -251,14 +266,8 @@ class ManasimEvaluationService {
       jsonStr = jsonMatch[1].trim();
     }
 
-    // 预处理：修复 LLM 常见的 JSON 格式问题
-    jsonStr = jsonStr
-      .replace(/，/g, ',')   // 中文逗号 → 英文逗号
-      .replace(/：/g, ':')   // 中文冒号 → 英文冒号
-      .replace(/"/g, '"')    // 中文左引号 → 英文引号
-      .replace(/"/g, '"')    // 中文右引号 → 英文引号
-      .replace(/】/g, ']')   // 中文方括号
-      .replace(/【/g, '[');
+    // 预处理：修复 LLM 输出的各种 JSON 格式问题
+    jsonStr = this.fixLLMJson(jsonStr);
 
     try {
       const parsed = JSON.parse(jsonStr);

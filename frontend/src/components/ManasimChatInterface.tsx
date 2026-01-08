@@ -746,14 +746,14 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                     mindset: numericState.mindset,
                     interest: numericState.interest
                   });
-                  // 🔥 提取本轮 TMI 变化的 reason
+                  // 🔥 提取本轮 TMI 变化的 reason（只有非空时才更新，否则保留之前的）
                   const tmiUpdate = event.facilitator_output?.tmi_behavior_driver?.tmi_update;
                   if (tmiUpdate) {
-                    setNumericTmiReasons({
-                      trust: tmiUpdate.trust?.reason || '',
-                      mindset: tmiUpdate.mindset?.reason || '',
-                      interest: tmiUpdate.interest?.reason || ''
-                    });
+                    setNumericTmiReasons(prev => ({
+                      trust: tmiUpdate.trust?.reason || prev?.trust || '',
+                      mindset: tmiUpdate.mindset?.reason || prev?.mindset || '',
+                      interest: tmiUpdate.interest?.reason || prev?.interest || ''
+                    }));
                     console.log('[V3 Stream] 更新数值式 TMI reasons:', tmiUpdate);
                   }
                   // 🔥 数值式模式也要累积 history_info

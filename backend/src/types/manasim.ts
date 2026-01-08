@@ -951,12 +951,13 @@ export interface NumericTMIUpdateOutput {
 
 /**
  * 数值式 TMI 行为驱动输出（解析后）
+ * 注意：score 是 LLM 直接输出的目标分数（1-5），不再是变化量
  */
 export interface NumericTMIBehaviorDriverOutput {
   tmi_update: {
-    trust: { score_change: -1 | 0 | 1; reason: string };
-    mindset: { score_change: -1 | 0 | 1; reason: string };
-    interest: { score_change: -1 | 0 | 1; reason: string };
+    trust: { score: number; reason: string };
+    mindset: { score: number; reason: string };
+    interest: { score: number; reason: string };
   };
   new_tmi_state: NumericTMIState;
   reasoning: string;
