@@ -18,7 +18,10 @@ import {
   ManasimTMIState,
   ManagerV2Output,
   // V3 类型
-  ManagerV3Output
+  ManagerV3Output,
+  // 数值式 TMI 类型
+  NumericTMIState,
+  NumericTMIDefinition
 } from '../types/manasim';
 
 class ManasimManagerService {
@@ -533,6 +536,302 @@ class ManasimManagerService {
         durationMs: Date.now() - startTime
       };
     }
+  }
+
+  // =====================================================
+  // 数值式 TMI 相关方法
+  // =====================================================
+
+  /**
+   * 数值式 TMI 模式 - 生成下属回复
+   */
+  async generateReplyNumeric(
+    partner: ManasimPartner,
+    numericTmiState: NumericTMIState,
+    numericTmiDefinition: NumericTMIDefinition,
+    dialogHistory: string,
+    model: string,
+    conversationId?: string,
+    scenario?: ManasimScenario | null,
+    userMessage?: string
+  ): Promise<{ output: ManagerV3Output; rawResponse: string; durationMs: number }> {
+    const startTime = Date.now();
+
+    try {
+      // 构建数值式 TMI 状态字符串
+      const currentNumericTMIStateStr = JSON.stringify({
+        trust: numericTmiState.trust,
+        mindset: numericTmiState.mindset,
+        interest: numericTmiState.interest
+      }, null, 2);
+
+      // 构建数值式 TMI 定义字符串
+      const numericTmiDefinitionStr = JSON.stringify({
+        trust: {
+          initial_score: numericTmiDefinition.trust.initial_score,
+          increase_direction: numericTmiDefinition.trust.increase_direction,
+          decrease_direction: numericTmiDefinition.trust.decrease_direction,
+          score_5_criteria: numericTmiDefinition.trust.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.trust.score_1_criteria
+        },
+        mindset: {
+          initial_score: numericTmiDefinition.mindset.initial_score,
+          increase_direction: numericTmiDefinition.mindset.increase_direction,
+          decrease_direction: numericTmiDefinition.mindset.decrease_direction,
+          score_5_criteria: numericTmiDefinition.mindset.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.mindset.score_1_criteria
+        },
+        interest: {
+          initial_score: numericTmiDefinition.interest.initial_score,
+          increase_direction: numericTmiDefinition.interest.increase_direction,
+          decrease_direction: numericTmiDefinition.interest.decrease_direction,
+          score_5_criteria: numericTmiDefinition.interest.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.interest.score_1_criteria
+        }
+      }, null, 2);
+
+      // 构建所有变量（包括场景和角色信息）
+      const scenarioVars: Record<string, string> = {
+        task_title: scenario?.task_title || '',
+        scenario_background: scenario?.background || '',
+        background: scenario?.background || '',
+        background_thirdperson: scenario?.background_thirdperson || '',
+        learner_goal: scenario?.learner_goal || '',
+        key_strategies: scenario?.key_strategies || '',
+        key_points: scenario?.key_points || '',
+        ai_partner_intro: scenario?.ai_partner_intro || '',
+      };
+
+      const partnerVars: Record<string, string> = {
+        name: partner.name,
+        age: String(partner.age),
+        position: partner.position,
+        bio: partner.bio,
+        hidden_info: partner.hidden_info || '',
+        career_length: partner.career_length || '',
+        tenure: partner.tenure || '',
+        verbal_language_styles: partner.verbal_language_styles || '',
+        non_verbal_language_styles: partner.non_verbal_language_styles || '',
+        first_line: partner.first_line || '',
+      };
+
+      const allVars: Record<string, string> = {
+        ...scenarioVars,
+        ...partnerVars,
+        current_numeric_tmi_state: currentNumericTMIStateStr,
+        numeric_tmi_definition: numericTmiDefinitionStr,
+        dialog_history: dialogHistory,
+        
+        // 🔥 数值式 TMI 细粒度变量 - Trust
+        trust_score: String(numericTmiState.trust),
+        trust_definition: numericTmiDefinition.trust.definition || '',
+        trust_increase_direction: numericTmiDefinition.trust.increase_direction || '',
+        trust_decrease_direction: numericTmiDefinition.trust.decrease_direction || '',
+        trust_score_5_criteria: numericTmiDefinition.trust.score_5_criteria || '',
+        trust_score_1_criteria: numericTmiDefinition.trust.score_1_criteria || '',
+        
+        // 🔥 数值式 TMI 细粒度变量 - Mindset
+        mindset_score: String(numericTmiState.mindset),
+        mindset_definition: numericTmiDefinition.mindset.definition || '',
+        mindset_increase_direction: numericTmiDefinition.mindset.increase_direction || '',
+        mindset_decrease_direction: numericTmiDefinition.mindset.decrease_direction || '',
+        mindset_score_5_criteria: numericTmiDefinition.mindset.score_5_criteria || '',
+        mindset_score_1_criteria: numericTmiDefinition.mindset.score_1_criteria || '',
+        
+        // 🔥 数值式 TMI 细粒度变量 - Interest
+        interest_score: String(numericTmiState.interest),
+        interest_definition: numericTmiDefinition.interest.definition || '',
+        interest_increase_direction: numericTmiDefinition.interest.increase_direction || '',
+        interest_decrease_direction: numericTmiDefinition.interest.decrease_direction || '',
+        interest_score_5_criteria: numericTmiDefinition.interest.score_5_criteria || '',
+        interest_score_1_criteria: numericTmiDefinition.interest.score_1_criteria || '',
+      };
+
+      // 获取并渲染数值式 Manager 提示词
+      const prompt = await manasimPromptService.getPromptByType('manager_numeric');
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
+
+      // 调用 AI
+      const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, userMessage || '请根据以上对话生成回复');
+      
+      // 直接使用原始输出作为回复内容
+      const content = rawResponse.trim();
+      const output: ManagerV3Output = { content };
+      const durationMs = Date.now() - startTime;
+
+      // 记录审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: userMessage || '请根据以上对话生成回复',
+        aiRawOutput: rawResponse,
+        aiParsedOutput: content,
+        modelUsed: model,
+        isParsingSuccessful: content.length > 0,
+        parsingError: content.length > 0 ? undefined : 'Manager Numeric 输出内容为空',
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'manasim_manager_numeric',
+        promptId: prompt.id,
+        promptName: prompt.name,
+        apiRequestFull: request,
+        apiResponseFull: completion
+      });
+
+      return {
+        output,
+        rawResponse,
+        durationMs
+      };
+    } catch (error) {
+      console.error('[ManaSim Numeric] Manager Numeric 调用失败:', error);
+      return {
+        output: { content: '嗯，我知道了。' },
+        rawResponse: '',
+        durationMs: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * 数值式 TMI 模式 - 准备流式生成（返回生成器和提示词信息，用于审计）
+   * @param tmiReasons - 本轮 TMI 变化的原因（来自 tmi_behavior_driver_numeric 输出）
+   */
+  async prepareNumericStream(
+    partner: ManasimPartner,
+    numericTmiState: NumericTMIState,
+    numericTmiDefinition: NumericTMIDefinition,
+    dialogHistory: string,
+    model: string,
+    scenario?: ManasimScenario | null,
+    userMessage?: string,
+    tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
+  ): Promise<{
+    stream: AsyncGenerator<string, void, unknown>;
+    promptInfo: { id: string; name: string; renderedPrompt: string; userMessage: string };
+  }> {
+    // 构建数值式 TMI 状态字符串
+    const currentNumericTMIStateStr = JSON.stringify({
+      trust: numericTmiState.trust,
+      mindset: numericTmiState.mindset,
+      interest: numericTmiState.interest
+    }, null, 2);
+
+    // 构建数值式 TMI 定义字符串
+    const numericTmiDefinitionStr = JSON.stringify({
+      trust: numericTmiDefinition.trust,
+      mindset: numericTmiDefinition.mindset,
+      interest: numericTmiDefinition.interest
+    }, null, 2);
+
+    // 构建所有变量
+    const scenarioVars: Record<string, string> = {
+      task_title: scenario?.task_title || '',
+      scenario_background: scenario?.background || '',
+      background: scenario?.background || '',
+      background_thirdperson: scenario?.background_thirdperson || '',
+      learner_goal: scenario?.learner_goal || '',
+      key_strategies: scenario?.key_strategies || '',
+      key_points: scenario?.key_points || '',
+      ai_partner_intro: scenario?.ai_partner_intro || '',
+    };
+
+    const partnerVars: Record<string, string> = {
+      name: partner.name,
+      age: String(partner.age),
+      position: partner.position,
+      bio: partner.bio,
+      hidden_info: partner.hidden_info || '',
+      career_length: partner.career_length || '',
+      tenure: partner.tenure || '',
+      verbal_language_styles: partner.verbal_language_styles || '',
+      non_verbal_language_styles: partner.non_verbal_language_styles || '',
+      first_line: partner.first_line || '',
+    };
+
+    const allVars: Record<string, string> = {
+      ...scenarioVars,
+      ...partnerVars,
+      current_numeric_tmi_state: currentNumericTMIStateStr,
+      numeric_tmi_definition: numericTmiDefinitionStr,
+      dialog_history: dialogHistory,
+      
+      // 🔥 数值式 TMI 细粒度变量 - Trust
+      trust_score: String(numericTmiState.trust),
+      trust_definition: numericTmiDefinition.trust.definition || '',
+      trust_increase_direction: numericTmiDefinition.trust.increase_direction || '',
+      trust_decrease_direction: numericTmiDefinition.trust.decrease_direction || '',
+      trust_score_5_criteria: numericTmiDefinition.trust.score_5_criteria || '',
+      trust_score_1_criteria: numericTmiDefinition.trust.score_1_criteria || '',
+      
+      // 🔥 数值式 TMI 细粒度变量 - Mindset
+      mindset_score: String(numericTmiState.mindset),
+      mindset_definition: numericTmiDefinition.mindset.definition || '',
+      mindset_increase_direction: numericTmiDefinition.mindset.increase_direction || '',
+      mindset_decrease_direction: numericTmiDefinition.mindset.decrease_direction || '',
+      mindset_score_5_criteria: numericTmiDefinition.mindset.score_5_criteria || '',
+      mindset_score_1_criteria: numericTmiDefinition.mindset.score_1_criteria || '',
+      
+      // 🔥 数值式 TMI 细粒度变量 - Interest
+      interest_score: String(numericTmiState.interest),
+      interest_definition: numericTmiDefinition.interest.definition || '',
+      interest_increase_direction: numericTmiDefinition.interest.increase_direction || '',
+      interest_decrease_direction: numericTmiDefinition.interest.decrease_direction || '',
+      interest_score_5_criteria: numericTmiDefinition.interest.score_5_criteria || '',
+      interest_score_1_criteria: numericTmiDefinition.interest.score_1_criteria || '',
+      
+      // 🔥 本轮 TMI 变化的原因（来自 tmi_behavior_driver_numeric）
+      trust_reason: tmiReasons?.trust_reason || '',
+      mindset_reason: tmiReasons?.mindset_reason || '',
+      interest_reason: tmiReasons?.interest_reason || '',
+    };
+
+    // 获取并渲染数值式 Manager 提示词
+    const prompt = await manasimPromptService.getPromptByType('manager_numeric');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
+
+    // user message 是本轮用户发言
+    const actualUserMessage = userMessage || '请根据以上对话生成回复';
+
+    // 创建流式生成器
+    async function* streamGenerator(): AsyncGenerator<string, void, unknown> {
+      console.log('[Manager Numeric Stream] 开始流式生成，模型:', model);
+      let chunkCount = 0;
+      for await (const chunk of openaiService.chatStream(model, renderedPrompt, actualUserMessage)) {
+        chunkCount++;
+        yield chunk;
+      }
+      console.log(`[Manager Numeric Stream] 流式生成完成，共 ${chunkCount} 个 chunk`);
+    }
+
+    return {
+      stream: streamGenerator(),
+      promptInfo: {
+        id: prompt.id,
+        name: prompt.name,
+        renderedPrompt,
+        userMessage: actualUserMessage
+      }
+    };
+  }
+
+  /**
+   * 数值式 TMI 模式 - 流式生成下属回复（简化版，兼容旧调用）
+   */
+  async *generateReplyNumericStream(
+    partner: ManasimPartner,
+    numericTmiState: NumericTMIState,
+    numericTmiDefinition: NumericTMIDefinition,
+    dialogHistory: string,
+    model: string,
+    scenario?: ManasimScenario | null
+  ): AsyncGenerator<string, void, unknown> {
+    const { stream } = await this.prepareNumericStream(
+      partner, numericTmiState, numericTmiDefinition, dialogHistory, model, scenario
+    );
+    yield* stream;
   }
 }
 

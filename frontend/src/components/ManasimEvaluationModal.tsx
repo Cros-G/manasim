@@ -118,7 +118,7 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
         <Alert 
           type="error" 
           message="评估生成失败" 
-          description={error} 
+          description={typeof error === 'string' ? error : (error as any)?.message || JSON.stringify(error)} 
           showIcon 
         />
       )}

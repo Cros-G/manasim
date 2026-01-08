@@ -280,6 +280,44 @@ export async function updatePrompt(
   }
 }
 
+/**
+ * 删除提示词
+ */
+export async function deletePrompt(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params['id'] as string;
+    await manasimPromptService.deletePrompt(id);
+    res.json({ success: true, message: '提示词删除成功' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 更新提示词排序
+ */
+export async function updatePromptSortOrder(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ success: false, error: '无效的排序数据' });
+      return;
+    }
+    await manasimPromptService.updateSortOrder(items);
+    res.json({ success: true, message: '排序更新成功' });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // ============================================================================
 // V2 TMI 状态模型接口
 // ============================================================================

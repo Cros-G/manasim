@@ -7,7 +7,7 @@ exports.openaiService = void 0;
 const openai_1 = __importDefault(require("openai"));
 const dotenv_1 = __importDefault(require("dotenv"));
 const promptService_1 = require("./promptService");
-dotenv_1.default.config({ path: '/Users/gongqipeng/Desktop/chatbot-demo/env' });
+dotenv_1.default.config();
 class OpenAIService {
     constructor() {
         const apiKey = 'sk-nlAgWW-C3lIX4AUfRMMT3Q';

@@ -17,7 +17,7 @@ import {
   UserOutlined, FileTextOutlined, SettingOutlined,
   RobotOutlined, ThunderboltOutlined, EyeOutlined, MinusCircleOutlined,
   CodeOutlined, CopyOutlined, CheckCircleOutlined, HolderOutlined, BarChartOutlined,
-  DownloadOutlined, UploadOutlined
+  DownloadOutlined, UploadOutlined, UpOutlined, DownOutlined
 } from '@ant-design/icons';
 import {
   DndContext,
@@ -1457,9 +1457,9 @@ const ScenarioManagement: React.FC = () => {
                           // 切换模式时，初始化对应的配置
                           if (value === 'numeric' && !editingNumericTmi) {
                             setEditingNumericTmi({
-                              trust: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
-                              mindset: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
-                              interest: { initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' }
+                              trust: { definition: '', initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
+                              mindset: { definition: '', initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' },
+                              interest: { definition: '', initial_score: 3, increase_direction: '', decrease_direction: '', score_5_criteria: '', score_1_criteria: '' }
                             });
                           }
                         }}
@@ -1484,6 +1484,22 @@ const ScenarioManagement: React.FC = () => {
                           style={{ marginBottom: 12 }}
                         >
                           <Space direction="vertical" style={{ width: '100%' }} size="small">
+                            <div>
+                              <Text style={{ fontSize: 11, fontWeight: 500, color: '#722ed1' }}>定义（该维度在本场景的含义）：</Text>
+                              <Input.TextArea
+                                size="small"
+                                rows={2}
+                                placeholder={`描述 ${dim.toUpperCase()} 在本场景中代表什么`}
+                                value={editingNumericTmi?.[dim]?.definition || ''}
+                                onChange={(e) => {
+                                  setEditingNumericTmi(prev => prev ? {
+                                    ...prev,
+                                    [dim]: { ...prev[dim], definition: e.target.value }
+                                  } : null);
+                                }}
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
                             <div>
                               <Text style={{ fontSize: 11 }}>初始分值 (1-5)：</Text>
                               <Select
@@ -1847,7 +1863,7 @@ const EDITOR_VARIABLES: { category: string; variables: { name: string; label: st
     ]
   },
   {
-    category: 'TMI 状态',
+    category: 'TMI 状态（语义式）',
     variables: [
       { name: 'current_tmi_state', label: 'TMI状态JSON' },
       { name: 'current_posture', label: '当前姿态' },
@@ -1856,6 +1872,60 @@ const EDITOR_VARIABLES: { category: string; variables: { name: string; label: st
       { name: 'available_postures', label: '可用姿态列表' },
       { name: 'posture_patterns', label: '姿态定义' },
       { name: 'tmi_definition', label: 'TMI模型定义' },
+    ]
+  },
+  {
+    category: '数值式 TMI - 分值',
+    variables: [
+      { name: 'trust_score', label: 'Trust分值' },
+      { name: 'mindset_score', label: 'Mindset分值' },
+      { name: 'interest_score', label: 'Interest分值' },
+    ]
+  },
+  {
+    category: '数值式 TMI - 本轮变化原因（Manager用）',
+    variables: [
+      { name: 'trust_reason', label: 'Trust本轮变化原因' },
+      { name: 'mindset_reason', label: 'Mindset本轮变化原因' },
+      { name: 'interest_reason', label: 'Interest本轮变化原因' },
+    ]
+  },
+  {
+    category: '数值式 TMI - 上轮变化原因（Facilitator用）',
+    variables: [
+      { name: 'last_trust_reason', label: 'Trust上轮变化原因' },
+      { name: 'last_mindset_reason', label: 'Mindset上轮变化原因' },
+      { name: 'last_interest_reason', label: 'Interest上轮变化原因' },
+    ]
+  },
+  {
+    category: '数值式 TMI - Trust',
+    variables: [
+      { name: 'trust_definition', label: 'Trust定义' },
+      { name: 'trust_increase_direction', label: 'Trust加分方向' },
+      { name: 'trust_decrease_direction', label: 'Trust减分方向' },
+      { name: 'trust_score_5_criteria', label: 'Trust满分标准' },
+      { name: 'trust_score_1_criteria', label: 'Trust1分标准' },
+    ]
+  },
+  {
+    category: '数值式 TMI - Mindset',
+    variables: [
+      { name: 'mindset_definition', label: 'Mindset定义' },
+      { name: 'mindset_increase_direction', label: 'Mindset加分方向' },
+      { name: 'mindset_decrease_direction', label: 'Mindset减分方向' },
+      { name: 'mindset_score_5_criteria', label: 'Mindset满分标准' },
+      { name: 'mindset_score_1_criteria', label: 'Mindset1分标准' },
+    ]
+  },
+  {
+    category: '数值式 TMI - Interest',
+    variables: [
+      { name: 'interest_definition', label: 'Interest定义' },
+      { name: 'interest_increase_direction', label: 'Interest加分方向' },
+      { name: 'interest_decrease_direction', label: 'Interest减分方向' },
+      { name: 'interest_score_5_criteria', label: 'Interest满分标准' },
+      { name: 'interest_score_1_criteria', label: 'Interest1分标准' },
     ]
   },
   {
@@ -1998,6 +2068,34 @@ const PromptManagement: React.FC = () => {
     }
   };
 
+  const handleDeletePrompt = async (id: string) => {
+    try {
+      await manasimApi.prompts.delete(id);
+      message.success('提示词删除成功');
+      loadPrompts();
+    } catch (error: any) {
+      message.error(error.response?.data?.message || '删除失败');
+    }
+  };
+
+  // 移动排序
+  const handleMovePrompt = async (index: number, direction: 'up' | 'down') => {
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= prompts.length) return;
+
+    const newPrompts = [...prompts];
+    [newPrompts[index], newPrompts[newIndex]] = [newPrompts[newIndex], newPrompts[index]];
+    
+    // 更新排序
+    const items = newPrompts.map((p, i) => ({ id: p.id, sort_order: i + 1 }));
+    try {
+      await manasimApi.prompts.updateSort(items);
+      setPrompts(newPrompts);
+    } catch (error: any) {
+      message.error('排序更新失败');
+    }
+  };
+
   // 在光标位置插入变量
   const insertVariable = (varName: string, label: string) => {
     const textArea = textAreaRef.current?.resizableTextArea?.textArea;
@@ -2048,6 +2146,29 @@ const PromptManagement: React.FC = () => {
 
   const columns = [
     {
+      title: '排序',
+      key: 'sort',
+      width: 80,
+      render: (_: any, record: any, index: number) => (
+        <Space size={4}>
+          <Button
+            type="text"
+            size="small"
+            icon={<UpOutlined />}
+            disabled={index === 0}
+            onClick={() => handleMovePrompt(index, 'up')}
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<DownOutlined />}
+            disabled={index === prompts.length - 1}
+            onClick={() => handleMovePrompt(index, 'down')}
+          />
+        </Space>
+      )
+    },
+    {
       title: '名称',
       dataIndex: 'name',
       key: 'name',
@@ -2088,15 +2209,33 @@ const PromptManagement: React.FC = () => {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 150,
       render: (_: any, record: any) => (
-        <Button 
-          icon={<EditOutlined />} 
-          size="small"
-          onClick={() => handleEditPrompt(record)}
-        >
-          编辑
-        </Button>
+        <Space>
+          <Button 
+            icon={<EditOutlined />} 
+            size="small"
+            onClick={() => handleEditPrompt(record)}
+          >
+            编辑
+          </Button>
+          <Popconfirm
+            title="确定要删除这个提示词吗？"
+            description="删除后无法恢复，请谨慎操作"
+            onConfirm={() => handleDeletePrompt(record.id)}
+            okText="确定删除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+          >
+            <Button 
+              icon={<DeleteOutlined />} 
+              size="small"
+              danger
+            >
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
       )
     }
   ];
@@ -2420,23 +2559,29 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     color: '#722ed1',
     variables: [
       { name: 'trust_score', description: 'Trust 当前分值', source: '对话的数值式 TMI 状态', example: '3' },
+      { name: 'trust_definition', description: 'Trust 在本场景的定义', source: 'scenario.numeric_tmi_definition.trust.definition', example: '下属对领导真实意图的信任程度' },
       { name: 'trust_increase_direction', description: 'Trust 加分方向', source: 'scenario.numeric_tmi_definition.trust.increase_direction', example: '领导表达理解和支持时' },
       { name: 'trust_decrease_direction', description: 'Trust 减分方向', source: 'scenario.numeric_tmi_definition.trust.decrease_direction', example: '领导施压或忽视感受时' },
       { name: 'trust_score_5_criteria', description: 'Trust 满分标准', source: 'scenario.numeric_tmi_definition.trust.score_5_criteria', example: '完全信任领导意图，愿意坦诚沟通' },
       { name: 'trust_score_1_criteria', description: 'Trust 1分标准', source: 'scenario.numeric_tmi_definition.trust.score_1_criteria', example: '高度戒备，拒绝真实表达' },
       { name: 'mindset_score', description: 'Mindset 当前分值', source: '对话的数值式 TMI 状态', example: '2' },
+      { name: 'mindset_definition', description: 'Mindset 在本场景的定义', source: 'scenario.numeric_tmi_definition.mindset.definition', example: '下属对任务的认知态度' },
       { name: 'mindset_increase_direction', description: 'Mindset 加分方向', source: 'scenario.numeric_tmi_definition.mindset.increase_direction', example: '任务与个人价值挂钩时' },
       { name: 'mindset_decrease_direction', description: 'Mindset 减分方向', source: 'scenario.numeric_tmi_definition.mindset.decrease_direction', example: '任务被认为是负担时' },
       { name: 'mindset_score_5_criteria', description: 'Mindset 满分标准', source: 'scenario.numeric_tmi_definition.mindset.score_5_criteria', example: '认为任务是成长机会' },
       { name: 'mindset_score_1_criteria', description: 'Mindset 1分标准', source: 'scenario.numeric_tmi_definition.mindset.score_1_criteria', example: '视任务为纯粹负担' },
       { name: 'interest_score', description: 'Interest 当前分值', source: '对话的数值式 TMI 状态', example: '4' },
+      { name: 'interest_definition', description: 'Interest 在本场景的定义', source: 'scenario.numeric_tmi_definition.interest.definition', example: '下属对任务的投入意愿' },
       { name: 'interest_increase_direction', description: 'Interest 加分方向', source: 'scenario.numeric_tmi_definition.interest.increase_direction', example: '看到个人收益或成长时' },
       { name: 'interest_decrease_direction', description: 'Interest 减分方向', source: 'scenario.numeric_tmi_definition.interest.decrease_direction', example: '只看到付出没有回报时' },
       { name: 'interest_score_5_criteria', description: 'Interest 满分标准', source: 'scenario.numeric_tmi_definition.interest.score_5_criteria', example: '充满热情，主动投入' },
       { name: 'interest_score_1_criteria', description: 'Interest 1分标准', source: 'scenario.numeric_tmi_definition.interest.score_1_criteria', example: '完全不感兴趣，抗拒' },
-      { name: 'trust_state_description', description: 'Trust 状态描述（根据分值生成）', source: '根据 trust_score 和定义动态生成', example: '处于中等信任状态，愿意交流但保持警惕' },
-      { name: 'mindset_state_description', description: 'Mindset 状态描述（根据分值生成）', source: '根据 mindset_score 和定义动态生成', example: '对任务持消极态度，视为额外负担' },
-      { name: 'interest_state_description', description: 'Interest 状态描述（根据分值生成）', source: '根据 interest_score 和定义动态生成', example: '对任务较感兴趣，愿意尝试' },
+      { name: 'trust_reason', description: 'Trust 累积变化原因', source: '每轮 tmi_behavior_driver_numeric 输出追加', example: '领导表达了理解和支持，下属感到被尊重' },
+      { name: 'mindset_reason', description: 'Mindset 本轮变化原因', source: 'tmi_behavior_driver_numeric 输出，供 manager_numeric 使用', example: '任务与个人成长挂钩，下属开始积极看待' },
+      { name: 'interest_reason', description: 'Interest 本轮变化原因', source: 'tmi_behavior_driver_numeric 输出，供 manager_numeric 使用', example: '看到了项目的价值，激发了参与热情' },
+      { name: 'last_trust_reason', description: 'Trust 上轮变化原因', source: '从 cognitive_state 恢复，供 tmi_behavior_driver_numeric 参考', example: '领导表达了理解和支持，下属感到被尊重' },
+      { name: 'last_mindset_reason', description: 'Mindset 上轮变化原因', source: '从 cognitive_state 恢复，供 tmi_behavior_driver_numeric 参考', example: '任务与个人成长挂钩，下属开始积极看待' },
+      { name: 'last_interest_reason', description: 'Interest 上轮变化原因', source: '从 cognitive_state 恢复，供 tmi_behavior_driver_numeric 参考', example: '看到了项目的价值，激发了参与热情' },
     ]
   },
   {

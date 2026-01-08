@@ -83,6 +83,8 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // 场景 TMI 模式（语义式 or 数值式）
   const [scenarioTmiMode, setScenarioTmiMode] = useState<ScenarioTMIMode>('semantic');
   const [numericTmiState, setNumericTmiState] = useState<NumericTMIState | null>(null);
+  const [numericTmiReasons, setNumericTmiReasons] = useState<{ trust: string; mindset: string; interest: string } | null>(null);  // 🔥 数值式 TMI 的 reason
+  const [numericHistoryInfo, setNumericHistoryInfo] = useState<string[]>([]);  // 🔥 数值式 TMI 的 history_info
   
   // V3 信息提取器状态
   const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
@@ -529,15 +531,41 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             if (scenarioTmiModeValue === 'numeric') {
               // 恢复或初始化数值式 TMI 状态
               if (hasUserMessages && data.conversation?.cognitive_state) {
-                // 从对话状态恢复（cognitive_state 存储的是 NumericTMIState）
+                // 从对话状态恢复
+                // 🔥 修复：cognitive_state 格式是 {trust: {score, reason}, ...}，不是 {trust: number}
                 const cs = data.conversation.cognitive_state as any;
-                if (typeof cs.trust === 'number') {
+                // 检查是否是数值式格式（有 score 字段）
+                if (cs.trust?.score !== undefined) {
+                  setNumericTmiState({
+                    trust: cs.trust.score,
+                    mindset: cs.mindset.score,
+                    interest: cs.interest.score
+                  });
+                  // 🔥 恢复 reason（如果有）
+                  setNumericTmiReasons({
+                    trust: cs.trust.reason || '',
+                    mindset: cs.mindset.reason || '',
+                    interest: cs.interest.reason || ''
+                  });
+                  // 🔥 恢复 history_info
+                  setNumericHistoryInfo(cs.history_info || []);
+                  console.log('📋 [ManaSim] 恢复数值式 TMI (score格式):', {
+                    trust: cs.trust.score,
+                    mindset: cs.mindset.score,
+                    interest: cs.interest.score,
+                    reasons: { trust: cs.trust.reason, mindset: cs.mindset.reason, interest: cs.interest.reason },
+                    history_info: cs.history_info
+                  });
+                } else if (typeof cs.trust === 'number') {
+                  // 兼容旧格式（直接是数字）
                   setNumericTmiState({
                     trust: cs.trust,
                     mindset: cs.mindset,
                     interest: cs.interest
                   });
-                  console.log('📋 [ManaSim] 恢复数值式 TMI:', cs);
+                  setNumericTmiReasons(null);  // 旧格式没有 reason
+                  setNumericHistoryInfo(cs.history_info || []);
+                  console.log('📋 [ManaSim] 恢复数值式 TMI (number格式):', cs);
                 }
               } else {
                 // 从场景定义初始化
@@ -548,6 +576,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                     mindset: numDef.mindset?.initial_score || 3,
                     interest: numDef.interest?.initial_score || 3
                   });
+                  setNumericHistoryInfo([]);  // 🔥 初始化为空
                   console.log('📋 [ManaSim] 初始化数值式 TMI:', numDef);
                 }
               }
@@ -682,15 +711,20 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         }
         
         try {
+          // 🔥 根据 TMI 模式选择正确的 history_info
+          const historyInfoToSend = scenarioTmiMode === 'numeric' 
+            ? numericHistoryInfo 
+            : (tmiState?.history_info || []);
+          
           // 根据 TTS 开关选择端点
           const stream = ttsEnabled 
             ? manasimApi.conversations.sendMessageV3StreamTTS(
                 conversationId,
-                { content, history_info: tmiState?.history_info || [] }
+                { content, history_info: historyInfoToSend }
               )
             : manasimApi.conversations.sendMessageV3Stream(
                 conversationId,
-                { content, history_info: tmiState?.history_info || [] }
+                { content, history_info: historyInfoToSend }
               );
           
           for await (const event of stream) {
@@ -701,18 +735,48 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               facilitatorMs = event.facilitator_output?.timing?.total_ms || 0;
               console.log('[V3 Stream] Facilitator 完成, 耗时:', facilitatorMs, 'ms, new_info:', event.new_info);
               
-              // 更新 TMI 状态 + 合并新提取的信息
+              // 根据场景 TMI 模式更新对应的状态
               if (event.updated_tmi_state) {
-                setTmiState(prev => {
-                  const preserved = prev?.history_info || [];
-                  const newInfo = event.new_info || [];
-                  const merged = [...preserved, ...newInfo];
-                  console.log('[V3 Stream] 合并 history_info:', { preserved, newInfo, merged });
-                  return {
-                    ...event.updated_tmi_state,
-                    history_info: merged
-                  };
-                });
+                if (scenarioTmiMode === 'numeric') {
+                  // 数值式 TMI：更新 numericTmiState
+                  const numericState = event.updated_tmi_state as NumericTMIState;
+                  console.log('[V3 Stream] 更新数值式 TMI 状态:', numericState);
+                  setNumericTmiState({
+                    trust: numericState.trust,
+                    mindset: numericState.mindset,
+                    interest: numericState.interest
+                  });
+                  // 🔥 提取本轮 TMI 变化的 reason
+                  const tmiUpdate = event.facilitator_output?.tmi_behavior_driver?.tmi_update;
+                  if (tmiUpdate) {
+                    setNumericTmiReasons({
+                      trust: tmiUpdate.trust?.reason || '',
+                      mindset: tmiUpdate.mindset?.reason || '',
+                      interest: tmiUpdate.interest?.reason || ''
+                    });
+                    console.log('[V3 Stream] 更新数值式 TMI reasons:', tmiUpdate);
+                  }
+                  // 🔥 数值式模式也要累积 history_info
+                  if (event.new_info && event.new_info.length > 0) {
+                    setNumericHistoryInfo(prev => {
+                      const merged = [...prev, ...event.new_info];
+                      console.log('[V3 Stream] 数值式模式合并 history_info:', { prev, newInfo: event.new_info, merged });
+                      return merged;
+                    });
+                  }
+                } else {
+                  // 语义式 TMI：更新 tmiState + 合并新提取的信息
+                  setTmiState(prev => {
+                    const preserved = prev?.history_info || [];
+                    const newInfo = event.new_info || [];
+                    const merged = [...preserved, ...newInfo];
+                    console.log('[V3 Stream] 合并 history_info:', { preserved, newInfo, merged });
+                    return {
+                      ...event.updated_tmi_state,
+                      history_info: merged
+                    };
+                  });
+                }
               }
               // 更新信息提取结果（用于显示本轮新提取的）
               if (event.new_info && event.new_info.length > 0) {
@@ -980,11 +1044,13 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
       if (response.data?.success && response.data.data) {
         setEvaluation(response.data.data);
       } else {
-        setEvaluationError(response.data?.error || '评估生成失败');
+        const err = response.data?.error as any;
+        setEvaluationError(typeof err === 'string' ? err : err?.message || '评估生成失败');
       }
     } catch (error: any) {
       console.error('评估生成失败:', error);
-      setEvaluationError(error.response?.data?.error || error.message || '评估生成失败');
+      const err = error.response?.data?.error as any;
+      setEvaluationError(typeof err === 'string' ? err : err?.message || error.message || '评估生成失败');
     } finally {
       setEvaluationLoading(false);
     }
@@ -1001,11 +1067,13 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         setEvaluation(response.data.data);
         message.success('评估已更新');
       } else {
-        setEvaluationError(response.data?.error || '评估生成失败');
+        const err = response.data?.error as any;
+        setEvaluationError(typeof err === 'string' ? err : err?.message || '评估生成失败');
       }
     } catch (error: any) {
       console.error('评估生成失败:', error);
-      setEvaluationError(error.response?.data?.error || error.message || '评估生成失败');
+      const err = error.response?.data?.error as any;
+      setEvaluationError(typeof err === 'string' ? err : err?.message || error.message || '评估生成失败');
     } finally {
       setEvaluationLoading(false);
     }
@@ -1334,8 +1402,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
 
   // 渲染 V3 信息提取器面板
   const renderV3InfoExtractorPanel = () => {
-    // 累积的所有信息
-    const allInfo = tmiState?.history_info || [];
+    // 🔥 根据 TMI 模式选择正确的 history_info 来源
+    const allInfo = scenarioTmiMode === 'numeric' 
+      ? numericHistoryInfo 
+      : (tmiState?.history_info || []);
     // 本轮新提取的信息
     const newInfo = infoExtractorResult?.new_info || [];
 
@@ -1619,7 +1689,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               {/* 根据场景 TMI 模式选择面板 */}
               {scenarioTmiMode === 'numeric' ? (
                 numericTmiState ? (
-                  <ManasimNumericTMIPanel tmiState={numericTmiState} />
+                  <ManasimNumericTMIPanel tmiState={numericTmiState} reasons={numericTmiReasons} />
                 ) : (
                   <Card size="small" title="♡ TMI 状态" style={{ marginBottom: 16 }}>
                     <Text type="secondary">发送消息后将显示 TMI 状态</Text>

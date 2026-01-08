@@ -32,7 +32,10 @@ import {
   TrustLevel,
   MindsetLevel,
   InterestLevel,
-  PosturePattern
+  PosturePattern,
+  // 数值式 TMI 类型
+  NumericTMIState,
+  NumericTMIDefinition
 } from '../types/manasim';
 
 class ManasimConversationService {
@@ -50,8 +53,23 @@ class ManasimConversationService {
       throw new Error(`场景 ${scenarioId} 没有配置陪练角色`);
     }
 
-    // 初始化认知状态
-    const initialState = this.getInitialCognitiveState(partner.initial_status);
+    // 🔀 根据 TMI 模式初始化认知状态
+    let initialState: any;
+    if (scenario.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
+      // 数值式 TMI：使用 numeric_tmi_definition 中的初始分值
+      const numDef = scenario.numeric_tmi_definition;
+      initialState = {
+        trust: numDef.trust?.initial_score ?? 3,
+        mindset: numDef.mindset?.initial_score ?? 3,
+        interest: numDef.interest?.initial_score ?? 3,
+        history_info: [],
+        tmi_mode: 'numeric' as const
+      };
+      console.log('📊 [ManaSim] 创建数值式 TMI 对话，初始状态:', initialState);
+    } else {
+      // 语义式 TMI：使用原有逻辑
+      initialState = this.getInitialCognitiveState(partner.initial_status);
+    }
 
     // 创建对话
     const conversationId = uuidv4();
@@ -1138,6 +1156,13 @@ class ManasimConversationService {
         throw new Error('场景没有配置陪练角色');
       }
 
+      // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程
+      if (scenario?.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
+        console.log('📊 [ManaSim V3 Stream] 检测到数值式 TMI 模式，切换到数值式流程');
+        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner);
+        return;
+      }
+
       // 2. 保存用户消息
       await this.saveMessage(conversationId, 'user', userMessage);
 
@@ -1366,6 +1391,238 @@ class ManasimConversationService {
       };
     } catch (error) {
       console.error('[ManaSim V3 Stream] 处理失败:', error);
+      yield {
+        type: 'error',
+        message: error instanceof Error ? error.message : '处理失败'
+      };
+    }
+  }
+
+  // =====================================================
+  // 数值式 TMI 流式处理方法
+  // =====================================================
+
+  /**
+   * 数值式 TMI 模式 - 流式处理消息
+   */
+  private async *streamMessageV3Numeric(
+    conversationId: string,
+    userMessage: string,
+    model: string | undefined,
+    historyInfo: string[],
+    conversation: ManasimConversation,
+    messages: ManasimMessage[],
+    scenario: any,
+    partner: any
+  ): AsyncGenerator<{
+    type: 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
+    content?: string;
+    facilitator_output?: any;
+    updated_tmi_state?: any;
+    new_info?: string[];
+    model_used?: string;
+    message?: string;
+  }> {
+    console.log('📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理');
+
+    try {
+      // 1. 保存用户消息
+      await this.saveMessage(conversationId, 'user', userMessage);
+
+      // 2. 获取模型配置
+      const actualModel = model || await systemSettingsService.getDefaultModel();
+
+      // 3. 格式化对话历史
+      const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
+      const dialogHistory = this.formatDialogHistory(allMessages);
+
+      // 4. 获取数值式 TMI 状态：从对话历史恢复或使用初始状态
+      const hasUserMessages = messages.some(m => m.role === 'user');
+      const numericTmiDefinition: NumericTMIDefinition = scenario.numeric_tmi_definition;
+      let currentNumericTMIState: NumericTMIState;
+      let lastRoundReasons: { trust_reason: string; mindset_reason: string; interest_reason: string } | undefined;
+
+      if (hasUserMessages && conversation.cognitive_state) {
+        // 从对话的 cognitive_state 恢复数值式 TMI 状态
+        console.log('📋 [ManaSim Numeric Stream] 从历史状态恢复数值式 TMI');
+        const cogState = conversation.cognitive_state as any;
+        currentNumericTMIState = {
+          trust: cogState.trust?.score ?? numericTmiDefinition.trust.initial_score,
+          mindset: cogState.mindset?.score ?? numericTmiDefinition.mindset.initial_score,
+          interest: cogState.interest?.score ?? numericTmiDefinition.interest.initial_score
+        };
+        // 🔥 同时恢复上一轮的 reason
+        lastRoundReasons = {
+          trust_reason: cogState.trust?.reason || '',
+          mindset_reason: cogState.mindset?.reason || '',
+          interest_reason: cogState.interest?.reason || ''
+        };
+        console.log('📋 [ManaSim Numeric Stream] 恢复的状态:', currentNumericTMIState);
+        console.log('📋 [ManaSim Numeric Stream] 上一轮 reason:', lastRoundReasons);
+      } else {
+        // 首次对话：使用初始分值
+        console.log('📋 [ManaSim Numeric Stream] 使用初始数值式 TMI 状态');
+        currentNumericTMIState = {
+          trust: numericTmiDefinition.trust.initial_score,
+          mindset: numericTmiDefinition.mindset.initial_score,
+          interest: numericTmiDefinition.interest.initial_score
+        };
+        // 首次对话没有上一轮 reason
+        lastRoundReasons = undefined;
+      }
+
+      // 5. 并行调用：数值式 TMI 更新 + 信息提取
+      console.log('📍 [ManaSim Numeric Stream] Facilitator 阶段开始');
+      const facilitatorStartTime = Date.now();
+      const [numericFacilitatorResult, infoExtractorResult] = await Promise.all([
+        manasimFacilitatorService.runNumericTMIBehaviorDriver(
+          dialogHistory,
+          userMessage,
+          currentNumericTMIState,
+          numericTmiDefinition,
+          actualModel,
+          conversationId,
+          partner,
+          scenario,
+          lastRoundReasons  // 🔥 传入上一轮 TMI 变化原因
+        ),
+        manasimFacilitatorService.runInfoExtractorDirect(
+          dialogHistory,
+          historyInfo,
+          actualModel,
+          conversationId
+        )
+      ]);
+      const facilitatorMs = Date.now() - facilitatorStartTime;
+      console.log('✅ [ManaSim Numeric Stream] Facilitator 完成，耗时:', facilitatorMs, 'ms');
+      console.log('📋 [ManaSim Numeric Stream] TMI 更新结果:', numericFacilitatorResult.output.tmi_update);
+
+      // 6. 获取更新后的数值式 TMI 状态
+      const updatedNumericTMIState = numericFacilitatorResult.output.new_tmi_state;
+
+      // yield Facilitator 完成事件
+      yield {
+        type: 'facilitator_done',
+        facilitator_output: {
+          tmi_behavior_driver: numericFacilitatorResult.output,
+          timing: { total_ms: facilitatorMs }
+        },
+        updated_tmi_state: updatedNumericTMIState,
+        new_info: infoExtractorResult.new_info
+      };
+
+      // 7. 流式调用数值式 Manager（获取提示词信息用于审计）
+      console.log('📍 [ManaSim Numeric Stream] Manager 流式输出开始');
+      const managerStartTime = Date.now();
+      let fullContent = '';
+
+      // 🔥 计算累积后的完整 reason（历史 + 本轮，用分号分隔）
+      const appendReason = (prev: string | undefined, curr: string | undefined): string => {
+        if (!curr) return prev || '';
+        if (!prev) return curr;
+        return prev + '；' + curr;
+      };
+      
+      const accumulatedReasons = {
+        trust_reason: appendReason(lastRoundReasons?.trust_reason, numericFacilitatorResult.output.tmi_update.trust.reason),
+        mindset_reason: appendReason(lastRoundReasons?.mindset_reason, numericFacilitatorResult.output.tmi_update.mindset.reason),
+        interest_reason: appendReason(lastRoundReasons?.interest_reason, numericFacilitatorResult.output.tmi_update.interest.reason)
+      };
+
+      const { stream: managerStream, promptInfo } = await manasimManagerService.prepareNumericStream(
+        partner,
+        updatedNumericTMIState,
+        numericTmiDefinition,
+        dialogHistory,
+        actualModel,
+        scenario,
+        userMessage,  // 传入本轮用户发言
+        accumulatedReasons    // 🔥 传入累积后的完整 reason（历史 + 本轮）
+      );
+
+      for await (const chunk of managerStream) {
+        fullContent += chunk;
+        yield { type: 'chunk', content: chunk };
+      }
+      const managerDurationMs = Date.now() - managerStartTime;
+      console.log('✅ [ManaSim Numeric Stream] Manager 完成，耗时:', managerDurationMs, 'ms');
+
+      // 8. 合并信息提取结果到 history_info
+      const updatedHistoryInfo = [
+        ...historyInfo,
+        ...(infoExtractorResult.new_info || [])
+      ];
+
+      // 9. 保存 AI 回复 - 使用数值式格式（使用已计算好的累积 reason）
+      const newFormatState = {
+        trust: {
+          score: updatedNumericTMIState.trust,
+          reason: accumulatedReasons.trust_reason
+        },
+        mindset: {
+          score: updatedNumericTMIState.mindset,
+          reason: accumulatedReasons.mindset_reason
+        },
+        interest: {
+          score: updatedNumericTMIState.interest,
+          reason: accumulatedReasons.interest_reason
+        },
+        history_info: updatedHistoryInfo,
+        tmi_mode: 'numeric' as const
+      };
+
+      await this.saveMessage(
+        conversationId,
+        'assistant',
+        fullContent,
+        newFormatState as any
+      );
+
+      // 10. 更新对话状态
+      await this.updateConversationState(conversationId, newFormatState as any);
+
+      // 11. 记录 Manager Numeric Stream 审计日志（使用实际渲染的提示词）
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: promptInfo.renderedPrompt,  // 🔥 使用实际渲染的提示词
+        userInput: userMessage,
+        aiRawOutput: fullContent,
+        aiParsedOutput: fullContent,
+        modelUsed: actualModel,
+        isParsingSuccessful: fullContent.length > 0,
+        responseTimeMs: managerDurationMs,
+        callType: 'manasim_manager_numeric_stream',
+        promptId: promptInfo.id,
+        promptName: promptInfo.name,
+        apiRequestFull: {
+          model: actualModel,
+          messages: [
+            { role: 'system', content: promptInfo.renderedPrompt },  // 🔥 使用实际渲染的提示词
+            { role: 'user', content: promptInfo.userMessage }
+          ],
+          stream: true,
+          _note: '数值式流式调用请求'
+        },
+        apiResponseFull: {
+          id: `numeric-stream-${conversationId}-${Date.now()}`,
+          object: 'chat.completion',
+          model: actualModel,
+          choices: [{ index: 0, message: { role: 'assistant', content: fullContent }, finish_reason: 'stop' }],
+          _note: '数值式流式调用，此为重组后的响应'
+        }
+      });
+
+      console.log('🎉 [ManaSim Numeric Stream] 数值式流式回复处理完成');
+
+      // yield 完成事件
+      yield {
+        type: 'done',
+        facilitator_output: numericFacilitatorResult.output,
+        updated_tmi_state: updatedNumericTMIState,
+        model_used: actualModel
+      };
+    } catch (error) {
+      console.error('[ManaSim Numeric Stream] 处理失败:', error);
       yield {
         type: 'error',
         message: error instanceof Error ? error.message : '处理失败'

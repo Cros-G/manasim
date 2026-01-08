@@ -911,6 +911,7 @@ export type TMIMode = 'semantic' | 'numeric';
  * 数值式 TMI 单维度定义
  */
 export interface NumericTMIDimension {
+  definition?: string;          // 该维度在当前场景下的定义（可选，兼容旧数据）
   initial_score: number;        // 初始分值 1-5
   increase_direction: string;   // 加分方向描述
   decrease_direction: string;   // 减分方向描述
@@ -946,6 +947,19 @@ export interface NumericTMIUpdateOutput {
   mindset_reason: string;
   interest_change: -1 | 0 | 1;
   interest_reason: string;
+}
+
+/**
+ * 数值式 TMI 行为驱动输出（解析后）
+ */
+export interface NumericTMIBehaviorDriverOutput {
+  tmi_update: {
+    trust: { score_change: -1 | 0 | 1; reason: string };
+    mindset: { score_change: -1 | 0 | 1; reason: string };
+    interest: { score_change: -1 | 0 | 1; reason: string };
+  };
+  new_tmi_state: NumericTMIState;
+  reasoning: string;
 }
 
 

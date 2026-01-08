@@ -402,6 +402,18 @@ export const promptApi = {
     api.put<{ success: boolean; message: string }>(`/prompts/${id}`, data),
 
   /**
+   * 删除提示词
+   */
+  delete: (id: string) =>
+    api.delete<{ success: boolean; message: string }>(`/prompts/${id}`),
+
+  /**
+   * 更新提示词排序
+   */
+  updateSort: (items: { id: string; sort_order: number }[]) =>
+    api.put<{ success: boolean; message: string }>('/prompts/sort', { items }),
+
+  /**
    * 导出所有提示词
    */
   export: () => api.get<{ success: boolean; data: any[] }>('/prompts/export'),

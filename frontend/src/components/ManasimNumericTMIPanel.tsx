@@ -17,6 +17,7 @@ const { Text } = Typography;
 
 interface ManasimNumericTMIPanelProps {
   tmiState: NumericTMIState;
+  reasons?: { trust: string; mindset: string; interest: string } | null;
   showDetails?: boolean;
 }
 
@@ -59,12 +60,13 @@ const getScoreDescription = (dimension: string, score: number): string => {
 
 const ManasimNumericTMIPanel: React.FC<ManasimNumericTMIPanelProps> = ({
   tmiState,
+  reasons,
   showDetails = true
 }) => {
   const dimensions = [
-    { key: 'trust', label: 'Trust（信任）', icon: <SafetyCertificateOutlined />, score: tmiState.trust },
-    { key: 'mindset', label: 'Mindset（心态）', icon: <BulbOutlined />, score: tmiState.mindset },
-    { key: 'interest', label: 'Interest（兴趣）', icon: <TrophyOutlined />, score: tmiState.interest },
+    { key: 'trust' as const, label: 'Trust（信任）', icon: <SafetyCertificateOutlined />, score: tmiState.trust },
+    { key: 'mindset' as const, label: 'Mindset（心态）', icon: <BulbOutlined />, score: tmiState.mindset },
+    { key: 'interest' as const, label: 'Interest（兴趣）', icon: <TrophyOutlined />, score: tmiState.interest },
   ];
 
   return (
@@ -98,7 +100,8 @@ const ManasimNumericTMIPanel: React.FC<ManasimNumericTMIPanelProps> = ({
             />
             {showDetails && (
               <Text type="secondary" style={{ fontSize: 11 }}>
-                {getScoreDescription(dim.key, dim.score)}
+                {/* 🔥 优先显示动态 reason，没有则使用默认描述 */}
+                {reasons?.[dim.key] || getScoreDescription(dim.key, dim.score)}
               </Text>
             )}
           </div>

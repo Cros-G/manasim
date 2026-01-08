@@ -112,8 +112,14 @@ router.get('/prompts/export', manasimController.exportPrompts);
 // 导入提示词
 router.post('/prompts/import', manasimController.importPrompts);
 
+// 更新提示词排序（必须在 :id 路由之前）
+router.put('/prompts/sort', manasimController.updatePromptSortOrder);
+
 // 更新提示词
 router.put('/prompts/:id', manasimController.updatePrompt);
+
+// 删除提示词
+router.delete('/prompts/:id', manasimController.deletePrompt);
 
 export default router;
 

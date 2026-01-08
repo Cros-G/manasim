@@ -302,7 +302,7 @@ class Database {
         career_length TEXT,
         tenure TEXT,
         bio TEXT NOT NULL,
-        leader_role TEXT,
+        hidden_info TEXT,
         verbal_language_styles TEXT,
         non_verbal_language_styles TEXT,
         key_behaviours TEXT NOT NULL,
@@ -335,7 +335,12 @@ class Database {
             `CREATE TABLE IF NOT EXISTS manasim_prompts (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        prompt_type TEXT NOT NULL CHECK (prompt_type IN ('info_extractor', 'behavior_driver', 'trust_tracker', 'manager')),
+        prompt_type TEXT NOT NULL CHECK (prompt_type IN (
+          'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
+          'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
+          'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip',
+          'evaluation_outcome', 'evaluation_analysis'
+        )),
         template TEXT NOT NULL,
         variables TEXT NOT NULL,
         is_active INTEGER DEFAULT 1,
@@ -563,7 +568,7 @@ class Database {
 - 年龄：{{age}}岁
 - 职位：{{position}}
 - 角色说明：{{bio}}
-- 对领导的看法：{{leader_role}}
+- 隐藏信息：{{hidden_info}}
 - 语言风格：{{verbal_language_styles}}
 - 非语言表达：{{non_verbal_language_styles}}
 
@@ -592,7 +597,7 @@ class Database {
   "emotional_state_update": "更新后的情绪状态（如有变化）"
 }
 \`\`\``,
-                variables: JSON.stringify(['name', 'age', 'position', 'bio', 'leader_role', 'verbal_language_styles', 'non_verbal_language_styles', 'dialog_history', 'cognitive_state', 'triggered_reaction'])
+                variables: JSON.stringify(['name', 'age', 'position', 'bio', 'hidden_info', 'verbal_language_styles', 'non_verbal_language_styles', 'dialog_history', 'cognitive_state', 'triggered_reaction'])
             }
         ];
         for (const prompt of prompts) {
@@ -606,11 +611,7 @@ class Database {
         }
     }
     async initializeManasimExampleScenario() {
-        const existing = await this.get('SELECT id FROM manasim_scenarios WHERE id = ?', ['manasim-scenario-susan']);
-        if (existing) {
-            return;
-        }
-        await this.run(`INSERT INTO manasim_scenarios 
+        await this.run(`INSERT OR IGNORE INTO manasim_scenarios 
        (id, task_title, background, background_thirdperson, learner_goal, key_strategies, ai_partner_intro, is_active, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`, [
             'manasim-scenario-susan',
@@ -725,8 +726,8 @@ class Database {
             emotional_state: '警惕、观望',
             concerns: ['职责边界', '为什么是我', '能否自主决定']
         };
-        await this.run(`INSERT INTO manasim_partners 
-       (id, scenario_id, name, age, position, career_length, tenure, bio, leader_role, 
+        await this.run(`INSERT OR IGNORE INTO manasim_partners 
+       (id, scenario_id, name, age, position, career_length, tenure, bio, hidden_info, 
         verbal_language_styles, non_verbal_language_styles, key_behaviours, negative_behaviours, 
         initial_status, first_line, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, [

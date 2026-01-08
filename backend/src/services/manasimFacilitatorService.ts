@@ -34,7 +34,11 @@ import {
   // V3 合并优化类型
   TMIBehaviorDriverOutput,
   TMIUpdatePartial,
-  ManasimFacilitatorV3Output
+  ManasimFacilitatorV3Output,
+  // 数值式 TMI 类型
+  NumericTMIState,
+  NumericTMIDefinition,
+  NumericTMIBehaviorDriverOutput
 } from '../types/manasim';
 
 class ManasimFacilitatorService {
@@ -1120,6 +1124,259 @@ class ManasimFacilitatorService {
       posture: 'polite_wall',
       cleanContent: content.trim()
     };
+  }
+
+  // =====================================================
+  // 数值式 TMI 相关方法
+  // =====================================================
+
+  /**
+   * 运行数值式 TMI 行为驱动（更新 TMI 分值）
+   * @param lastRoundReasons - 上一轮 TMI 变化的原因（可选，用于参考）
+   */
+  async runNumericTMIBehaviorDriver(
+    dialogHistory: string,
+    learnerLastMessage: string,
+    currentState: NumericTMIState,
+    numericTmiDefinition: NumericTMIDefinition,
+    model: string,
+    conversationId?: string,
+    partner?: ManasimPartner | null,
+    scenario?: ManasimScenario | null,
+    lastRoundReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
+  ): Promise<{ output: NumericTMIBehaviorDriverOutput; durationMs: number }> {
+    const startTime = Date.now();
+
+    try {
+      const prompt = await manasimPromptService.getPromptByType('tmi_behavior_driver_numeric');
+      
+      // 当前数值式 TMI 状态
+      const currentNumericTMIStateStr = JSON.stringify({
+        trust: currentState.trust,
+        mindset: currentState.mindset,
+        interest: currentState.interest
+      }, null, 2);
+
+      // 数值式 TMI 定义（包括加减分方向、满分/1分标准）
+      const numericTmiDefinitionStr = JSON.stringify({
+        trust: {
+          initial_score: numericTmiDefinition.trust.initial_score,
+          increase_direction: numericTmiDefinition.trust.increase_direction,
+          decrease_direction: numericTmiDefinition.trust.decrease_direction,
+          score_5_criteria: numericTmiDefinition.trust.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.trust.score_1_criteria
+        },
+        mindset: {
+          initial_score: numericTmiDefinition.mindset.initial_score,
+          increase_direction: numericTmiDefinition.mindset.increase_direction,
+          decrease_direction: numericTmiDefinition.mindset.decrease_direction,
+          score_5_criteria: numericTmiDefinition.mindset.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.mindset.score_1_criteria
+        },
+        interest: {
+          initial_score: numericTmiDefinition.interest.initial_score,
+          increase_direction: numericTmiDefinition.interest.increase_direction,
+          decrease_direction: numericTmiDefinition.interest.decrease_direction,
+          score_5_criteria: numericTmiDefinition.interest.score_5_criteria,
+          score_1_criteria: numericTmiDefinition.interest.score_1_criteria
+        }
+      }, null, 2);
+
+      // 构建所有变量
+      const allVariables: Record<string, string> = {
+        // 核心数值式 TMI 变量（JSON 格式，用于兼容）
+        current_numeric_tmi_state: currentNumericTMIStateStr,
+        numeric_tmi_definition: numericTmiDefinitionStr,
+        dialog_history: dialogHistory,
+        learner_last_message: learnerLastMessage,
+        
+        // 🔥 数值式 TMI 细粒度变量 - Trust
+        trust_score: String(currentState.trust),
+        trust_definition: numericTmiDefinition.trust.definition || '',
+        trust_increase_direction: numericTmiDefinition.trust.increase_direction || '',
+        trust_decrease_direction: numericTmiDefinition.trust.decrease_direction || '',
+        trust_score_5_criteria: numericTmiDefinition.trust.score_5_criteria || '',
+        trust_score_1_criteria: numericTmiDefinition.trust.score_1_criteria || '',
+        
+        // 🔥 数值式 TMI 细粒度变量 - Mindset
+        mindset_score: String(currentState.mindset),
+        mindset_definition: numericTmiDefinition.mindset.definition || '',
+        mindset_increase_direction: numericTmiDefinition.mindset.increase_direction || '',
+        mindset_decrease_direction: numericTmiDefinition.mindset.decrease_direction || '',
+        mindset_score_5_criteria: numericTmiDefinition.mindset.score_5_criteria || '',
+        mindset_score_1_criteria: numericTmiDefinition.mindset.score_1_criteria || '',
+        
+        // 🔥 数值式 TMI 细粒度变量 - Interest
+        interest_score: String(currentState.interest),
+        interest_definition: numericTmiDefinition.interest.definition || '',
+        interest_increase_direction: numericTmiDefinition.interest.increase_direction || '',
+        interest_decrease_direction: numericTmiDefinition.interest.decrease_direction || '',
+        interest_score_5_criteria: numericTmiDefinition.interest.score_5_criteria || '',
+        interest_score_1_criteria: numericTmiDefinition.interest.score_1_criteria || '',
+        
+        // 🔥 上一轮 TMI 变化的原因（供参考）
+        // 提供两套变量名：带 last_ 前缀和不带，兼容不同写法
+        last_trust_reason: lastRoundReasons?.trust_reason || '',
+        last_mindset_reason: lastRoundReasons?.mindset_reason || '',
+        last_interest_reason: lastRoundReasons?.interest_reason || '',
+        trust_reason: lastRoundReasons?.trust_reason || '',
+        mindset_reason: lastRoundReasons?.mindset_reason || '',
+        interest_reason: lastRoundReasons?.interest_reason || '',
+        
+        // 场景信息
+        task_title: scenario?.task_title || '',
+        scenario_background: scenario?.background || '',
+        background: scenario?.background || '',
+        background_thirdperson: scenario?.background_thirdperson || '',
+        learner_goal: scenario?.learner_goal || '',
+        key_strategies: scenario?.key_strategies || '',
+        key_points: scenario?.key_points || '',
+        ai_partner_intro: scenario?.ai_partner_intro || '',
+        // 角色信息
+        name: partner?.name || '',
+        age: String(partner?.age || ''),
+        position: partner?.position || '',
+        bio: partner?.bio || '',
+        hidden_info: partner?.hidden_info || '',
+        career_length: partner?.career_length || '',
+        tenure: partner?.tenure || '',
+        verbal_language_styles: partner?.verbal_language_styles || '',
+        non_verbal_language_styles: partner?.non_verbal_language_styles || '',
+        first_line: partner?.first_line || '',
+      };
+
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVariables);
+
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
+      const output = this.parseNumericTMIBehaviorDriverResponse(content, currentState);
+      const durationMs = Date.now() - startTime;
+      const isParsingSuccessful = output.reasoning !== '解析失败';
+
+      // 记录审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: learnerLastMessage,
+        aiRawOutput: content,
+        aiParsedOutput: JSON.stringify(output),
+        modelUsed: model,
+        isParsingSuccessful,
+        parsingError: isParsingSuccessful ? undefined : '数值式 TMI 行为驱动 JSON 解析失败',
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'manasim_numeric_tmi_behavior_driver',
+        promptId: prompt.id,
+        promptName: prompt.name,
+        apiRequestFull: request,
+        apiResponseFull: completion
+      });
+
+      return { output, durationMs };
+    } catch (error) {
+      console.error('[ManaSim Numeric] TMI 行为驱动调用失败:', error);
+      return {
+        output: {
+          tmi_update: {
+            trust: { score_change: 0, reason: '调用失败' },
+            mindset: { score_change: 0, reason: '调用失败' },
+            interest: { score_change: 0, reason: '调用失败' }
+          },
+          new_tmi_state: currentState,
+          reasoning: '调用失败'
+        },
+        durationMs: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * 解析数值式 TMI 行为驱动响应
+   * 支持两种格式：
+   * 1. 嵌套格式: { tmi_update: { trust: { score_change, reason }, ... }, reasoning }
+   * 2. 扁平格式: { trust_change, trust_reason, mindset_change, ... }
+   */
+  parseNumericTMIBehaviorDriverResponse(rawResponse: string, currentState: NumericTMIState): NumericTMIBehaviorDriverOutput {
+    try {
+      let jsonStr = this.extractJsonFromResponse(rawResponse);
+      
+      // 🔥 预处理：修复 LLM 常见的非法 JSON 格式
+      // 把 "+1" 替换为 "1"（JSON 规范中正数不能带 + 号）
+      jsonStr = jsonStr.replace(/:\s*\+(\d+)/g, ': $1');
+      
+      const parsed = JSON.parse(jsonStr);
+
+      // 提取变化值，限制在 -1, 0, 1
+      const clampChange = (val: number): -1 | 0 | 1 => {
+        if (val >= 1) return 1;
+        if (val <= -1) return -1;
+        return 0;
+      };
+
+      let trustChange: -1 | 0 | 1;
+      let mindsetChange: -1 | 0 | 1;
+      let interestChange: -1 | 0 | 1;
+      let trustReason: string;
+      let mindsetReason: string;
+      let interestReason: string;
+      let reasoning: string;
+
+      // 检测是嵌套格式还是扁平格式
+      if (parsed.tmi_update) {
+        // 嵌套格式
+        const tmiUpdate = parsed.tmi_update;
+        trustChange = clampChange(tmiUpdate.trust?.score_change || 0);
+        mindsetChange = clampChange(tmiUpdate.mindset?.score_change || 0);
+        interestChange = clampChange(tmiUpdate.interest?.score_change || 0);
+        trustReason = tmiUpdate.trust?.reason || '';
+        mindsetReason = tmiUpdate.mindset?.reason || '';
+        interestReason = tmiUpdate.interest?.reason || '';
+        reasoning = parsed.reasoning || '';
+      } else {
+        // 扁平格式 (LLM 常用返回格式)
+        trustChange = clampChange(parsed.trust_change || 0);
+        mindsetChange = clampChange(parsed.mindset_change || 0);
+        interestChange = clampChange(parsed.interest_change || 0);
+        trustReason = parsed.trust_reason || '';
+        mindsetReason = parsed.mindset_reason || '';
+        interestReason = parsed.interest_reason || '';
+        reasoning = parsed.reasoning || `T:${trustChange} M:${mindsetChange} I:${interestChange}`;
+      }
+
+      // 计算新状态，限制在 1-5
+      const clampScore = (score: number): number => Math.max(1, Math.min(5, score));
+
+      const newTmiState: NumericTMIState = {
+        trust: clampScore(currentState.trust + trustChange),
+        mindset: clampScore(currentState.mindset + mindsetChange),
+        interest: clampScore(currentState.interest + interestChange)
+      };
+
+      console.log(`[ManaSim Numeric] TMI 变化: T:${trustChange} M:${mindsetChange} I:${interestChange}`);
+      console.log(`[ManaSim Numeric] 新状态: T:${newTmiState.trust} M:${newTmiState.mindset} I:${newTmiState.interest}`);
+
+      return {
+        tmi_update: {
+          trust: { score_change: trustChange, reason: trustReason },
+          mindset: { score_change: mindsetChange, reason: mindsetReason },
+          interest: { score_change: interestChange, reason: interestReason }
+        },
+        new_tmi_state: newTmiState,
+        reasoning
+      };
+    } catch (error) {
+      console.error('[ManaSim Numeric] 解析 TMI 行为驱动响应失败:', error);
+      return {
+        tmi_update: {
+          trust: { score_change: 0, reason: '解析失败' },
+          mindset: { score_change: 0, reason: '解析失败' },
+          interest: { score_change: 0, reason: '解析失败' }
+        },
+        new_tmi_state: currentState,
+        reasoning: '解析失败'
+      };
+    }
   }
 }
 

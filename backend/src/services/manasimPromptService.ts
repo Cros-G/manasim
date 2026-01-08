@@ -36,7 +36,7 @@ class ManasimPromptService {
    */
   async getAllPrompts(): Promise<ManasimPrompt[]> {
     const rows = await db.all<ManasimPromptRow>(
-      'SELECT * FROM manasim_prompts ORDER BY prompt_type, version DESC'
+      'SELECT * FROM manasim_prompts ORDER BY sort_order ASC, name ASC'
     );
     return rows.map(this.mapRowToPrompt);
   }
@@ -133,6 +133,34 @@ class ManasimPromptService {
     );
 
     return id;
+  }
+
+  /**
+   * 删除提示词
+   */
+  async deletePrompt(id: string): Promise<void> {
+    const existing = await db.get<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts WHERE id = ?',
+      [id]
+    );
+
+    if (!existing) {
+      throw new Error(`提示词 ${id} 不存在`);
+    }
+
+    await db.run('DELETE FROM manasim_prompts WHERE id = ?', [id]);
+  }
+
+  /**
+   * 更新提示词排序
+   */
+  async updateSortOrder(items: { id: string; sort_order: number }[]): Promise<void> {
+    for (const item of items) {
+      await db.run(
+        'UPDATE manasim_prompts SET sort_order = ? WHERE id = ?',
+        [item.sort_order, item.id]
+      );
+    }
   }
 
   /**
