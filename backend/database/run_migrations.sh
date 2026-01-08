@@ -178,6 +178,11 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 062: 更新评估提示词（谈话结果引用能力分析）
+echo "📦 执行迁移 062: 更新评估提示词..."
+sqlite3 chatbot.db < migrations/062_update_outcome_prompt.sql 2>&1 || true
+echo "   ✅ 完成"
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."

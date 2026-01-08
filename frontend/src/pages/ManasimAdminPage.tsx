@@ -1972,6 +1972,14 @@ const EDITOR_VARIABLES: { category: string; variables: { name: string; label: st
     ]
   },
   {
+    category: '评估报告',
+    variables: [
+      { name: 'sub_capabilities_list', label: '子能力列表' },
+      { name: 'sub_capabilities_with_criteria', label: '子能力评分标准' },
+      { name: 'analysis_summaries', label: '能力分析结果(系统生成)' },
+    ]
+  },
+  {
     category: '其他',
     variables: [
       { name: 'cognitive_state', label: '认知状态(V1)' },

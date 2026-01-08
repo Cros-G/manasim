@@ -100,13 +100,19 @@ class ManasimEvaluationService {
       sub_capabilities_with_criteria: subCapabilitiesWithCriteria
     };
 
-    // 6. 并行调用两个提示词
-    const [outcomeResult, analysisResult] = await Promise.all([
-      this.callOutcomePrompt(conversationId, variables),
-      this.callAnalysisPrompt(conversationId, variables, subCapabilitiesSnapshot)
-    ]);
+    // 6. 串行调用：先能力分析，再谈话结果（结果需要依赖能力分析）
+    const analysisResult = await this.callAnalysisPrompt(conversationId, variables, subCapabilitiesSnapshot);
+    
+    // 7. 将能力分析结果格式化，作为谈话结果的输入
+    const analysisForOutcome = this.formatAnalysisForOutcome(analysisResult, subCapabilitiesSnapshot);
+    const outcomeVariables = {
+      ...variables,
+      analysis_summaries: analysisForOutcome
+    };
+    
+    const outcomeResult = await this.callOutcomePrompt(conversationId, outcomeVariables);
 
-    // 7. 保存评估结果
+    // 8. 保存评估结果
     const evaluation = await this.saveEvaluation({
       conversation_id: conversationId,
       capability_id: capability.id,
@@ -292,6 +298,47 @@ class ManasimEvaluationService {
         encouragement: '评估生成遇到问题，请重试。'
       };
     }
+  }
+
+  /**
+   * 将能力分析结果格式化为文本，供谈话结果提示词使用
+   * 重点突出做得不好的地方（improvements）
+   */
+  private formatAnalysisForOutcome(
+    analysisResult: EvaluationAnalysisOutput,
+    subCapabilities: SubCapabilitySnapshot[]
+  ): string {
+    const lines: string[] = [];
+    
+    for (const sub of subCapabilities) {
+      const score = analysisResult.scores[sub.id] ?? 50;
+      const summary = analysisResult.summaries[sub.id];
+      
+      if (!summary) continue;
+      
+      const scoreLevel = score >= 80 ? '优秀' : score >= 60 ? '良好' : score >= 40 ? '一般' : '需改进';
+      
+      let line = `【${sub.name}】${scoreLevel}（${score}分）`;
+      
+      // 重点列出做得不好的地方
+      if (summary.improvements && summary.improvements.length > 0) {
+        line += `\n  待提升：${summary.improvements.join('；')}`;
+      }
+      
+      // 如果分数较低，额外强调
+      if (score < 60 && summary.improvements && summary.improvements.length > 0) {
+        line += `\n  ⚠️ 此项表现不足，可能影响对话效果`;
+      }
+      
+      // 亮点也简要提及
+      if (summary.highlights && summary.highlights.length > 0) {
+        line += `\n  亮点：${summary.highlights.join('；')}`;
+      }
+      
+      lines.push(line);
+    }
+    
+    return lines.join('\n\n');
   }
 
   /**
