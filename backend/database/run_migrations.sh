@@ -168,6 +168,16 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 061: 提示词添加排序字段
+echo "📦 执行迁移 061: 提示词排序字段..."
+has_sort_order=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_prompts);" 2>/dev/null | grep -c "sort_order")
+if [ "$has_sort_order" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/061_add_prompt_sort_order.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -186,6 +196,14 @@ if [ "$result2" -gt 0 ]; then
     echo "   ✅ manasim_prompts.prompt_type 约束已更新"
 else
     echo "   ❌ manasim_prompts.prompt_type 约束未更新"
+fi
+
+# 检查 sort_order 字段
+result3=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_prompts);" 2>/dev/null | grep -c "sort_order")
+if [ "$result3" -gt 0 ]; then
+    echo "   ✅ manasim_prompts.sort_order 字段存在"
+else
+    echo "   ❌ manasim_prompts.sort_order 字段不存在"
 fi
 
 echo ""

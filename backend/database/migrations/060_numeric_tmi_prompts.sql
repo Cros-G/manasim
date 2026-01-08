@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS manasim_prompts_new (
     variables TEXT NOT NULL,
     is_active INTEGER DEFAULT 1,
     version INTEGER DEFAULT 1,
+    sort_order INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
 );

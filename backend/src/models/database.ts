@@ -404,12 +404,14 @@ class Database {
           'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
           'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
           'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip',
-          'evaluation_outcome', 'evaluation_analysis'
+          'evaluation_outcome', 'evaluation_analysis',
+          'tmi_behavior_driver_numeric', 'manager_numeric'
         )),
         template TEXT NOT NULL,
         variables TEXT NOT NULL,
         is_active INTEGER DEFAULT 1,
         version INTEGER DEFAULT 1,
+        sort_order INTEGER DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now')),
         updated_at TEXT DEFAULT (datetime('now'))
       )`,
