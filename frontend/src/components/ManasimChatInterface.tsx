@@ -18,9 +18,12 @@ import {
   ArrowLeftOutlined, SendOutlined, UserOutlined, RobotOutlined,
   BulbOutlined, HeartOutlined, FileTextOutlined, ThunderboltOutlined,
   ClockCircleOutlined, RedoOutlined, HistoryOutlined, ExperimentOutlined,
-  SoundOutlined, BarChartOutlined
+  SoundOutlined, BarChartOutlined, PlayCircleOutlined, PauseCircleOutlined,
+  SettingOutlined
 } from '@ant-design/icons';
 import ManasimEvaluationModal from './ManasimEvaluationModal';
+import ManasimSimulatorModal from './ManasimSimulatorModal';
+import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
 import type { ManasimEvaluation } from '../types/manasim';
 import { manasimApi } from '../services/manasimApi';
 import ManasimTMIPanel from './ManasimTMIPanel';
@@ -100,6 +103,14 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // 实时计时状态
   const [elapsedTime, setElapsedTime] = useState<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Simulator 模式状态
+  const [simulatorMode, setSimulatorMode] = useState(false);
+  const [simulatorRunning, setSimulatorRunning] = useState(false);
+  const [selectedSimulator, setSelectedSimulator] = useState<ManasimSimulator | null>(null);
+  const [simulatorModalVisible, setSimulatorModalVisible] = useState(false);
+  const [simulatorContent, setSimulatorContent] = useState(''); // Simulator 生成中的内容
+  const simulatorStopRef = useRef(false);
 
   // TTS 状态
   const [ttsEnabled, setTtsEnabled] = useState<boolean>(false);
@@ -1019,6 +1030,226 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     }
   };
 
+  // ============================================================================
+  // Simulator 模式相关函数
+  // ============================================================================
+
+  // 开启 Simulator 模式
+  const handleStartSimulator = async () => {
+    if (!selectedSimulator) {
+      // 没有选择 Simulator，打开设置弹窗
+      setSimulatorModalVisible(true);
+      return;
+    }
+
+    try {
+      const res = await simulatorApi.start(conversationId, selectedSimulator.id);
+      if (res.data.success) {
+        setSimulatorMode(true);
+        message.success(`已开启 Simulator 模式: ${res.data.data.simulatorName}`);
+        // 自动开始对话
+        runSimulatorLoop();
+      }
+    } catch (error: any) {
+      message.error(error.message || '开启 Simulator 模式失败');
+    }
+  };
+
+  // 停止 Simulator 模式
+  const handleStopSimulator = async () => {
+    simulatorStopRef.current = true;
+    setSimulatorRunning(false);
+    setSimulatorContent('');
+    
+    try {
+      await simulatorApi.stop(conversationId);
+      setSimulatorMode(false);
+      message.info('已停止 Simulator 模式');
+    } catch (error) {
+      console.error('停止 Simulator 模式失败:', error);
+    }
+  };
+
+  // 选择 Simulator
+  const handleSelectSimulator = (simulator: ManasimSimulator) => {
+    setSelectedSimulator(simulator);
+    setSimulatorModalVisible(false);
+    message.success(`已选择 Simulator: ${simulator.name}`);
+    
+    // 如果已开启模式但还没运行，自动开始
+    if (simulatorMode && !simulatorRunning) {
+      handleStartSimulator();
+    }
+  };
+
+  // Simulator 对话循环
+  const runSimulatorLoop = async () => {
+    if (simulatorRunning || !selectedSimulator) return;
+    
+    simulatorStopRef.current = false;
+    setSimulatorRunning(true);
+
+    try {
+      while (!simulatorStopRef.current) {
+        await runOneSimulatorTurn();
+        
+        // 检查是否停止
+        if (simulatorStopRef.current) break;
+        
+        // 短暂延迟，让 UI 有时间更新
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    } finally {
+      setSimulatorRunning(false);
+    }
+  };
+
+  // 执行一轮 Simulator 对话
+  const runOneSimulatorTurn = async (): Promise<void> => {
+    if (!selectedSimulator) return;
+
+    return new Promise((resolve, reject) => {
+      const url = simulatorApi.getTurnStreamUrl(conversationId);
+      
+      // 使用 fetch 进行 POST 请求（SSE）
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          simulator_id: selectedSimulator.id,
+          history_info: scenarioTmiMode === 'numeric' ? numericHistoryInfo : (tmiState?.history_info || [])
+        })
+      })
+        .then(response => {
+          const reader = response.body?.getReader();
+          if (!reader) {
+            reject(new Error('无法读取响应流'));
+            return;
+          }
+
+          const decoder = new TextDecoder();
+          let simulatorText = '';
+          let assistantText = '';
+
+          const processStream = async () => {
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                  if (line.startsWith('data: ')) {
+                    const data = line.slice(6);
+                    if (data === '[DONE]') {
+                      // 流结束，刷新消息列表
+                      loadConversation();
+                      resolve();
+                      return;
+                    }
+
+                    try {
+                      const event = JSON.parse(data);
+                      
+                      switch (event.type) {
+                        case 'simulator_start':
+                          simulatorText = '';
+                          setSimulatorContent('');
+                          break;
+                          
+                        case 'simulator_chunk':
+                          simulatorText += event.content || '';
+                          setSimulatorContent(simulatorText);
+                          break;
+                          
+                        case 'simulator_done':
+                          // Simulator 回复完成，添加消息
+                          const simMsg: DisplayMessage = {
+                            id: `sim-${Date.now()}`,
+                            conversation_id: conversationId,
+                            role: 'simulator' as any,
+                            content: simulatorText,
+                            timestamp: new Date().toISOString()
+                          };
+                          setMessages(prev => [...prev, simMsg]);
+                          setSimulatorContent('');
+                          break;
+                          
+                        case 'assistant_start':
+                          assistantText = '';
+                          // 添加等待中的 AI 消息
+                          const waitingMsg: DisplayMessage = {
+                            id: 'waiting',
+                            conversation_id: conversationId,
+                            role: 'assistant',
+                            content: '',
+                            timestamp: new Date().toISOString()
+                          };
+                          setMessages(prev => [...prev, waitingMsg]);
+                          break;
+                          
+                        case 'chunk':
+                          assistantText += event.content || '';
+                          // 更新等待中的消息内容
+                          setMessages(prev => prev.map(m => 
+                            m.id === 'waiting' ? { ...m, content: assistantText } : m
+                          ));
+                          break;
+                          
+                        case 'facilitator_done':
+                          // 更新 TMI 状态
+                          if (event.updated_tmi_state) {
+                            if (scenarioTmiMode === 'numeric') {
+                              setNumericTmiState(event.updated_tmi_state);
+                            } else {
+                              setTmiState(event.updated_tmi_state);
+                            }
+                          }
+                          break;
+                          
+                        case 'done':
+                          // AI 回复完成，更新消息 ID
+                          setMessages(prev => prev.map(m => 
+                            m.id === 'waiting' 
+                              ? { ...m, id: `msg-${Date.now()}`, cognitive_state: event.updated_tmi_state }
+                              : m
+                          ));
+                          // 更新最终 TMI 状态
+                          if (event.updated_tmi_state) {
+                            if (scenarioTmiMode === 'numeric') {
+                              setNumericTmiState(event.updated_tmi_state);
+                            } else {
+                              setTmiState(event.updated_tmi_state);
+                            }
+                          }
+                          break;
+                          
+                        case 'error':
+                          message.error(event.message || '对话出错');
+                          simulatorStopRef.current = true;
+                          reject(new Error(event.message));
+                          return;
+                      }
+                    } catch {
+                      // 忽略解析错误
+                    }
+                  }
+                }
+              }
+              resolve();
+            } catch (error) {
+              reject(error);
+            }
+          };
+
+          processStream();
+        })
+        .catch(reject);
+    });
+  };
+
   // 打开评估弹窗（先检查是否有已保存的评估）
   const handleOpenEvaluation = async () => {
     setEvaluationVisible(true);
@@ -1094,14 +1325,16 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // 渲染消息
   const renderMessage = (msg: DisplayMessage, index: number) => {
     const isUser = msg.role === 'user';
+    const isSimulator = (msg.role as string) === 'simulator';  // Simulator 生成的消息
+    const isUserSide = isUser || isSimulator;  // 用户侧（包括 simulator）
     const isWaiting = msg.id === 'waiting' || msg.id === 'processing';  // 等待中
-    const isLastAiMessage = !isUser && index === messages.length - 1 && !isWaiting;
+    const isLastAiMessage = !isUserSide && index === messages.length - 1 && !isWaiting;
     
     return (
       <div
         style={{
           display: 'flex',
-          justifyContent: isUser ? 'flex-end' : 'flex-start',
+          justifyContent: isUserSide ? 'flex-end' : 'flex-start',
           marginBottom: 16
         }}
       >
@@ -1110,17 +1343,22 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             maxWidth: '70%',
             padding: '12px 16px',
             borderRadius: 12,
-            backgroundColor: isUser ? '#722ed1' : isWaiting ? '#fff7e6' : '#f5f5f5',
-            color: isUser ? 'white' : 'inherit',
+            backgroundColor: isSimulator ? '#9254de' : isUser ? '#722ed1' : isWaiting ? '#fff7e6' : '#f5f5f5',
+            color: isUserSide ? 'white' : 'inherit',
             border: isWaiting ? '1px solid #ffd591' : 'none',
             minWidth: isWaiting ? 200 : undefined
           }}
         >
           <Space align="start">
-            {!isUser && <RobotOutlined style={{ color: isWaiting ? '#faad14' : '#722ed1' }} />}
+            {!isUserSide && <RobotOutlined style={{ color: isWaiting ? '#faad14' : '#722ed1' }} />}
             <div>
-              <Text strong style={{ color: isUser ? 'white' : isWaiting ? '#faad14' : '#722ed1' }}>
-                {isUser ? '你（领导）' : '下属'}
+              <Text strong style={{ color: isUserSide ? 'white' : isWaiting ? '#faad14' : '#722ed1' }}>
+                {isSimulator ? (
+                  <Space size={4}>
+                    <span>你（领导）</span>
+                    <Tag color="purple" style={{ margin: 0, fontSize: 10, lineHeight: '14px' }}>Simulator</Tag>
+                  </Space>
+                ) : isUser ? '你（领导）' : '下属'}
               </Text>
               
               {isWaiting && !msg.content ? (
@@ -1590,6 +1828,43 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             <Tag color="purple">ManaSim</Tag>
           </Space>
           <Space size="large">
+            {/* Simulator 模式 */}
+            <Space>
+              <Tooltip title="AI vs AI 对话模拟">
+                <Switch
+                  checked={simulatorMode}
+                  onChange={(checked) => {
+                    if (checked) {
+                      if (!selectedSimulator) {
+                        setSimulatorModalVisible(true);
+                      } else {
+                        handleStartSimulator();
+                      }
+                    } else {
+                      handleStopSimulator();
+                    }
+                  }}
+                  checkedChildren={<PlayCircleOutlined />}
+                  unCheckedChildren={<PauseCircleOutlined />}
+                  disabled={sending || regenerating}
+                />
+              </Tooltip>
+              <Text style={{ color: simulatorMode ? '#722ed1' : '#666' }}>
+                Simulator
+              </Text>
+              <Tooltip title="Simulator 设置">
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<SettingOutlined />}
+                  onClick={() => setSimulatorModalVisible(true)}
+                />
+              </Tooltip>
+              {selectedSimulator && (
+                <Tag color="purple">{selectedSimulator.name}</Tag>
+              )}
+            </Space>
+            
             <Tooltip title="V1=原版, V2=TMI状态模型, V3=优化版(2次AI调用)">
               <Space>
                 <ExperimentOutlined />
@@ -1598,6 +1873,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   value={tmiMode}
                   onChange={(value: TMIMode) => setTmiMode(value)}
                   style={{ width: 90 }}
+                  disabled={simulatorMode}
                   options={[
                     { value: 'v1', label: 'V1 原版' },
                     { value: 'v2', label: 'V2 TMI' },
@@ -1614,7 +1890,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 <Switch
                   checked={ttsEnabled}
                   onChange={setTtsEnabled}
-                  disabled={tmiMode !== 'v3'}
+                  disabled={tmiMode !== 'v3' || simulatorMode}
                   size="small"
                 />
               </Space>
@@ -1624,7 +1900,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               <Button
                 icon={<BarChartOutlined />}
                 onClick={handleOpenEvaluation}
-                disabled={messages.length < 6}
+                disabled={messages.length < 6 || simulatorRunning}
               >
                 评估
               </Button>
@@ -1650,34 +1926,93 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
 
           {/* 输入区域 */}
           <div style={{ marginTop: 16 }}>
-            <Space.Compact style={{ width: '100%' }}>
-              <TextArea
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="输入你的话..."
-                autoSize={{ minRows: 1, maxRows: 4 }}
-                onPressEnter={(e) => {
-                  if (!e.shiftKey) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-                disabled={sending}
-                style={{ flex: 1 }}
-              />
-              <Button
-                type="primary"
-                icon={<SendOutlined />}
-                onClick={handleSendMessage}
-                loading={sending}
-                style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
-              >
-                发送
-              </Button>
-            </Space.Compact>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              按 Enter 发送，Shift + Enter 换行
-            </Text>
+            {simulatorMode ? (
+              // Simulator 模式：显示状态和停止按钮
+              <div style={{ 
+                padding: 16, 
+                background: '#f9f0ff', 
+                borderRadius: 8, 
+                textAlign: 'center' 
+              }}>
+                {simulatorRunning ? (
+                  <>
+                    <Space direction="vertical" size={8}>
+                      <Space>
+                        <Spin size="small" />
+                        <Text strong style={{ color: '#722ed1' }}>
+                          Simulator 对话中...
+                        </Text>
+                      </Space>
+                      {simulatorContent && (
+                        <div style={{ 
+                          background: '#fff', 
+                          padding: 8, 
+                          borderRadius: 4,
+                          maxHeight: 60,
+                          overflow: 'auto',
+                          fontSize: 12,
+                          textAlign: 'left'
+                        }}>
+                          <Text type="secondary">[Simulator 生成中] </Text>
+                          <Text>{simulatorContent}</Text>
+                        </div>
+                      )}
+                      <Button 
+                        danger 
+                        icon={<PauseCircleOutlined />}
+                        onClick={handleStopSimulator}
+                      >
+                        停止对话
+                      </Button>
+                    </Space>
+                  </>
+                ) : (
+                  <Space direction="vertical" size={8}>
+                    <Text type="secondary">Simulator 模式已开启</Text>
+                    <Button 
+                      type="primary"
+                      icon={<PlayCircleOutlined />}
+                      onClick={runSimulatorLoop}
+                      style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
+                    >
+                      开始对话
+                    </Button>
+                  </Space>
+                )}
+              </div>
+            ) : (
+              // 正常模式：显示输入框
+              <>
+                <Space.Compact style={{ width: '100%' }}>
+                  <TextArea
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder="输入你的话..."
+                    autoSize={{ minRows: 1, maxRows: 4 }}
+                    onPressEnter={(e) => {
+                      if (!e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                    disabled={sending}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined />}
+                    onClick={handleSendMessage}
+                    loading={sending}
+                    style={{ backgroundColor: '#722ed1', borderColor: '#722ed1' }}
+                  >
+                    发送
+                  </Button>
+                </Space.Compact>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  按 Enter 发送，Shift + Enter 换行
+                </Text>
+              </>
+            )}
           </div>
         </Card>
 
@@ -1736,6 +2071,14 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         onClose={handleCloseEvaluation}
         onRetry={handleRetry}
         onRegenerate={handleRegenerateEvaluation}
+      />
+
+      {/* Simulator 设置弹窗 */}
+      <ManasimSimulatorModal
+        visible={simulatorModalVisible}
+        selectedId={selectedSimulator?.id || null}
+        onSelect={handleSelectSimulator}
+        onCancel={() => setSimulatorModalVisible(false)}
       />
     </div>
   );

@@ -547,13 +547,91 @@ export const evaluationApi = {
     )
 };
 
+// ============================================================================
+// Simulator API
+// ============================================================================
+
+export interface ManasimSimulator {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const simulatorApi = {
+  /**
+   * 获取所有 Simulator
+   */
+  getAll: () =>
+    api.get<{ success: boolean; data: ManasimSimulator[] }>('/simulators'),
+
+  /**
+   * 获取所有启用的 Simulator
+   */
+  getActive: () =>
+    api.get<{ success: boolean; data: ManasimSimulator[] }>('/simulators/active'),
+
+  /**
+   * 获取单个 Simulator
+   */
+  getById: (id: string) =>
+    api.get<{ success: boolean; data: ManasimSimulator }>(`/simulators/${id}`),
+
+  /**
+   * 创建 Simulator
+   */
+  create: (data: { name: string; description?: string; system_prompt: string; model?: string }) =>
+    api.post<{ success: boolean; data: ManasimSimulator }>('/simulators', data),
+
+  /**
+   * 更新 Simulator
+   */
+  update: (id: string, data: Partial<ManasimSimulator>) =>
+    api.put<{ success: boolean; data: ManasimSimulator }>(`/simulators/${id}`, data),
+
+  /**
+   * 删除 Simulator
+   */
+  delete: (id: string) =>
+    api.delete<{ success: boolean; message: string }>(`/simulators/${id}`),
+
+  /**
+   * 开启 Simulator 模式
+   */
+  start: (conversationId: string, simulatorId: string) =>
+    api.post<{ success: boolean; data: { firstMessage: string; simulatorName: string } }>(
+      `/simulators/conversation/${conversationId}/start`,
+      { simulator_id: simulatorId }
+    ),
+
+  /**
+   * 停止 Simulator 模式
+   */
+  stop: (conversationId: string) =>
+    api.post<{ success: boolean; message: string }>(
+      `/simulators/conversation/${conversationId}/stop`
+    ),
+
+  /**
+   * 执行一轮对话（流式）- 返回 EventSource URL
+   */
+  getTurnStreamUrl: (conversationId: string) =>
+    `${getApiBase()}/api/manasim/simulators/conversation/${conversationId}/turn`
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
   conversations: conversationApi,
   prompts: promptApi,
   capabilities: capabilityApi,
-  evaluations: evaluationApi
+  evaluations: evaluationApi,
+  simulators: simulatorApi
 };
 
 

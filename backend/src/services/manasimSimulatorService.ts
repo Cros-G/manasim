@@ -1,0 +1,432 @@
+/**
+ * ManaSim Simulator 服务
+ * 
+ * 负责 Simulator 的 CRUD 操作和对话逻辑
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import OpenAI from 'openai';
+import { db } from '../models/database';
+import { manasimScenarioService } from './manasimScenarioService';
+import { manasimConversationService } from './manasimConversationService';
+
+// 创建 OpenAI 客户端（兼容阿里云通义千问）
+const openai = new OpenAI({
+  apiKey: process.env['DASHSCOPE_API_KEY'] || process.env['OPENAI_API_KEY'],
+  baseURL: process.env['OPENAI_BASE_URL'] || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+});
+
+// ============================================================================
+// 类型定义
+// ============================================================================
+
+export interface ManasimSimulator {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface ManasimSimulatorRow {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  sort_order: number;
+  is_active: number; // SQLite boolean
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateSimulatorRequest {
+  name: string;
+  description?: string;
+  system_prompt: string;
+  model?: string;
+}
+
+export interface UpdateSimulatorRequest {
+  name?: string;
+  description?: string;
+  system_prompt?: string;
+  model?: string;
+  is_active?: boolean;
+}
+
+// ============================================================================
+// Service 实现
+// ============================================================================
+
+class ManasimSimulatorService {
+  /**
+   * 获取所有 Simulator
+   */
+  async getAllSimulators(): Promise<ManasimSimulator[]> {
+    const rows = await db.all<ManasimSimulatorRow>(
+      'SELECT * FROM manasim_simulators ORDER BY sort_order ASC, created_at ASC'
+    );
+    return rows.map(this.mapRow);
+  }
+
+  /**
+   * 获取所有启用的 Simulator
+   */
+  async getActiveSimulators(): Promise<ManasimSimulator[]> {
+    const rows = await db.all<ManasimSimulatorRow>(
+      'SELECT * FROM manasim_simulators WHERE is_active = 1 ORDER BY sort_order ASC, created_at ASC'
+    );
+    return rows.map(this.mapRow);
+  }
+
+  /**
+   * 获取单个 Simulator
+   */
+  async getSimulatorById(id: string): Promise<ManasimSimulator | null> {
+    const row = await db.get<ManasimSimulatorRow>(
+      'SELECT * FROM manasim_simulators WHERE id = ?',
+      [id]
+    );
+    return row ? this.mapRow(row) : null;
+  }
+
+  /**
+   * 创建 Simulator
+   */
+  async createSimulator(data: CreateSimulatorRequest): Promise<ManasimSimulator> {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+
+    // 获取最大 sort_order
+    const maxOrder = await db.get<{ max_order: number | null }>(
+      'SELECT MAX(sort_order) as max_order FROM manasim_simulators'
+    );
+    const sortOrder = (maxOrder?.max_order ?? -1) + 1;
+
+    await db.run(
+      `INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      [
+        id,
+        data.name,
+        data.description || null,
+        data.system_prompt,
+        data.model || 'qwen-plus',
+        sortOrder,
+        now,
+        now
+      ]
+    );
+
+    return {
+      id,
+      name: data.name,
+      description: data.description || null,
+      system_prompt: data.system_prompt,
+      model: data.model || 'qwen-plus',
+      sort_order: sortOrder,
+      is_active: true,
+      created_at: new Date(now),
+      updated_at: new Date(now)
+    };
+  }
+
+  /**
+   * 更新 Simulator
+   */
+  async updateSimulator(id: string, data: UpdateSimulatorRequest): Promise<ManasimSimulator | null> {
+    const existing = await this.getSimulatorById(id);
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const updates: string[] = [];
+    const params: any[] = [];
+
+    if (data.name !== undefined) {
+      updates.push('name = ?');
+      params.push(data.name);
+    }
+    if (data.description !== undefined) {
+      updates.push('description = ?');
+      params.push(data.description);
+    }
+    if (data.system_prompt !== undefined) {
+      updates.push('system_prompt = ?');
+      params.push(data.system_prompt);
+    }
+    if (data.model !== undefined) {
+      updates.push('model = ?');
+      params.push(data.model);
+    }
+    if (data.is_active !== undefined) {
+      updates.push('is_active = ?');
+      params.push(data.is_active ? 1 : 0);
+    }
+
+    if (updates.length === 0) {
+      return existing;
+    }
+
+    updates.push('updated_at = ?');
+    params.push(now);
+    params.push(id);
+
+    await db.run(
+      `UPDATE manasim_simulators SET ${updates.join(', ')} WHERE id = ?`,
+      params
+    );
+
+    return this.getSimulatorById(id);
+  }
+
+  /**
+   * 删除 Simulator
+   */
+  async deleteSimulator(id: string): Promise<boolean> {
+    // 先检查是否存在
+    const existing = await this.getSimulatorById(id);
+    if (!existing) return false;
+
+    await db.run(
+      'DELETE FROM manasim_simulators WHERE id = ?',
+      [id]
+    );
+    return true;
+  }
+
+  /**
+   * 更新排序
+   */
+  async updateSortOrder(orderedIds: string[]): Promise<void> {
+    for (let i = 0; i < orderedIds.length; i++) {
+      await db.run(
+        'UPDATE manasim_simulators SET sort_order = ? WHERE id = ?',
+        [i, orderedIds[i]]
+      );
+    }
+  }
+
+  // ============================================================================
+  // Simulator 对话逻辑
+  // ============================================================================
+
+  /**
+   * 开启 Simulator 模式
+   * 返回 AI 下属的 first_line，并标记对话为 Simulator 模式
+   */
+  async startSimulatorMode(
+    conversationId: string,
+    simulatorId: string
+  ): Promise<{ firstMessage: string; simulatorName: string }> {
+    // 1. 验证 Simulator 存在
+    const simulator = await this.getSimulatorById(simulatorId);
+    if (!simulator) {
+      throw new Error('Simulator 不存在');
+    }
+
+    // 2. 获取对话信息
+    const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
+    
+    // 3. 标记对话为 Simulator 模式
+    await db.run(
+      'UPDATE manasim_conversations SET is_simulator_mode = 1, simulator_id = ?, updated_at = ? WHERE id = ?',
+      [simulatorId, new Date().toISOString(), conversationId]
+    );
+
+    // 4. 获取 first_line（如果没有消息，获取场景的 first_line）
+    let firstMessage = '';
+    if (messages.length === 0) {
+      const { partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+      firstMessage = partner?.first_line || '';
+    } else {
+      // 如果已有消息，返回最后一条 assistant 消息
+      const lastAssistantMsg = [...messages].reverse().find(m => m.role === 'assistant');
+      firstMessage = lastAssistantMsg?.content || '';
+    }
+
+    return {
+      firstMessage,
+      simulatorName: simulator.name
+    };
+  }
+
+  /**
+   * 停止 Simulator 模式
+   */
+  async stopSimulatorMode(conversationId: string): Promise<void> {
+    await db.run(
+      'UPDATE manasim_conversations SET is_simulator_mode = 0, updated_at = ? WHERE id = ?',
+      [new Date().toISOString(), conversationId]
+    );
+  }
+
+  /**
+   * 执行一轮 Simulator 对话（流式）
+   * 1. Simulator LLM 生成回复
+   * 2. 保存 Simulator 消息
+   * 3. AI 下属 LLM 生成回复（流式）
+   * 4. 保存 AI 下属消息
+   */
+  async *runSimulatorTurn(
+    conversationId: string,
+    simulatorId: string,
+    historyInfo: string[] = []
+  ): AsyncGenerator<{
+    type: 'simulator_start' | 'simulator_chunk' | 'simulator_done' | 'assistant_start' | 'chunk' | 'facilitator_done' | 'info_extracted' | 'done' | 'error';
+    content?: string;
+    facilitator_output?: any;
+    updated_tmi_state?: any;
+    new_info?: string[];
+    model_used?: string;
+    message?: string;
+  }> {
+    console.log('🤖 [Simulator] 开始一轮对话');
+
+    try {
+      // 1. 获取 Simulator 配置
+      const simulator = await this.getSimulatorById(simulatorId);
+      if (!simulator) {
+        throw new Error('Simulator 不存在');
+      }
+
+      // 2. 获取对话和场景信息
+      const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
+      const { scenario } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+
+      // 3. 构建 Simulator 的对话历史
+      // 注意：simulator 和 user 的消息都是"领导"（学员）视角
+      const dialogHistory = messages
+        .map(m => {
+          // user 和 simulator 都是学员，显示为"领导"
+          const role = (m.role === 'user' || (m.role as string) === 'simulator') ? '领导' : '下属';
+          return `${role}: ${m.content}`;
+        })
+        .join('\n');
+
+      // 4. 渲染 Simulator 提示词
+      const renderedPrompt = this.renderSimulatorPrompt(
+        simulator.system_prompt,
+        scenario?.background || '',
+        scenario?.learner_goal || '',
+        dialogHistory
+      );
+
+      // 5. 流式调用 Simulator LLM
+      console.log('📝 [Simulator] 生成 Simulator 回复...');
+      yield { type: 'simulator_start' };
+
+      let simulatorReply = '';
+      const simulatorStream = await openai.chat.completions.create({
+        model: simulator.model,
+        messages: [
+          { role: 'system', content: renderedPrompt },
+          { role: 'user', content: '请生成你的下一句回复。' }
+        ],
+        stream: true
+      });
+
+      for await (const chunk of simulatorStream) {
+        const content = chunk.choices[0]?.delta?.content || '';
+        if (content) {
+          simulatorReply += content;
+          yield { type: 'simulator_chunk', content };
+        }
+      }
+
+      console.log('✅ [Simulator] Simulator 回复生成完成:', simulatorReply.substring(0, 50));
+      yield { type: 'simulator_done', content: simulatorReply };
+
+      // 6. 保存 Simulator 消息（role = 'simulator'）
+      await this.saveSimulatorMessage(conversationId, simulatorReply);
+
+      // 7. 调用 AI 下属（复用现有的流式处理）
+      console.log('📝 [Simulator] 生成 AI 下属回复...');
+      yield { type: 'assistant_start' };
+
+      // 使用现有的 V3 流式处理
+      const aiStream = manasimConversationService.streamMessageV3(
+        conversationId,
+        simulatorReply,  // Simulator 的回复作为用户输入
+        undefined,       // 使用默认模型
+        historyInfo
+      );
+
+      for await (const event of aiStream) {
+        yield event;
+      }
+
+      console.log('🎉 [Simulator] 一轮对话完成');
+    } catch (error) {
+      console.error('[Simulator] 对话失败:', error);
+      yield {
+        type: 'error',
+        message: error instanceof Error ? error.message : '对话失败'
+      };
+    }
+  }
+
+  /**
+   * 保存 Simulator 消息
+   */
+  private async saveSimulatorMessage(
+    conversationId: string,
+    content: string
+  ): Promise<void> {
+    const messageId = uuidv4();
+    const now = new Date().toISOString();
+
+    await db.run(
+      `INSERT INTO manasim_messages 
+       (id, conversation_id, role, content, timestamp)
+       VALUES (?, ?, 'simulator', ?, ?)`,
+      [messageId, conversationId, content, now]
+    );
+
+    // 更新对话的 updated_at
+    await db.run(
+      'UPDATE manasim_conversations SET updated_at = ? WHERE id = ?',
+      [now, conversationId]
+    );
+  }
+
+  /**
+   * 渲染 Simulator 提示词
+   */
+  private renderSimulatorPrompt(
+    template: string,
+    background: string,
+    learnerGoal: string,
+    dialogHistory: string
+  ): string {
+    return template
+      .replace(/\{\{background\}\}/g, background)
+      .replace(/\{\{learner_goal\}\}/g, learnerGoal)
+      .replace(/\{\{dialog_history\}\}/g, dialogHistory);
+  }
+
+  // ============================================================================
+  // 辅助方法
+  // ============================================================================
+
+  private mapRow(row: ManasimSimulatorRow): ManasimSimulator {
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      system_prompt: row.system_prompt,
+      model: row.model,
+      sort_order: row.sort_order,
+      is_active: row.is_active === 1,
+      created_at: new Date(row.created_at),
+      updated_at: new Date(row.updated_at)
+    };
+  }
+}
+
+export const manasimSimulatorService = new ManasimSimulatorService();
+
