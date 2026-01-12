@@ -1108,6 +1108,9 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   const runOneSimulatorTurn = async (): Promise<void> => {
     if (!selectedSimulator) return;
 
+    // 开始计时
+    startTimer();
+
     return new Promise((resolve, reject) => {
       const url = simulatorApi.getTurnStreamUrl(conversationId);
       
@@ -1123,6 +1126,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         .then(response => {
           const reader = response.body?.getReader();
           if (!reader) {
+            stopTimer();
             reject(new Error('无法读取响应流'));
             return;
           }
@@ -1144,8 +1148,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   if (line.startsWith('data: ')) {
                     const data = line.slice(6);
                     if (data === '[DONE]') {
-                      // 流结束，刷新消息列表
-                      loadConversation();
+                      // 流结束，停止计时
+                      stopTimer();
+                      // 滚动到底部
+                      setTimeout(scrollToBottom, 100);
                       resolve();
                       return;
                     }
@@ -1162,6 +1168,8 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                         case 'simulator_chunk':
                           simulatorText += event.content || '';
                           setSimulatorContent(simulatorText);
+                          // 滚动到底部
+                          scrollToBottom();
                           break;
                           
                         case 'simulator_done':
@@ -1202,15 +1210,44 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                           // 更新 TMI 状态
                           if (event.updated_tmi_state) {
                             if (scenarioTmiMode === 'numeric') {
-                              setNumericTmiState(event.updated_tmi_state);
+                              // 数值式 TMI：更新 numericTmiState
+                              const numericState = event.updated_tmi_state as NumericTMIState;
+                              setNumericTmiState({
+                                trust: numericState.trust,
+                                mindset: numericState.mindset,
+                                interest: numericState.interest
+                              });
+                              // 🔥 关键：从 facilitator_output.tmi_behavior_driver.tmi_update 提取 reasons
+                              const tmiUpdate = event.facilitator_output?.tmi_behavior_driver?.tmi_update;
+                              if (tmiUpdate) {
+                                setNumericTmiReasons(prev => ({
+                                  trust: tmiUpdate.trust?.reason || prev?.trust || '',
+                                  mindset: tmiUpdate.mindset?.reason || prev?.mindset || '',
+                                  interest: tmiUpdate.interest?.reason || prev?.interest || ''
+                                }));
+                                console.log('[Simulator] 更新数值式 TMI reasons:', tmiUpdate);
+                              }
+                              // 更新累积信息
+                              if (event.new_info && event.new_info.length > 0) {
+                                setNumericHistoryInfo(prev => [...prev, ...event.new_info]);
+                              }
                             } else {
-                              setTmiState(event.updated_tmi_state);
+                              // 语义式 TMI：更新 tmiState + 合并新提取的信息
+                              setTmiState(prev => {
+                                const preserved = prev?.history_info || [];
+                                const newInfo = event.new_info || [];
+                                const merged = [...preserved, ...newInfo];
+                                return {
+                                  ...event.updated_tmi_state,
+                                  history_info: merged
+                                };
+                              });
                             }
                           }
                           break;
                           
                         case 'done':
-                          // AI 回复完成，更新消息 ID
+                          // AI 回复完成，更新消息 ID 和 cognitive_state
                           setMessages(prev => prev.map(m => 
                             m.id === 'waiting' 
                               ? { ...m, id: `msg-${Date.now()}`, cognitive_state: event.updated_tmi_state }
@@ -1220,6 +1257,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                           if (event.updated_tmi_state) {
                             if (scenarioTmiMode === 'numeric') {
                               setNumericTmiState(event.updated_tmi_state);
+                              // 更新累积信息
+                              if (event.updated_tmi_state.history_info) {
+                                setNumericHistoryInfo(event.updated_tmi_state.history_info);
+                              }
                             } else {
                               setTmiState(event.updated_tmi_state);
                             }
@@ -1227,6 +1268,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                           break;
                           
                         case 'error':
+                          stopTimer();
                           message.error(event.message || '对话出错');
                           simulatorStopRef.current = true;
                           reject(new Error(event.message));
@@ -1238,15 +1280,20 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   }
                 }
               }
+              stopTimer();
               resolve();
             } catch (error) {
+              stopTimer();
               reject(error);
             }
           };
 
           processStream();
         })
-        .catch(reject);
+        .catch(err => {
+          stopTimer();
+          reject(err);
+        });
     });
   };
 

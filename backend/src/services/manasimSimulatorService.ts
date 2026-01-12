@@ -12,7 +12,7 @@ import { manasimConversationService } from './manasimConversationService';
 
 // 创建 OpenAI 客户端（兼容阿里云通义千问）
 const openai = new OpenAI({
-  apiKey: process.env['DASHSCOPE_API_KEY'] || process.env['OPENAI_API_KEY'],
+  apiKey: process.env['ALI_API_KEY'] || process.env['DASHSCOPE_API_KEY'] || process.env['OPENAI_API_KEY'],
   baseURL: process.env['OPENAI_BASE_URL'] || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
 });
 
