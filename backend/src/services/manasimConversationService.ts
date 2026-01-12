@@ -346,9 +346,9 @@ class ManasimConversationService {
   /**
    * 格式化对话历史
    */
-  formatDialogHistory(messages: { role: 'user' | 'assistant'; content: string }[]): string {
+  formatDialogHistory(messages: { role: 'user' | 'assistant' | 'simulator'; content: string }[]): string {
     return messages
-      .map(m => `${m.role === 'user' ? '领导' : '下属'}: ${m.content}`)
+      .map(m => `${m.role === 'assistant' ? '下属' : '领导'}: ${m.content}`)
       .join('\n');
   }
 
