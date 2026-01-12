@@ -223,12 +223,23 @@ fi
 
 # 执行迁移 065: messages 表 role 约束添加 simulator
 echo "📦 执行迁移 065: Messages role 约束更新..."
-has_simulator_role=$(sqlite3 chatbot.db ".schema manasim_messages" 2>/dev/null | grep -c "'simulator'")
-if [ "$has_simulator_role" -eq 0 ]; then
-    sqlite3 chatbot.db < migrations/065_add_simulator_role_to_messages.sql 2>&1 || true
-    echo "   ✅ 完成"
+
+# 先检查表结构是否损坏（错误的迁移会产生 metadata 字段而没有 cognitive_state）
+has_metadata=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_messages);" 2>/dev/null | grep -c "metadata")
+has_cognitive_state=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_messages);" 2>/dev/null | grep -c "cognitive_state")
+
+if [ "$has_metadata" -gt 0 ] && [ "$has_cognitive_state" -eq 0 ]; then
+    echo "   ⚠️ 检测到表结构损坏，正在修复..."
+    sqlite3 chatbot.db < fix_065_migration.sql 2>&1 || true
+    echo "   ✅ 表结构已修复"
 else
-    echo "   ⏭️ 已执行过，跳过"
+    has_simulator_role=$(sqlite3 chatbot.db ".schema manasim_messages" 2>/dev/null | grep -c "'simulator'")
+    if [ "$has_simulator_role" -eq 0 ]; then
+        sqlite3 chatbot.db < migrations/065_add_simulator_role_to_messages.sql 2>&1 || true
+        echo "   ✅ 完成"
+    else
+        echo "   ⏭️ 已执行过，跳过"
+    fi
 fi
 
 # 验证

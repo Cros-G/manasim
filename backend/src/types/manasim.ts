@@ -211,6 +211,8 @@ export interface ManasimConversation {
   name: string;
   scenario_id: string;
   cognitive_state: ManasimCognitiveState;
+  is_simulator_mode?: boolean;  // 是否为 Simulator 模式
+  simulator_id?: string | null; // 使用的 Simulator ID
   created_at: Date;
   updated_at: Date;
 }
@@ -221,7 +223,7 @@ export interface ManasimConversation {
 export interface ManasimMessage {
   id: string;
   conversation_id: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'simulator';  // 添加 simulator 角色
   content: string;
   cognitive_state?: ManasimCognitiveState | undefined;  // 该轮认知状态快照
   facilitator_output?: ManasimFacilitatorOutput | undefined;  // Facilitator 输出
@@ -399,6 +401,8 @@ export interface ManasimConversationRow {
   name: string;
   scenario_id: string;
   cognitive_state: string;  // JSON
+  is_simulator_mode: number;  // 0 或 1
+  simulator_id: string | null;
   created_at: string;
   updated_at: string;
 }

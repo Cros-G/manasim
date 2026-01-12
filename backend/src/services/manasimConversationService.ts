@@ -433,6 +433,8 @@ class ManasimConversationService {
       name: row.name,
       scenario_id: row.scenario_id,
       cognitive_state: cognitiveState,
+      is_simulator_mode: row.is_simulator_mode === 1,
+      simulator_id: row.simulator_id,
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)
     };
@@ -464,7 +466,7 @@ class ManasimConversationService {
     return {
       id: row.id,
       conversation_id: row.conversation_id,
-      role: row.role as 'user' | 'assistant',
+      role: row.role as 'user' | 'assistant' | 'simulator',
       content: row.content,
       cognitive_state: cognitiveState,
       facilitator_output: facilitatorOutput,
