@@ -193,6 +193,44 @@ else
     echo "   ⏭️ 已包含新变量，跳过"
 fi
 
+# 执行迁移 063: 场景添加角色名称字段
+echo "📦 执行迁移 063: 场景角色名称字段..."
+has_role_name=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_scenarios);" 2>/dev/null | grep -c "learner_role_name")
+if [ "$has_role_name" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/063_add_role_name_to_scenes.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 064: Simulator 模式表和字段
+echo "📦 执行迁移 064: Simulator 模式..."
+has_simulators=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_simulators';" 2>/dev/null)
+if [ "$has_simulators" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/064_create_simulators_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    # 检查 conversations 表是否有 simulator 字段
+    has_sim_mode=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_conversations);" 2>/dev/null | grep -c "is_simulator_mode")
+    if [ "$has_sim_mode" -eq 0 ]; then
+        sqlite3 chatbot.db "ALTER TABLE manasim_conversations ADD COLUMN is_simulator_mode INTEGER DEFAULT 0;" 2>&1 || true
+        sqlite3 chatbot.db "ALTER TABLE manasim_conversations ADD COLUMN simulator_id TEXT REFERENCES manasim_simulators(id);" 2>&1 || true
+        echo "   ✅ 添加 conversations 字段"
+    else
+        echo "   ⏭️ 已执行过，跳过"
+    fi
+fi
+
+# 执行迁移 065: messages 表 role 约束添加 simulator
+echo "📦 执行迁移 065: Messages role 约束更新..."
+has_simulator_role=$(sqlite3 chatbot.db ".schema manasim_messages" 2>/dev/null | grep -c "'simulator'")
+if [ "$has_simulator_role" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/065_add_simulator_role_to_messages.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -219,6 +257,22 @@ if [ "$result3" -gt 0 ]; then
     echo "   ✅ manasim_prompts.sort_order 字段存在"
 else
     echo "   ❌ manasim_prompts.sort_order 字段不存在"
+fi
+
+# 检查 simulators 表
+result4=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_simulators';" 2>/dev/null)
+if [ "$result4" -gt 0 ]; then
+    echo "   ✅ manasim_simulators 表存在"
+else
+    echo "   ❌ manasim_simulators 表不存在"
+fi
+
+# 检查 messages role 约束
+result5=$(sqlite3 chatbot.db ".schema manasim_messages" 2>/dev/null | grep -c "'simulator'")
+if [ "$result5" -gt 0 ]; then
+    echo "   ✅ manasim_messages.role 支持 simulator"
+else
+    echo "   ❌ manasim_messages.role 不支持 simulator"
 fi
 
 echo ""
