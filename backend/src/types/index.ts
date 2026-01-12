@@ -24,6 +24,7 @@ export interface Scene {
   
   // 场景基础信息
   roleInfo?: string;                    // 角色信息（文本）
+  roleName?: string;                    // 角色名称（用于提示词中的 {{roleName}} 变量）
   visitGoal?: string;                   // 拜访目标（经典版）/ 投诉背景（H版）
   time?: string;                        // 对话时长（文本格式，如 "30分钟"、"1小时" 等）
   
@@ -460,6 +461,7 @@ export interface SceneCreateRequest {
   
   // 新增的四个字段
   roleInfo?: string;                    // 角色信息（文本）
+  roleName?: string;                    // 角色名称（用于提示词中的 {{roleName}} 变量）
   keyMessages?: string[];               // 经典版: 待传递的关键信息 / H版: 核心诉求
   objectionQA?: ObjectionQAPair[];      // 经典版: 异议信息 / H版: 升级话术
   visitGoal?: string;                   // 经典版: 拜访目标 / H版: 投诉背景
@@ -568,6 +570,7 @@ export interface SceneRow {
   description: string;
   variant?: string;                      // 场景版本：classic=销售场景, h=投诉/骚扰场景
   role_info?: string;                    // 角色信息（文本）
+  role_name?: string;                    // 角色名称（用于提示词中的 {{roleName}} 变量）
   key_messages?: string;                 // 待传递的关键信息（JSON数组字符串）
   objection_qa?: string;                 // 异议信息（JSON对象数组字符串）
   visit_goal?: string;                   // 拜访目标

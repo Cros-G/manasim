@@ -466,6 +466,21 @@ export const capabilityApi = {
   updateOrder: (orderedIds: string[]) =>
     api.put<{ success: boolean; message: string }>('/capabilities/reorder', { ids: orderedIds }),
 
+  /**
+   * 导出所有能力框架
+   */
+  export: () =>
+    api.get<{ success: boolean; data: any[] }>('/capabilities/export'),
+
+  /**
+   * 导入能力框架
+   */
+  import: (capabilities: any[]) =>
+    api.post<{ success: boolean; imported: number; updated: number; errors?: string[] }>(
+      '/capabilities/import', 
+      { capabilities }
+    ),
+
   // ----- 子能力 -----
 
   /**

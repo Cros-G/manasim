@@ -80,6 +80,7 @@ class MAConversationService {
         currentPsychState: currentMentalState,
         scene: {
           role_info: scene.roleInfo,
+          role_name: scene.roleName,
           name: scene.name,
           detailed_background: scene.roleInfo || '',
           dialog_procedure: dialogProcedure,
@@ -137,7 +138,7 @@ class MAConversationService {
       console.log('📍 [MA] Facilitator 阶段开始 (Single-F)');
       
       const facilitatorInput: FacilitatorInputVariables = {
-        roleName: this.extractRoleName(scene.roleInfo || ''),
+        roleName: this.getRoleName(scene),
         detailedBackground: scene.roleInfo || '',
         goal: scene.visitGoal || '',
         timeSet: scene.time || '30分钟',
@@ -184,7 +185,7 @@ class MAConversationService {
     const keyMessages = this.formatKeyMessagesForCustomer(scene);
     
     const customerInput: CustomerInputVariables = {
-      roleName: this.extractRoleName(scene.roleInfo || ''),
+      roleName: this.getRoleName(scene),
       detailedBackground: scene.roleInfo || '',
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,
@@ -533,7 +534,21 @@ class MAConversationService {
   }
 
   /**
-   * 从角色信息中提取角色名称
+   * 获取角色名称
+   * 优先使用场景中设置的 roleName，否则从 roleInfo 中提取，最后返回默认值
+   */
+  private getRoleName(scene: Scene): string {
+    // 优先使用场景中直接设置的 roleName
+    if (scene.roleName) {
+      return scene.roleName;
+    }
+    
+    // 回退：尝试从 roleInfo 中提取称呼
+    return this.extractRoleName(scene.roleInfo || '');
+  }
+
+  /**
+   * 从角色信息中提取角色名称（回退方法）
    */
   private extractRoleName(roleInfo: string): string {
     // 尝试从角色信息中提取称呼
@@ -861,6 +876,7 @@ class MAConversationService {
           id: scene.id,
           name: scene.name,
           role_info: scene.roleInfo,
+          role_name: scene.roleName,
           detailed_background: scene.roleInfo,
           dialog_procedure: dialogProcedure,
           ending_sign: scene.ending_sign
@@ -902,7 +918,7 @@ class MAConversationService {
     } else {
       // ============ Single-Facilitator 模式（原有逻辑） ============
       const facilitatorInput: FacilitatorInputVariables = {
-        roleName: this.extractRoleName(scene.roleInfo || ''),
+        roleName: this.getRoleName(scene),
         detailedBackground: scene.roleInfo || '',
         goal: scene.visitGoal || '',
         timeSet: scene.time || '30分钟',
@@ -943,7 +959,7 @@ class MAConversationService {
     const keyMessagesForCustomer = this.formatKeyMessagesForCustomer(scene);
     
     const customerInput: CustomerInputVariables = {
-      roleName: this.extractRoleName(scene.roleInfo || ''),
+      roleName: this.getRoleName(scene),
       detailedBackground: scene.roleInfo || '',
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,

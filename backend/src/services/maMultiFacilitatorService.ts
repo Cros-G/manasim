@@ -47,9 +47,9 @@ class MAMultiFacilitatorService {
         previousTrust = context.currentPsychState?.customerState?.trust || { score: 3, progressSummary: '' };
       }
       
-      // 渲染提示词
+      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
       systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
-        roleName: context.scene.role_info || context.scene.name,
+        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
         previousTrust: JSON.stringify(previousTrust, null, 2)
       });
@@ -147,9 +147,9 @@ class MAMultiFacilitatorService {
       // 获取提示词模板
       const promptConfig = await maPromptService.getPromptByType('facilitator_stage');
       
-      // 渲染提示词
+      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
       systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
-        roleName: context.scene.role_info || context.scene.name,
+        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
         dialogProcedure: context.scene.dialog_procedure || '',
         endingSign: context.scene.ending_sign || ''
@@ -255,9 +255,9 @@ class MAMultiFacilitatorService {
       // 获取提示词模板
       const promptConfig = await maPromptService.getPromptByType('facilitator_state');
       
-      // 渲染提示词
+      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
       systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
-        roleName: context.scene.role_info || context.scene.name,
+        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
         previousMentalState: JSON.stringify(context.currentPsychState, null, 2)
       });

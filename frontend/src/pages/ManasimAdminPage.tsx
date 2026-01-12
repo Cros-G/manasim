@@ -1145,10 +1145,11 @@ const ScenarioManagement: React.FC = () => {
                             background: '#f5f5f5', 
                             padding: 8, 
                             borderRadius: 4,
-                            maxHeight: 120,
+                            maxHeight: 150,
                             overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.5
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
                           }}>
                             {detailScenario.background}
                           </div>
@@ -1159,10 +1160,11 @@ const ScenarioManagement: React.FC = () => {
                             background: '#fff7e6', 
                             padding: 8, 
                             borderRadius: 4,
-                            maxHeight: 120,
+                            maxHeight: 150,
                             overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.5
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
                           }}>
                             {detailScenario.background_thirdperson || <Text type="secondary">未设置</Text>}
                           </div>
@@ -1174,26 +1176,41 @@ const ScenarioManagement: React.FC = () => {
                             padding: 8, 
                             borderRadius: 4,
                             fontSize: 12,
-                            lineHeight: 1.5
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
                           }}>
                             {detailScenario.learner_goal}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
-                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                          <div style={{ 
+                            fontSize: 12, 
+                            whiteSpace: 'pre-wrap', 
+                            lineHeight: 1.6,
+                            background: '#f9f0ff',
+                            padding: 8,
+                            borderRadius: 4
+                          }}>
                             {detailScenario.key_strategies || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>考点</Text>
-                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                          <div style={{ 
+                            fontSize: 12, 
+                            whiteSpace: 'pre-wrap', 
+                            lineHeight: 1.6,
+                            background: '#fff0f6',
+                            padding: 8,
+                            borderRadius: 4
+                          }}>
                             {detailScenario.key_points || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
-                          <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic' }}>
+                          <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
                             {detailScenario.ai_partner_intro || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
@@ -1363,10 +1380,11 @@ const ScenarioManagement: React.FC = () => {
                             background: '#f5f5f5', 
                             padding: 8, 
                             borderRadius: 4,
-                            maxHeight: 100,
+                            maxHeight: 120,
                             overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.5
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
                           }}>
                             {detailPartner.bio}
                           </div>
@@ -1377,19 +1395,22 @@ const ScenarioManagement: React.FC = () => {
                             background: '#fff7e6', 
                             padding: 8, 
                             borderRadius: 4,
+                            maxHeight: 120,
+                            overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.5
+                            lineHeight: 1.6,
+                            whiteSpace: 'pre-wrap'
                           }}>
                             {detailPartner.hidden_info || <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>语言风格</Text>
-                          <div style={{ fontSize: 12 }}>{detailPartner.verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
+                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{detailPartner.verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>非语言表达风格</Text>
-                          <div style={{ fontSize: 12 }}>{detailPartner.non_verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
+                          <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{detailPartner.non_verbal_language_styles || <Text type="secondary">未设置</Text>}</div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>开场白</Text>
@@ -1399,7 +1420,9 @@ const ScenarioManagement: React.FC = () => {
                             color: '#555',
                             background: '#f6ffed',
                             padding: 8,
-                            borderRadius: 4
+                            borderRadius: 4,
+                            whiteSpace: 'pre-wrap',
+                            lineHeight: 1.6
                           }}>
                             "{detailPartner.first_line}"
                           </div>
@@ -2610,7 +2633,7 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
       { name: 'interest_increase_direction', description: 'Interest 加分方向', source: 'scenario.numeric_tmi_definition.interest.increase_direction', example: '看到个人收益或成长时' },
       { name: 'interest_decrease_direction', description: 'Interest 减分方向', source: 'scenario.numeric_tmi_definition.interest.decrease_direction', example: '只看到付出没有回报时' },
       { name: 'interest_score_5_criteria', description: 'Interest 满分标准', source: 'scenario.numeric_tmi_definition.interest.score_5_criteria', example: '充满热情，主动投入' },
-      { name: 'interest_score_1_criteria', description: 'Interest 1分标准', source: 'scenario.numeric_tmi_definition.interest.score_1_criteria', example: '完全不感兴趣，抗拒' },
+      { name: 'interest_score_1_criteria', description: 'Interest 1分标准', source: 'scenario.numeric_tmi_definition.interest.score_1_criteria', example: '完全看不到利益，抗拒' },
       { name: 'trust_reason', description: 'Trust 累积变化原因', source: '每轮 tmi_behavior_driver_numeric 输出追加', example: '领导表达了理解和支持，下属感到被尊重' },
       { name: 'mindset_reason', description: 'Mindset 本轮变化原因', source: 'tmi_behavior_driver_numeric 输出，供 manager_numeric 使用', example: '任务与个人成长挂钩，下属开始积极看待' },
       { name: 'interest_reason', description: 'Interest 本轮变化原因', source: 'tmi_behavior_driver_numeric 输出，供 manager_numeric 使用', example: '看到了项目的价值，激发了参与热情' },
@@ -3102,6 +3125,54 @@ const CapabilityFramework: React.FC = () => {
     loadCapabilities();
   }, []);
 
+  // ========== 导出/导入 ==========
+  const handleExportCapabilities = async () => {
+    try {
+      const res = await capabilityApi.export();
+      if (res.data.success) {
+        const blob = new Blob([JSON.stringify(res.data.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `manasim_capabilities_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        message.success(`已导出 ${res.data.data.length} 个能力`);
+      }
+    } catch (error) {
+      message.error('导出失败');
+    }
+  };
+
+  const handleImportCapabilities = (file: File) => {
+    const reader = new FileReader();
+    reader.onerror = () => message.error('文件读取失败');
+    reader.onload = async (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string);
+        if (!Array.isArray(data)) {
+          message.error('无效的导入文件格式：需要是数组');
+          return;
+        }
+        if (data.length === 0) {
+          message.warning('导入文件为空');
+          return;
+        }
+        const res = await capabilityApi.import(data);
+        if (res.data.success) {
+          message.success(`导入完成：新增 ${res.data.imported} 个，更新 ${res.data.updated} 个`);
+          loadCapabilities();
+        } else {
+          message.error(`导入失败：${(res.data as any).error || '未知错误'}`);
+        }
+      } catch (error: any) {
+        message.error(`导入失败：${error.message || '请检查文件格式'}`);
+      }
+    };
+    reader.readAsText(file);
+    return false;
+  };
+
   // ========== 能力 CRUD ==========
   const handleAddCapability = () => {
     setEditingCap(null);
@@ -3257,9 +3328,21 @@ const CapabilityFramework: React.FC = () => {
     <Card>
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text type="secondary">定义评估能力框架，拖拽调整顺序</Text>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAddCapability}>
-          新增能力
-        </Button>
+        <Space>
+          <Button icon={<DownloadOutlined />} onClick={handleExportCapabilities}>
+            导出
+          </Button>
+          <Upload
+            accept=".json"
+            showUploadList={false}
+            beforeUpload={handleImportCapabilities}
+          >
+            <Button icon={<UploadOutlined />}>导入</Button>
+          </Upload>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddCapability}>
+            新增能力
+          </Button>
+        </Space>
       </div>
 
       <Spin spinning={loading}>

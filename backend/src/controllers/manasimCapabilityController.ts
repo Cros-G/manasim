@@ -300,3 +300,45 @@ export async function getForSelector(
   }
 }
 
+// ============================================================================
+// 导出/导入 API
+// ============================================================================
+
+/**
+ * 导出所有能力框架
+ */
+export async function exportCapabilities(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await manasimCapabilityService.exportAllCapabilities();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 导入能力框架（同名覆盖）
+ */
+export async function importCapabilities(
+  req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
+  try {
+    const { capabilities } = req.body;
+    if (!Array.isArray(capabilities)) {
+      res.status(400).json({ success: false, error: '无效的导入数据格式' });
+      return;
+    }
+    const result = await manasimCapabilityService.importCapabilities(capabilities);
+    res.json({ success: true, ...result });
+  } catch (error: any) {
+    console.error('[ManaSim] 能力框架导入错误:', error.message);
+    res.status(500).json({ success: false, error: error.message || '导入失败' });
+  }
+}
+

@@ -11,6 +11,12 @@ const router = Router();
 // 能力路由
 // ============================================================================
 
+// 导出所有能力（必须在 /:id 之前）
+router.get('/export', controller.exportCapabilities);
+
+// 导入能力（必须在 /:id 之前）
+router.post('/import', controller.importCapabilities);
+
 // 获取所有能力
 router.get('/', controller.getAllCapabilities);
 

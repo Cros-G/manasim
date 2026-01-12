@@ -336,6 +336,128 @@ class ManasimCapabilityService {
   }
 
   // ============================================================================
+  // 导出/导入
+  // ============================================================================
+
+  /**
+   * 导出所有能力框架（含子能力）
+   */
+  async exportAllCapabilities(): Promise<any[]> {
+    const capabilities = await this.getAllCapabilities();
+    
+    return capabilities.map(cap => ({
+      name: cap.name,
+      description: cap.description,
+      sort_order: cap.sort_order,
+      sub_capabilities: cap.sub_capabilities.map(sub => ({
+        name: sub.name,
+        definition: sub.definition,
+        level_1_criteria: sub.level_1_criteria,
+        level_2_criteria: sub.level_2_criteria,
+        level_3_criteria: sub.level_3_criteria,
+        level_4_criteria: sub.level_4_criteria,
+        level_5_criteria: sub.level_5_criteria,
+        weight: sub.weight,
+        sort_order: sub.sort_order
+      }))
+    }));
+  }
+
+  /**
+   * 导入能力框架（同名覆盖）
+   */
+  async importCapabilities(data: any[]): Promise<{ imported: number; updated: number; errors?: string[] }> {
+    let imported = 0;
+    let updated = 0;
+    const errors: string[] = [];
+
+    for (const item of data) {
+      try {
+        if (!item.name) {
+          errors.push('跳过：能力名称为空');
+          continue;
+        }
+
+        // 查找同名能力
+        const existing = await db.get<ManasimCapabilityRow>(
+          'SELECT * FROM manasim_capabilities WHERE name = ?',
+          [item.name]
+        );
+
+        let capabilityId: string;
+
+        if (existing) {
+          // 更新现有能力
+          capabilityId = existing.id;
+          await this.updateCapability(capabilityId, {
+            description: item.description,
+            sort_order: item.sort_order
+          });
+
+          // 删除该能力下的所有子能力，重新创建
+          await db.run('DELETE FROM manasim_sub_capabilities WHERE capability_id = ?', [capabilityId]);
+          updated++;
+        } else {
+          // 创建新能力
+          const newCap = await this.createCapability({
+            name: item.name,
+            description: item.description
+          });
+          capabilityId = newCap.id;
+          
+          // 更新 sort_order
+          if (item.sort_order !== undefined) {
+            await db.run(
+              'UPDATE manasim_capabilities SET sort_order = ? WHERE id = ?',
+              [item.sort_order, capabilityId]
+            );
+          }
+          imported++;
+        }
+
+        // 创建子能力
+        if (Array.isArray(item.sub_capabilities)) {
+          for (const sub of item.sub_capabilities) {
+            if (!sub.name) continue;
+            await this.createSubCapability(capabilityId, {
+              name: sub.name,
+              definition: sub.definition || '',
+              level_1_criteria: sub.level_1_criteria || '',
+              level_2_criteria: sub.level_2_criteria || '',
+              level_3_criteria: sub.level_3_criteria || '',
+              level_4_criteria: sub.level_4_criteria || '',
+              level_5_criteria: sub.level_5_criteria || '',
+              weight: sub.weight
+            });
+            
+            // 更新子能力的 sort_order
+            if (sub.sort_order !== undefined) {
+              const lastSub = await db.get<{ id: string }>(
+                'SELECT id FROM manasim_sub_capabilities WHERE capability_id = ? ORDER BY created_at DESC LIMIT 1',
+                [capabilityId]
+              );
+              if (lastSub) {
+                await db.run(
+                  'UPDATE manasim_sub_capabilities SET sort_order = ? WHERE id = ?',
+                  [sub.sort_order, lastSub.id]
+                );
+              }
+            }
+          }
+        }
+      } catch (error: any) {
+        errors.push(`导入 "${item.name}" 失败: ${error.message}`);
+      }
+    }
+
+    const result: { imported: number; updated: number; errors?: string[] } = { imported, updated };
+    if (errors.length > 0) {
+      result.errors = errors;
+    }
+    return result;
+  }
+
+  // ============================================================================
   // 辅助方法
   // ============================================================================
 

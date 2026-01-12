@@ -41,8 +41,8 @@ class ManasimEvaluationService {
       throw new Error(`对话轮数不足，至少需要 ${MIN_MESSAGE_COUNT / 2} 轮对话（${MIN_MESSAGE_COUNT} 条消息）`);
     }
 
-    // 3. 获取场景和能力信息
-    const { scenario } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+    // 3. 获取场景和能力信息（包含 AI 陪练）
+    const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
     if (!scenario.capability_id) {
       throw new Error('请先为该场景设置能力标签');
     }
@@ -91,13 +91,31 @@ class ManasimEvaluationService {
 - 等级5（最高）：${sub.level_5_criteria}
 `).join('\n');
 
-    const variables = {
+    const variables: Record<string, string> = {
+      // 场景信息
       scenario_background: scenario.background,
+      background_thirdperson: scenario.background_thirdperson,
       learner_goal: scenario.learner_goal,
+      key_strategies: scenario.key_strategies,
       key_points: scenario.key_points || '',
+      ai_partner_intro: scenario.ai_partner_intro,
+      // 对话历史
       dialog_history: dialogHistory,
+      // 能力评估相关
       sub_capabilities_list: subCapabilitiesList,
-      sub_capabilities_with_criteria: subCapabilitiesWithCriteria
+      sub_capabilities_with_criteria: subCapabilitiesWithCriteria,
+      // AI 陪练信息
+      name: partner?.name || '',
+      age: partner?.age?.toString() || '',
+      position: partner?.position || '',
+      career_length: partner?.career_length || '',
+      tenure: partner?.tenure || '',
+      bio: partner?.bio || '',
+      hidden_info: partner?.hidden_info || '',
+      key_behaviours: Array.isArray(partner?.key_behaviours) 
+        ? partner.key_behaviours.map(kb => typeof kb === 'string' ? kb : kb.name).join('\n') 
+        : (typeof partner?.key_behaviours === 'string' ? partner.key_behaviours : ''),
+      first_line: partner?.first_line || ''
     };
 
     // 6. 串行调用：先能力分析，再谈话结果（结果需要依赖能力分析）
@@ -177,6 +195,9 @@ class ManasimEvaluationService {
       completionTokens: completion.usage?.completion_tokens || 0,
       totalTokens: completion.usage?.total_tokens || 0,
       responseTimeMs: durationMs,
+      callType: 'manasim_evaluation_outcome',
+      promptId: prompt.id,
+      promptName: prompt.name,
       apiRequestFull: request,
       apiResponseFull: completion
     });
@@ -228,6 +249,9 @@ class ManasimEvaluationService {
       completionTokens: completion.usage?.completion_tokens || 0,
       totalTokens: completion.usage?.total_tokens || 0,
       responseTimeMs: durationMs,
+      callType: 'manasim_evaluation_analysis',
+      promptId: prompt.id,
+      promptName: prompt.name,
       apiRequestFull: request,
       apiResponseFull: completion
     });
@@ -277,12 +301,12 @@ class ManasimEvaluationService {
       const summaries: Record<string, SubCapabilitySummary> = {};
 
       for (const sub of subCapabilities) {
-        // 分数：截断到 0-100
-        const rawScore = parsed.scores?.[sub.id] ?? 50;
+        // 🔥 支持按 ID 或名称查找（LLM 可能返回任意一种）
+        const rawScore = parsed.scores?.[sub.id] ?? parsed.scores?.[sub.name] ?? 50;
         scores[sub.id] = Math.min(100, Math.max(0, Number(rawScore) || 50));
 
-        // 总结：确保格式正确
-        const rawSummary = parsed.summaries?.[sub.id] || {};
+        // 总结：支持按 ID 或名称查找
+        const rawSummary = parsed.summaries?.[sub.id] || parsed.summaries?.[sub.name] || {};
         summaries[sub.id] = {
           highlights: Array.isArray(rawSummary.highlights) 
             ? rawSummary.highlights.slice(0, 3) 

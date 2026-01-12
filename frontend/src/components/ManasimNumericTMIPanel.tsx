@@ -48,11 +48,11 @@ const getScoreDescription = (dimension: string, score: number): string => {
       5: '主动投入'
     },
     interest: {
-      1: '完全无兴趣',
-      2: '兴趣低',
-      3: '一般兴趣',
-      4: '较感兴趣',
-      5: '非常感兴趣'
+      1: '完全无利益',
+      2: '利益较低',
+      3: '利益一般',
+      4: '利益较高',
+      5: '利益充分'
     }
   };
   return descriptions[dimension]?.[score] || '';
@@ -65,8 +65,8 @@ const ManasimNumericTMIPanel: React.FC<ManasimNumericTMIPanelProps> = ({
 }) => {
   const dimensions = [
     { key: 'trust' as const, label: 'Trust（信任）', icon: <SafetyCertificateOutlined />, score: tmiState.trust },
-    { key: 'mindset' as const, label: 'Mindset（心态）', icon: <BulbOutlined />, score: tmiState.mindset },
-    { key: 'interest' as const, label: 'Interest（兴趣）', icon: <TrophyOutlined />, score: tmiState.interest },
+    { key: 'mindset' as const, label: 'Mindset（认知）', icon: <BulbOutlined />, score: tmiState.mindset },
+    { key: 'interest' as const, label: 'Interest（利益）', icon: <TrophyOutlined />, score: tmiState.interest },
   ];
 
   return (

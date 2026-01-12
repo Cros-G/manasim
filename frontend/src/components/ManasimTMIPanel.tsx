@@ -3,7 +3,7 @@
  * 
  * 可视化显示 TMI 三维度状态：
  * - Trust（信任）
- * - Mindset（心态）
+ * - Mindset（认知）
  * - Interest（利益）
  * 以及当前 Posture Pattern（姿态模式）
  */
@@ -297,7 +297,7 @@ const ManasimTMIPanel: React.FC<ManasimTMIPanelProps> = ({
       {renderDimension(
         'mindset',
         <BulbOutlined style={{ color: '#722ed1' }} />,
-        'Mindset 心态'
+        'Mindset 认知'
       )}
       {renderDimension(
         'interest',

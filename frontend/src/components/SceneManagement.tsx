@@ -70,6 +70,7 @@ interface Scene {
   updated_at: string;
   // 场景基础字段
   roleInfo?: string;
+  roleName?: string;  // 角色名称（用于提示词中的 {{roleName}} 变量）
   keyMessages?: string[] | KeyMessage[];  // 经典版: 待传递的关键信息 / H版: 核心诉求
   objectionQA?: Array<{question: string; answer: string}> | ObjectionQA[];  // 经典版: 异议信息 / H版: 升级话术
   visitGoal?: string;
@@ -286,6 +287,7 @@ const SceneManagement: React.FC = () => {
       mode: scene.mode,
       visitGoal: scene.visitGoal || '',
       time: scene.time || '',
+      roleName: scene.roleName || '',
       roleInfo: scene.roleInfo || '',
       keyMessages: convertKeyMessages(scene.keyMessages),
       objectionQA: convertObjectionQA(scene.objectionQA)
@@ -1044,6 +1046,24 @@ const SceneManagement: React.FC = () => {
           >
             <Input 
               placeholder="例如：30分钟、1小时、45-60分钟"
+              maxLength={50}
+            />
+          </Form.Item>
+
+          {/* 角色名称字段 - 用于 Multi-Agent 提示词中的 {{roleName}} 变量 */}
+          <Form.Item
+            name="roleName"
+            label={
+              <span>
+                角色名称
+                <Tooltip title="AI 角色的称呼，将在提示词中渲染为 {{roleName}} 变量。例如：李主任、王医生、客户张先生">
+                  <QuestionCircleOutlined style={{ marginLeft: 4 }} />
+                </Tooltip>
+              </span>
+            }
+          >
+            <Input 
+              placeholder="例如：李主任、王医生、客户张先生"
               maxLength={50}
             />
           </Form.Item>

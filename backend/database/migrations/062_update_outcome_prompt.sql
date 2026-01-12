@@ -41,3 +41,4 @@ SET template = '你是一位资深的沟通教练，正在分析一段管理者�
     updated_at = datetime('now')
 WHERE prompt_type = 'evaluation_outcome';
 
+

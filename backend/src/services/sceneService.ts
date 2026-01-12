@@ -94,16 +94,17 @@ class SceneService {
       // 先创建场景主记录（状态为generating）
       await db.run(
         `INSERT INTO scenes (
-          id, name, description, variant, role_info, key_messages, objection_qa, visit_goal, time,
+          id, name, description, variant, role_info, role_name, key_messages, objection_qa, visit_goal, time,
           evaluation_standard_id, evaluation_standard_is_scene_specific, 
           script_status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, 
           request.name, 
           request.description, 
           request.variant || 'classic',  // 场景版本，默认为经典版
           request.roleInfo || null,
+          request.roleName || null,      // 角色名称（用于提示词中的 {{roleName}} 变量）
           request.keyMessages ? JSON.stringify(request.keyMessages) : null,
           request.objectionQA ? JSON.stringify(request.objectionQA) : null,
           request.visitGoal || null,
@@ -254,7 +255,7 @@ class SceneService {
         // 如果有新的评估标准ID，更新外键字段
         await db.run(
           `UPDATE scenes SET 
-            name = ?, description = ?, variant = ?, role_info = ?, key_messages = ?, objection_qa = ?, visit_goal = ?, time = ?,
+            name = ?, description = ?, variant = ?, role_info = ?, role_name = ?, key_messages = ?, objection_qa = ?, visit_goal = ?, time = ?,
             evaluation_standard_id = ?, evaluation_standard_is_scene_specific = ?, 
             script_status = ?, updated_at = ? 
           WHERE id = ?`,
@@ -263,6 +264,7 @@ class SceneService {
             request.description, 
             request.variant || 'classic',
             request.roleInfo || null,
+            request.roleName || null,    // 角色名称（用于提示词中的 {{roleName}} 变量）
             request.keyMessages ? JSON.stringify(request.keyMessages) : null,
             request.objectionQA ? JSON.stringify(request.objectionQA) : null,
             request.visitGoal || null,
@@ -278,7 +280,7 @@ class SceneService {
         // 如果没有新的评估标准ID，不更新evaluation_standard_id字段
         await db.run(
           `UPDATE scenes SET 
-            name = ?, description = ?, variant = ?, role_info = ?, key_messages = ?, objection_qa = ?, visit_goal = ?, time = ?,
+            name = ?, description = ?, variant = ?, role_info = ?, role_name = ?, key_messages = ?, objection_qa = ?, visit_goal = ?, time = ?,
             script_status = ?, updated_at = ? 
           WHERE id = ?`,
           [
@@ -286,6 +288,7 @@ class SceneService {
             request.description, 
             request.variant || 'classic',
             request.roleInfo || null,
+            request.roleName || null,    // 角色名称（用于提示词中的 {{roleName}} 变量）
             request.keyMessages ? JSON.stringify(request.keyMessages) : null,
             request.objectionQA ? JSON.stringify(request.objectionQA) : null,
             request.visitGoal || null,
@@ -388,6 +391,7 @@ class SceneService {
       updated_at: new Date(sceneRow.updated_at),
       // 新的简化字段
       ...(sceneRow.role_info && { roleInfo: sceneRow.role_info }),
+      ...(sceneRow.role_name && { roleName: sceneRow.role_name }),
       ...(sceneRow.key_messages && { keyMessages: JSON.parse(sceneRow.key_messages) }),
       ...(sceneRow.objection_qa && { objectionQA: JSON.parse(sceneRow.objection_qa) }),
       ...(sceneRow.visit_goal && { visitGoal: sceneRow.visit_goal }),

@@ -26,9 +26,11 @@ class MAFacilitatorService {
     const promptConfig = await maPromptService.getPromptByType('facilitator');
     
     // 渲染提示词
+    // 同时传入 camelCase 和 snake_case 变量名，兼容不同版本的模板
     const renderedPrompt = maPromptService.renderPrompt(promptConfig.template, {
       roleName: variables.roleName,
       timeSet: variables.timeSet,
+      time_set: variables.timeSet,  // 兼容 snake_case 格式的模板
       detailedBackground: variables.detailedBackground,
       goal: variables.goal,
       dialogProcedure: variables.dialogProcedure,
