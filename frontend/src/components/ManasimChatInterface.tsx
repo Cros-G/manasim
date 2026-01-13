@@ -19,7 +19,7 @@ import {
   BulbOutlined, HeartOutlined, FileTextOutlined, ThunderboltOutlined,
   ClockCircleOutlined, RedoOutlined, HistoryOutlined, ExperimentOutlined,
   SoundOutlined, BarChartOutlined, PlayCircleOutlined, PauseCircleOutlined,
-  SettingOutlined
+  SettingOutlined, InfoCircleOutlined, CloseOutlined
 } from '@ant-design/icons';
 import ManasimEvaluationModal from './ManasimEvaluationModal';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
@@ -38,7 +38,8 @@ import type {
   InfoExtractorOutput,
   TMIPDefinition,
   NumericTMIState,
-  TMIMode as ScenarioTMIMode
+  TMIMode as ScenarioTMIMode,
+  ManasimScenario
 } from '../types/manasim';
 
 // 扩展消息类型，添加计时信息
@@ -107,6 +108,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // Simulator 模式状态
   const [simulatorMode, setSimulatorMode] = useState(false);
   const [simulatorRunning, setSimulatorRunning] = useState(false);
+  
+  // 场景信息气泡状态
+  const [scenarioInfo, setScenarioInfo] = useState<ManasimScenario | null>(null);
+  const [showScenarioInfo, setShowScenarioInfo] = useState(false);
   const [selectedSimulator, setSelectedSimulator] = useState<ManasimSimulator | null>(null);
   const [simulatorModalVisible, setSimulatorModalVisible] = useState(false);
   const [simulatorContent, setSimulatorContent] = useState(''); // Simulator 生成中的内容
@@ -528,6 +533,11 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             const scenarioTmiModeValue = scenarioData?.scenario?.tmi_mode || 'semantic';
             setScenarioTmiMode(scenarioTmiModeValue);
             console.log('📋 [ManaSim] 场景 TMI 模式:', scenarioTmiModeValue);
+            
+            // 🔥 保存场景信息（用于信息气泡展示）
+            if (scenarioData?.scenario) {
+              setScenarioInfo(scenarioData.scenario);
+            }
             
             // 保存场景 TMIP 定义（用于 Panel 显示正确的级别标签）
             if (scenarioData?.scenario?.tmip_definition) {
@@ -1873,6 +1883,15 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
             <Button icon={<ArrowLeftOutlined />} onClick={onBack}>返回</Button>
             <Text strong>{conversationName}</Text>
             <Tag color="purple">ManaSim</Tag>
+            {/* 场景信息按钮 */}
+            <Tooltip title={showScenarioInfo ? "收起场景信息" : "查看场景信息"}>
+              <Button
+                type={showScenarioInfo ? "primary" : "text"}
+                size="small"
+                icon={<InfoCircleOutlined />}
+                onClick={() => setShowScenarioInfo(!showScenarioInfo)}
+              />
+            </Tooltip>
           </Space>
           <Space size="large">
             {/* Simulator 模式 */}
@@ -1955,6 +1974,76 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           </Space>
         </div>
       </Card>
+
+      {/* 场景信息气泡 */}
+      {showScenarioInfo && scenarioInfo && (
+        <Card 
+          size="small" 
+          style={{ 
+            marginBottom: 16,
+            backgroundColor: '#f6ffed',
+            border: '1px solid #b7eb8f',
+            borderRadius: 8
+          }}
+          bodyStyle={{ padding: '12px 16px' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div style={{ flex: 1 }}>
+              {/* 标题 */}
+              <div style={{ marginBottom: 12 }}>
+                <Text strong style={{ fontSize: 16, color: '#389e0d' }}>
+                  📋 {scenarioInfo.task_title}
+                </Text>
+              </div>
+              
+              {/* 信息网格 */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 24px' }}>
+                {/* 背景描述 */}
+                <div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>背景描述</Text>
+                  <Paragraph 
+                    style={{ margin: '4px 0 0', fontSize: 13 }}
+                    ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
+                  >
+                    {scenarioInfo.background}
+                  </Paragraph>
+                </div>
+                
+                {/* 关键策略 */}
+                <div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
+                  <Paragraph 
+                    style={{ margin: '4px 0 0', fontSize: 13 }}
+                    ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
+                  >
+                    {scenarioInfo.key_strategies}
+                  </Paragraph>
+                </div>
+                
+                {/* AI角色介绍 */}
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>AI 角色介绍</Text>
+                  <Paragraph 
+                    style={{ margin: '4px 0 0', fontSize: 13 }}
+                    ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
+                  >
+                    {scenarioInfo.ai_partner_intro}
+                  </Paragraph>
+                </div>
+              </div>
+            </div>
+            
+            {/* 收起按钮 */}
+            <Button 
+              type="text" 
+              size="small" 
+              icon={<CloseOutlined />}
+              onClick={() => setShowScenarioInfo(false)}
+              style={{ marginLeft: 8 }}
+            />
+          </div>
+        </Card>
+      )}
 
       {/* 主体区域 */}
       <div style={{ flex: 1, display: 'flex', gap: 16, overflow: 'hidden' }}>
