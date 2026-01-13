@@ -349,11 +349,13 @@ class ManasimSimulatorService {
       yield { type: 'assistant_start' };
 
       // 使用现有的 V3 流式处理
+      // 注意：skipSaveUserMessage = true，因为消息已由 saveSimulatorMessage 保存
       const aiStream = manasimConversationService.streamMessageV3(
         conversationId,
         simulatorReply,  // Simulator 的回复作为用户输入
         undefined,       // 使用默认模型
-        historyInfo
+        historyInfo,
+        true             // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
       );
 
       for await (const event of aiStream) {

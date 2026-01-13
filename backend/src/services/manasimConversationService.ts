@@ -1182,7 +1182,8 @@ class ManasimConversationService {
     conversationId: string,
     userMessage: string,
     model: string | undefined,
-    historyInfo: string[] = []  // 前端传入的累积信息
+    historyInfo: string[] = [],  // 前端传入的累积信息
+    skipSaveUserMessage: boolean = false  // Simulator 模式下跳过保存（已由 saveSimulatorMessage 保存）
   ): AsyncGenerator<{
     type: 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
     content?: string;
@@ -1206,12 +1207,14 @@ class ManasimConversationService {
       // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程
       if (scenario?.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
         console.log('📊 [ManaSim V3 Stream] 检测到数值式 TMI 模式，切换到数值式流程');
-        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner);
+        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner, skipSaveUserMessage);
         return;
       }
 
-      // 2. 保存用户消息
-      await this.saveMessage(conversationId, 'user', userMessage);
+      // 2. 保存用户消息（Simulator 模式下跳过，因为已由 saveSimulatorMessage 保存）
+      if (!skipSaveUserMessage) {
+        await this.saveMessage(conversationId, 'user', userMessage);
+      }
 
       // 3. 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
@@ -1460,7 +1463,8 @@ class ManasimConversationService {
     conversation: ManasimConversation,
     messages: ManasimMessage[],
     scenario: any,
-    partner: any
+    partner: any,
+    skipSaveUserMessage: boolean = false  // Simulator 模式下跳过保存
   ): AsyncGenerator<{
     type: 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
     content?: string;
@@ -1473,8 +1477,10 @@ class ManasimConversationService {
     console.log('📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理');
 
     try {
-      // 1. 保存用户消息
-      await this.saveMessage(conversationId, 'user', userMessage);
+      // 1. 保存用户消息（Simulator 模式下跳过）
+      if (!skipSaveUserMessage) {
+        await this.saveMessage(conversationId, 'user', userMessage);
+      }
 
       // 2. 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
