@@ -380,6 +380,15 @@ export const conversationApi = {
     ),
 
   /**
+   * 编辑最后一条用户消息并重新发送
+   */
+  editAndResend: (conversationId: string, content: string, model?: string) =>
+    api.post<{ success: boolean; data: ManasimReplyResultV3 }>(
+      `/conversations/${conversationId}/edit-resend`,
+      { content, model }
+    ),
+
+  /**
    * 删除对话
    */
   delete: (id: string) => api.delete<{ success: boolean; message: string }>(`/conversations/${id}`)

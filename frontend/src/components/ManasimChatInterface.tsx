@@ -19,7 +19,7 @@ import {
   BulbOutlined, HeartOutlined, FileTextOutlined, ThunderboltOutlined,
   ClockCircleOutlined, RedoOutlined, HistoryOutlined, ExperimentOutlined,
   SoundOutlined, BarChartOutlined, PlayCircleOutlined, PauseCircleOutlined,
-  SettingOutlined, InfoCircleOutlined
+  SettingOutlined, InfoCircleOutlined, EditOutlined
 } from '@ant-design/icons';
 import ManasimEvaluationModal from './ManasimEvaluationModal';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
@@ -112,6 +112,9 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // 场景信息气泡状态
   const [scenarioInfo, setScenarioInfo] = useState<ManasimScenario | null>(null);
   const [showScenarioInfo, setShowScenarioInfo] = useState(false);
+  
+  // 编辑消息状态
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [selectedSimulator, setSelectedSimulator] = useState<ManasimSimulator | null>(null);
   const [simulatorModalVisible, setSimulatorModalVisible] = useState(false);
   const [simulatorContent, setSimulatorContent] = useState(''); // Simulator 生成中的内容
@@ -692,6 +695,18 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     const content = inputValue.trim();
     if (!content) return;
 
+    // 🔥 检查是否是编辑模式
+    const isEditing = !!editingMessageId;
+    
+    // 如果是编辑模式，需要移除被编辑消息及之后的消息
+    if (isEditing) {
+      const editIndex = messages.findIndex(m => m.id === editingMessageId);
+      if (editIndex !== -1) {
+        setMessages(prev => prev.slice(0, editIndex));
+      }
+      setEditingMessageId(null);
+    }
+
     // 添加用户消息到列表
     const userMessage: DisplayMessage = {
       id: `temp-${Date.now()}`,
@@ -719,6 +734,30 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     startTimer();
 
     try {
+      // 🔥 编辑模式：调用 editAndResend API（非流式），然后刷新对话
+      if (isEditing) {
+        try {
+          const response = await manasimApi.conversations.editAndResend(conversationId, content);
+          const result = response.data?.data;
+          
+          if (result) {
+            // 停止计时
+            stopTimer();
+            // 刷新对话列表
+            await loadConversation();
+            message.success('已重新发送');
+          }
+        } catch (error: any) {
+          stopTimer();
+          setMessages(prev => prev.filter(m => m.id !== 'waiting'));
+          console.error('编辑重发失败:', error);
+          message.error(error.response?.data?.error || '发送失败');
+        } finally {
+          setSending(false);
+        }
+        return;  // 编辑模式处理完毕，直接返回
+      }
+      
       // 根据模式调用不同的 API
       if (tmiMode === 'v3') {
         // V3 模式：流式输出（使用 AsyncGenerator）
@@ -950,6 +989,22 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     } finally {
       setSending(false);
     }
+  };
+
+  // 编辑用户消息（填充到输入框，准备重发）
+  const handleEditMessage = (msg: DisplayMessage) => {
+    // 记录正在编辑的消息 ID
+    setEditingMessageId(msg.id);
+    // 填充消息内容到输入框
+    setInputValue(msg.content);
+    // 聚焦输入框
+    message.info('已填充到输入框，修改后点击发送');
+  };
+
+  // 取消编辑
+  const handleCancelEdit = () => {
+    setEditingMessageId(null);
+    setInputValue('');
   };
 
   // 重新生成回复
@@ -1387,6 +1442,11 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     const isWaiting = msg.id === 'waiting' || msg.id === 'processing';  // 等待中
     const isLastAiMessage = !isUserSide && index === messages.length - 1 && !isWaiting;
     
+    // 🔥 判断是否是最后一条用户消息（用于显示编辑按钮）
+    const lastUserIndex = [...messages].reverse().findIndex(m => m.role === 'user' || m.role === 'simulator');
+    const isLastUserMessage = isUserSide && !isWaiting && 
+      (lastUserIndex !== -1 && index === messages.length - 1 - lastUserIndex);
+    
     return (
       <div
         style={{
@@ -1453,6 +1513,28 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   <Paragraph style={{ margin: '4px 0 0', color: isUser ? 'white' : 'inherit', whiteSpace: 'pre-wrap' }}>
                     {renderMessageContent(msg.content, isUser)}
                   </Paragraph>
+                  
+                  {/* 编辑按钮（仅最后一条用户消息显示） */}
+                  {isLastUserMessage && !sending && !regenerating && !simulatorMode && (
+                    <div style={{ marginTop: 6 }}>
+                      <Tooltip title="编辑并重发">
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<EditOutlined />}
+                          onClick={() => handleEditMessage(msg)}
+                          style={{
+                            fontSize: '12px',
+                            height: '22px',
+                            padding: '0 8px',
+                            color: 'rgba(255,255,255,0.8)'
+                          }}
+                        >
+                          编辑
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  )}
                   
                   {/* 耗时信息和重说按钮（仅 AI 消息显示） */}
                   {!isUser && (
