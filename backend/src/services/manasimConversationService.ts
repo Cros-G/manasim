@@ -1225,7 +1225,8 @@ class ManasimConversationService {
 
       // 5. 获取 TMI 状态：从对话历史恢复或使用初始状态
       // 检查是否有用户消息（有用户消息说明是继续对话，需要恢复状态）
-      const hasUserMessages = messages.some(m => m.role === 'user');
+      // 🔥 修复：Simulator 模式下 role='simulator' 代替了 role='user'
+      const hasUserMessages = messages.some(m => m.role === 'user' || m.role === 'simulator');
       let currentTMIState: ManasimTMIState;
       
       if (hasUserMessages) {
@@ -1490,7 +1491,8 @@ class ManasimConversationService {
       const dialogHistory = this.formatDialogHistory(allMessages);
 
       // 4. 获取数值式 TMI 状态：从对话历史恢复或使用初始状态
-      const hasUserMessages = messages.some(m => m.role === 'user');
+      // 🔥 修复：Simulator 模式下 role='simulator' 代替了 role='user'
+      const hasUserMessages = messages.some(m => m.role === 'user' || m.role === 'simulator');
       const numericTmiDefinition: NumericTMIDefinition = scenario.numeric_tmi_definition;
       let currentNumericTMIState: NumericTMIState;
       let lastRoundReasons: { trust_reason: string; mindset_reason: string; interest_reason: string } | undefined;
