@@ -37,6 +37,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { manasimApi, capabilityApi, scenarioApi, promptApi } from '../services/manasimApi';
+import ReactMarkdown from 'react-markdown';
 import type { 
   ManasimScenario, 
   ManasimPartner, 
@@ -1148,10 +1149,9 @@ const ScenarioManagement: React.FC = () => {
                             maxHeight: 150,
                             overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.6,
-                            whiteSpace: 'pre-wrap'
-                          }}>
-                            {detailScenario.background}
+                            lineHeight: 1.6
+                          }} className="markdown-content">
+                            <ReactMarkdown>{detailScenario.background || ''}</ReactMarkdown>
                           </div>
                         </div>
                         <div>
@@ -1163,10 +1163,11 @@ const ScenarioManagement: React.FC = () => {
                             maxHeight: 150,
                             overflow: 'auto',
                             fontSize: 12,
-                            lineHeight: 1.6,
-                            whiteSpace: 'pre-wrap'
-                          }}>
-                            {detailScenario.background_thirdperson || <Text type="secondary">未设置</Text>}
+                            lineHeight: 1.6
+                          }} className="markdown-content">
+                            {detailScenario.background_thirdperson ? (
+                              <ReactMarkdown>{detailScenario.background_thirdperson}</ReactMarkdown>
+                            ) : <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
@@ -1176,42 +1177,45 @@ const ScenarioManagement: React.FC = () => {
                             padding: 8, 
                             borderRadius: 4,
                             fontSize: 12,
-                            lineHeight: 1.6,
-                            whiteSpace: 'pre-wrap'
-                          }}>
-                            {detailScenario.learner_goal}
+                            lineHeight: 1.6
+                          }} className="markdown-content">
+                            <ReactMarkdown>{detailScenario.learner_goal || ''}</ReactMarkdown>
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
                           <div style={{ 
                             fontSize: 12, 
-                            whiteSpace: 'pre-wrap', 
                             lineHeight: 1.6,
                             background: '#f9f0ff',
                             padding: 8,
                             borderRadius: 4
-                          }}>
-                            {detailScenario.key_strategies || <Text type="secondary">未设置</Text>}
+                          }} className="markdown-content">
+                            {detailScenario.key_strategies ? (
+                              <ReactMarkdown>{detailScenario.key_strategies}</ReactMarkdown>
+                            ) : <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>考点</Text>
                           <div style={{ 
                             fontSize: 12, 
-                            whiteSpace: 'pre-wrap', 
                             lineHeight: 1.6,
                             background: '#fff0f6',
                             padding: 8,
                             borderRadius: 4
-                          }}>
-                            {detailScenario.key_points || <Text type="secondary">未设置</Text>}
+                          }} className="markdown-content">
+                            {detailScenario.key_points ? (
+                              <ReactMarkdown>{detailScenario.key_points}</ReactMarkdown>
+                            ) : <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12 }}>AI角色介绍</Text>
-                          <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                            {detailScenario.ai_partner_intro || <Text type="secondary">未设置</Text>}
+                          <div style={{ fontSize: 12, color: '#666', fontStyle: 'italic', lineHeight: 1.6 }} className="markdown-content">
+                            {detailScenario.ai_partner_intro ? (
+                              <ReactMarkdown>{detailScenario.ai_partner_intro}</ReactMarkdown>
+                            ) : <Text type="secondary">未设置</Text>}
                           </div>
                         </div>
                         <div>

@@ -22,6 +22,7 @@ import {
   SettingOutlined, InfoCircleOutlined, EditOutlined
 } from '@ant-design/icons';
 import ManasimEvaluationModal from './ManasimEvaluationModal';
+import ReactMarkdown from 'react-markdown';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
 import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
 import type { ManasimEvaluation } from '../types/manasim';
@@ -1977,34 +1978,52 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                     {/* 背景描述 */}
                     <div style={{ marginBottom: 12 }}>
                       <Text type="secondary" style={{ fontSize: 12 }}>背景描述</Text>
-                      <Paragraph 
-                        style={{ margin: '4px 0 0', fontSize: 13 }}
-                        ellipsis={{ rows: 4, expandable: true, symbol: '展开' }}
+                      <div 
+                        style={{ 
+                          margin: '4px 0 0', 
+                          fontSize: 13, 
+                          maxHeight: 120, 
+                          overflow: 'auto',
+                          lineHeight: 1.6
+                        }}
+                        className="markdown-content"
                       >
-                        {scenarioInfo.background}
-                      </Paragraph>
+                        <ReactMarkdown>{scenarioInfo.background || ''}</ReactMarkdown>
+                      </div>
                     </div>
                     
                     {/* 关键策略 */}
                     <div style={{ marginBottom: 12 }}>
                       <Text type="secondary" style={{ fontSize: 12 }}>关键策略</Text>
-                      <Paragraph 
-                        style={{ margin: '4px 0 0', fontSize: 13 }}
-                        ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
+                      <div 
+                        style={{ 
+                          margin: '4px 0 0', 
+                          fontSize: 13, 
+                          maxHeight: 100, 
+                          overflow: 'auto',
+                          lineHeight: 1.6
+                        }}
+                        className="markdown-content"
                       >
-                        {scenarioInfo.key_strategies}
-                      </Paragraph>
+                        <ReactMarkdown>{scenarioInfo.key_strategies || ''}</ReactMarkdown>
+                      </div>
                     </div>
                     
                     {/* AI角色介绍 */}
                     <div>
                       <Text type="secondary" style={{ fontSize: 12 }}>AI 角色介绍</Text>
-                      <Paragraph 
-                        style={{ margin: '4px 0 0', fontSize: 13 }}
-                        ellipsis={{ rows: 3, expandable: true, symbol: '展开' }}
+                      <div 
+                        style={{ 
+                          margin: '4px 0 0', 
+                          fontSize: 13, 
+                          maxHeight: 80, 
+                          overflow: 'auto',
+                          lineHeight: 1.6
+                        }}
+                        className="markdown-content"
                       >
-                        {scenarioInfo.ai_partner_intro}
-                      </Paragraph>
+                        <ReactMarkdown>{scenarioInfo.ai_partner_intro || ''}</ReactMarkdown>
+                      </div>
                     </div>
                   </div>
                 ) : (
