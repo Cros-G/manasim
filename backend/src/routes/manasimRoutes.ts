@@ -71,8 +71,8 @@ router.post('/conversations/:id/regenerate', manasimController.regenerateReply);
 // 重新生成最后一条回复（V3 版本，使用 manager_v3 提示词）
 router.post('/conversations/:id/regenerate/v3', manasimController.regenerateReplyV3);
 
-// 编辑最后一条用户消息并重新发送
-router.post('/conversations/:id/edit-resend', manasimController.editAndResend);
+// 准备编辑：删除最后一轮对话，恢复状态（然后前端用正常流式发送）
+router.post('/conversations/:id/prepare-edit', manasimController.prepareEdit);
 
 // V2: 发送消息（TMI 状态模型）
 router.post('/conversations/:id/messages/v2', manasimController.sendMessageV2);

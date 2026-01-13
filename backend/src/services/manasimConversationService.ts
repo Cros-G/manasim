@@ -328,15 +328,11 @@ class ManasimConversationService {
   }
 
   /**
-   * 编辑最后一条用户消息并重新发送（V3 版本）
-   * 与 regenerateLastReplyV3 类似，但使用新的内容替代原内容
+   * 准备编辑：删除最后一条用户消息及其后的 AI 回复，恢复状态
+   * 前端调用此方法后，可以用正常的流式发送 API 发送新内容
    */
-  async editAndResendV3(
-    conversationId: string,
-    newContent: string,
-    model?: string
-  ): Promise<ManasimReplyResultV3> {
-    console.log('✏️ [ManaSim V3] 编辑并重新发送');
+  async prepareEdit(conversationId: string): Promise<{ success: boolean; message: string }> {
+    console.log('✏️ [ManaSim] 准备编辑：删除最后一轮对话');
 
     // 1. 获取对话信息
     const { conversation, messages } = await this.getConversation(conversationId);
@@ -372,8 +368,8 @@ class ManasimConversationService {
     // 6. 删除原来的用户消息
     await db.run('DELETE FROM manasim_messages WHERE id = ?', [lastUserMessage!.id]);
     
-    // 7. 用新内容调用 processMessageV3（使用 V3 提示词）
-    return this.processMessageV3(conversationId, newContent, model);
+    console.log('✅ [ManaSim] 准备编辑完成，已删除最后一轮对话');
+    return { success: true, message: '已准备好编辑' };
   }
 
   /**

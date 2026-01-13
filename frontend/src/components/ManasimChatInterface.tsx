@@ -734,28 +734,20 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     startTimer();
 
     try {
-      // 🔥 编辑模式：调用 editAndResend API（非流式），然后刷新对话
+      // 🔥 编辑模式：先调用 prepareEdit 删除旧消息，然后继续正常流式发送
       if (isEditing) {
         try {
-          const response = await manasimApi.conversations.editAndResend(conversationId, content);
-          const result = response.data?.data;
-          
-          if (result) {
-            // 停止计时
-            stopTimer();
-            // 刷新对话列表
-            await loadConversation();
-            message.success('已重新发送');
-          }
+          await manasimApi.conversations.prepareEdit(conversationId);
+          console.log('✅ [编辑模式] 已删除旧消息，继续流式发送');
         } catch (error: any) {
           stopTimer();
           setMessages(prev => prev.filter(m => m.id !== 'waiting'));
-          console.error('编辑重发失败:', error);
-          message.error(error.response?.data?.error || '发送失败');
-        } finally {
+          console.error('准备编辑失败:', error);
+          message.error(error.response?.data?.error || '准备编辑失败');
           setSending(false);
+          return;
         }
-        return;  // 编辑模式处理完毕，直接返回
+        // prepareEdit 成功后，继续执行下面的正常流式发送逻辑
       }
       
       // 根据模式调用不同的 API

@@ -231,23 +231,17 @@ export async function regenerateReplyV3(
 }
 
 /**
- * 编辑最后一条用户消息并重新发送（V3 版本）
+ * 准备编辑：删除最后一轮对话，恢复状态
+ * 前端调用此方法后，用正常的流式发送 API 发送新内容
  */
-export async function editAndResend(
+export async function prepareEdit(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
     const id = req.params['id'] as string;
-    const { content, model } = req.body;
-
-    if (!content || typeof content !== 'string') {
-      res.status(400).json({ success: false, error: '缺少消息内容' });
-      return;
-    }
-
-    const result = await manasimConversationService.editAndResendV3(id, content, model);
+    const result = await manasimConversationService.prepareEdit(id);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);

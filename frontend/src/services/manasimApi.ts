@@ -380,12 +380,12 @@ export const conversationApi = {
     ),
 
   /**
-   * 编辑最后一条用户消息并重新发送
+   * 准备编辑：删除最后一轮对话，恢复状态
+   * 调用后用正常的流式发送 API 发送新内容
    */
-  editAndResend: (conversationId: string, content: string, model?: string) =>
-    api.post<{ success: boolean; data: ManasimReplyResultV3 }>(
-      `/conversations/${conversationId}/edit-resend`,
-      { content, model }
+  prepareEdit: (conversationId: string) =>
+    api.post<{ success: boolean; data: { success: boolean; message: string } }>(
+      `/conversations/${conversationId}/prepare-edit`
     ),
 
   /**
