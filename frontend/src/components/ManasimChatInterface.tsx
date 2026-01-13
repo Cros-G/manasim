@@ -549,8 +549,9 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               setScenarioTMIP(scenarioData.scenario.tmip_definition);
             }
             
-            // 检查是否有用户消息（有的话说明是继续对话，需要恢复状态）
-            const hasUserMessages = data.messages.some((m: any) => m.role === 'user');
+            // 检查是否有用户消息或 Simulator 消息（有的话说明是继续对话，需要恢复状态）
+            // 🔥 修复：Simulator 对话中 role='simulator' 代替了 role='user'
+            const hasUserMessages = data.messages.some((m: any) => m.role === 'user' || m.role === 'simulator');
             
             // 数值式 TMI 模式处理
             if (scenarioTmiModeValue === 'numeric') {
