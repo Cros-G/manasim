@@ -552,4 +552,58 @@ export interface ManasimEvaluation {
   updated_at: string;
 }
 
+// ============================================================================
+// Scenario Eval 类型（AI 下属行为评估）
+// 注意：这与 ManasimEvaluation 不同，后者是评估学员能力
+// ============================================================================
 
+/**
+ * Scenario Eval 定义
+ */
+export interface ManasimScenarioEval {
+  id: string;
+  scenario_id: string;
+  name: string;
+  description: string | null;
+  prompt_template: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Eval 执行状态
+ */
+export type EvalResultStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+/**
+ * Eval 执行结果
+ */
+export interface ManasimEvalResult {
+  id: string;
+  conversation_id: string;
+  eval_id: string | null;
+  eval_name: string;
+  result: string | null;
+  status: EvalResultStatus;
+  error_message: string | null;
+  model_used: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  duration_ms: number;
+  created_at: string;
+}
+
+/**
+ * 单个 Eval 执行状态（用于前端轮询）
+ */
+export interface EvalExecutionStatus {
+  eval_id: string;
+  eval_name: string;
+  result_id: string;
+  status: EvalResultStatus;
+  result?: string;
+  error_message?: string;
+  duration_ms?: number;
+}

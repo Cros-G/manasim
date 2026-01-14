@@ -242,6 +242,23 @@ else
     fi
 fi
 
+# 执行迁移 066: Scenario Eval 表（AI 下属行为评估）
+echo "📦 执行迁移 066: Scenario Eval 表..."
+has_scenario_evals=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_evals';" 2>/dev/null)
+if [ "$has_scenario_evals" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/066_create_scenario_evals_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 添加 system_settings 的 manasim_eval_default_model 字段
+has_eval_model=$(sqlite3 chatbot.db "PRAGMA table_info(system_settings);" 2>/dev/null | grep -c "manasim_eval_default_model")
+if [ "$has_eval_model" -eq 0 ]; then
+    sqlite3 chatbot.db "ALTER TABLE system_settings ADD COLUMN manasim_eval_default_model TEXT DEFAULT 'qwen-plus';" 2>&1 || true
+    echo "   ✅ 添加 manasim_eval_default_model 字段"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -284,6 +301,22 @@ if [ "$result5" -gt 0 ]; then
     echo "   ✅ manasim_messages.role 支持 simulator"
 else
     echo "   ❌ manasim_messages.role 不支持 simulator"
+fi
+
+# 检查 scenario_evals 表
+result6=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_evals';" 2>/dev/null)
+if [ "$result6" -gt 0 ]; then
+    echo "   ✅ manasim_scenario_evals 表存在"
+else
+    echo "   ❌ manasim_scenario_evals 表不存在"
+fi
+
+# 检查 eval_results 表
+result7=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_results';" 2>/dev/null)
+if [ "$result7" -gt 0 ]; then
+    echo "   ✅ manasim_eval_results 表存在"
+else
+    echo "   ❌ manasim_eval_results 表不存在"
 fi
 
 echo ""

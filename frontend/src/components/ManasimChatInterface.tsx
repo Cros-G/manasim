@@ -22,6 +22,7 @@ import {
   SettingOutlined, InfoCircleOutlined, EditOutlined
 } from '@ant-design/icons';
 import ManasimEvaluationModal from './ManasimEvaluationModal';
+import ManasimEvalModal from './ManasimEvalModal';
 import ReactMarkdown from 'react-markdown';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
 import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
@@ -95,12 +96,15 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
   const [infoExtractorPending, setInfoExtractorPending] = useState(false);
   
-  // 评估状态
+  // 评估状态（学员能力评估）
   const [evaluationVisible, setEvaluationVisible] = useState(false);
   const [evaluation, setEvaluation] = useState<ManasimEvaluation | null>(null);
   const [evaluationLoading, setEvaluationLoading] = useState(false);
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
   const infoExtractorPollRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Scenario Eval 状态（AI 下属行为评估）
+  const [scenarioEvalVisible, setScenarioEvalVisible] = useState(false);
 
   // 实时计时状态
   const [elapsedTime, setElapsedTime] = useState<number>(0);
@@ -2107,14 +2111,24 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 />
               </Space>
             </Tooltip>
-            {/* 评估按钮 */}
-            <Tooltip title={messages.length < 6 ? '至少需要3轮对话才能评估' : '生成评估报告'}>
+            {/* 学员能力评估按钮 */}
+            <Tooltip title={messages.length < 6 ? '至少需要3轮对话才能评估' : '生成学员能力评估报告'}>
               <Button
                 icon={<BarChartOutlined />}
                 onClick={handleOpenEvaluation}
                 disabled={messages.length < 6 || simulatorRunning}
               >
-                评估
+                能力评估
+              </Button>
+            </Tooltip>
+            {/* AI 下属行为评估按钮 */}
+            <Tooltip title="评估 AI 下属在对话中的表现">
+              <Button
+                icon={<ExperimentOutlined />}
+                onClick={() => setScenarioEvalVisible(true)}
+                disabled={messages.length < 2 || simulatorRunning}
+              >
+                行为 Eval
               </Button>
             </Tooltip>
           </Space>
@@ -2284,6 +2298,16 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         onRetry={handleRetry}
         onRegenerate={handleRegenerateEvaluation}
       />
+
+      {/* Scenario Eval 弹窗 */}
+      {scenarioInfo && (
+        <ManasimEvalModal
+          visible={scenarioEvalVisible}
+          conversationId={conversationId}
+          scenarioId={scenarioInfo.id}
+          onClose={() => setScenarioEvalVisible(false)}
+        />
+      )}
 
       {/* Simulator 设置弹窗 */}
       <ManasimSimulatorModal

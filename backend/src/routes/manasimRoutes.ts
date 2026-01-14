@@ -6,6 +6,7 @@
 
 import { Router } from 'express';
 import * as manasimController from '../controllers/manasimController';
+import { manasimScenarioEvalController } from '../controllers/manasimScenarioEvalController';
 
 const router = Router();
 
@@ -93,7 +94,7 @@ router.get('/conversations/:id/info-extractor', manasimController.getInfoExtract
 router.delete('/conversations/:id', manasimController.deleteConversation);
 
 // ============================================================================
-// 评估相关路由
+// 评估相关路由（学员能力评估）
 // ============================================================================
 
 // 生成评估报告
@@ -101,6 +102,40 @@ router.post('/conversations/:id/evaluate', manasimController.generateEvaluation)
 
 // 获取评估报告
 router.get('/conversations/:id/evaluation', manasimController.getEvaluation);
+
+// ============================================================================
+// Scenario Eval 相关路由（AI 下属行为评估）
+// ============================================================================
+
+// 获取预置模板列表（必须在 :evalId 之前）
+router.get('/evals/presets', (req, res) => manasimScenarioEvalController.getPresetTemplates(req, res));
+
+// 获取场景的所有 Eval
+router.get('/scenarios/:scenarioId/evals', (req, res) => manasimScenarioEvalController.getEvalsByScenario(req, res));
+
+// 创建 Eval
+router.post('/scenarios/:scenarioId/evals', (req, res) => manasimScenarioEvalController.createEval(req, res));
+
+// 为场景添加预置 Eval 模板
+router.post('/scenarios/:scenarioId/evals/add-presets', (req, res) => manasimScenarioEvalController.addPresetEvals(req, res));
+
+// 获取单个 Eval
+router.get('/evals/:evalId', (req, res) => manasimScenarioEvalController.getEvalById(req, res));
+
+// 更新 Eval
+router.put('/evals/:evalId', (req, res) => manasimScenarioEvalController.updateEval(req, res));
+
+// 删除 Eval
+router.delete('/evals/:evalId', (req, res) => manasimScenarioEvalController.deleteEval(req, res));
+
+// 执行 Eval（并行）
+router.post('/conversations/:conversationId/run-evals', (req, res) => manasimScenarioEvalController.runEvals(req, res));
+
+// 轮询 Eval 结果
+router.post('/eval-results/poll', (req, res) => manasimScenarioEvalController.pollResults(req, res));
+
+// 获取对话的所有 Eval 结果
+router.get('/conversations/:conversationId/eval-results', (req, res) => manasimScenarioEvalController.getEvalResults(req, res));
 
 // ============================================================================
 // 提示词相关路由

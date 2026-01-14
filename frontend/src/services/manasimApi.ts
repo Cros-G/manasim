@@ -24,7 +24,11 @@ import {
   CreateSubCapabilityRequest,
   UpdateSubCapabilityRequest,
   // 评估类型
-  ManasimEvaluation
+  ManasimEvaluation,
+  // Scenario Eval 类型
+  ManasimScenarioEval,
+  ManasimEvalResult,
+  EvalExecutionStatus
 } from '../types/manasim';
 
 // 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
@@ -633,6 +637,78 @@ export const simulatorApi = {
     `${getApiBase()}/api/manasim/simulators/conversation/${conversationId}/turn`
 };
 
+// ============================================================================
+// Scenario Eval API（AI 下属行为评估）
+// ============================================================================
+
+export const scenarioEvalApi = {
+  /**
+   * 获取场景的所有 Eval
+   */
+  getByScenario: (scenarioId: string) =>
+    api.get<{ success: boolean; data: ManasimScenarioEval[] }>(`/scenarios/${scenarioId}/evals`),
+
+  /**
+   * 获取单个 Eval
+   */
+  getById: (evalId: string) =>
+    api.get<{ success: boolean; data: ManasimScenarioEval }>(`/evals/${evalId}`),
+
+  /**
+   * 创建 Eval
+   */
+  create: (scenarioId: string, data: { name: string; description?: string; prompt_template: string }) =>
+    api.post<{ success: boolean; data: ManasimScenarioEval }>(`/scenarios/${scenarioId}/evals`, data),
+
+  /**
+   * 更新 Eval
+   */
+  update: (evalId: string, data: Partial<ManasimScenarioEval>) =>
+    api.put<{ success: boolean; message: string }>(`/evals/${evalId}`, data),
+
+  /**
+   * 删除 Eval
+   */
+  delete: (evalId: string) =>
+    api.delete<{ success: boolean; message: string }>(`/evals/${evalId}`),
+
+  /**
+   * 为场景添加预置 Eval 模板
+   */
+  addPresets: (scenarioId: string) =>
+    api.post<{ success: boolean; data: { added_count: number } }>(`/scenarios/${scenarioId}/evals/add-presets`),
+
+  /**
+   * 获取预置模板列表
+   */
+  getPresets: () =>
+    api.get<{ success: boolean; data: Array<{ name: string; description: string }> }>('/evals/presets'),
+
+  /**
+   * 执行 Eval（并行）
+   */
+  run: (conversationId: string, evalIds: string[]) =>
+    api.post<{ success: boolean; data: { result_ids: string[] } }>(
+      `/conversations/${conversationId}/run-evals`,
+      { eval_ids: evalIds }
+    ),
+
+  /**
+   * 轮询 Eval 结果
+   */
+  poll: (resultIds: string[]) =>
+    api.post<{ success: boolean; data: EvalExecutionStatus[] }>(
+      '/eval-results/poll',
+      { result_ids: resultIds }
+    ),
+
+  /**
+   * 获取对话的所有 Eval 结果
+   */
+  getResults: (conversationId: string) =>
+    api.get<{ success: boolean; data: ManasimEvalResult[] }>(`/conversations/${conversationId}/eval-results`)
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
@@ -640,7 +716,8 @@ export const manasimApi = {
   prompts: promptApi,
   capabilities: capabilityApi,
   evaluations: evaluationApi,
-  simulators: simulatorApi
+  simulators: simulatorApi,
+  scenarioEvals: scenarioEvalApi
 };
 
 

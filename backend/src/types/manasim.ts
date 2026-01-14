@@ -967,4 +967,130 @@ export interface NumericTMIBehaviorDriverOutput {
   reasoning: string;
 }
 
+// ============================================================================
+// Scenario Eval 类型（AI 下属行为评估）
+// 注意：这与 ManasimEvaluation 不同，后者是评估学员能力
+// ============================================================================
 
+/**
+ * Scenario Eval 定义
+ */
+export interface ManasimScenarioEval {
+  id: string;
+  scenario_id: string;
+  name: string;
+  description: string | null;
+  prompt_template: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * Scenario Eval 数据库行
+ */
+export interface ManasimScenarioEvalRow {
+  id: string;
+  scenario_id: string;
+  name: string;
+  description: string | null;
+  prompt_template: string;
+  sort_order: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Eval 执行状态
+ */
+export type EvalResultStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+/**
+ * Eval 执行结果
+ */
+export interface ManasimEvalResult {
+  id: string;
+  conversation_id: string;
+  eval_id: string | null;
+  eval_name: string;
+  result: string | null;
+  status: EvalResultStatus;
+  error_message: string | null;
+  model_used: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  duration_ms: number;
+  created_at: Date;
+}
+
+/**
+ * Eval 执行结果数据库行
+ */
+export interface ManasimEvalResultRow {
+  id: string;
+  conversation_id: string;
+  eval_id: string | null;
+  eval_name: string;
+  result: string | null;
+  status: string;
+  error_message: string | null;
+  model_used: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  duration_ms: number;
+  created_at: string;
+}
+
+/**
+ * 创建 Eval 请求
+ */
+export interface CreateScenarioEvalRequest {
+  name: string;
+  description?: string;
+  prompt_template: string;
+}
+
+/**
+ * 更新 Eval 请求
+ */
+export interface UpdateScenarioEvalRequest {
+  name?: string;
+  description?: string;
+  prompt_template?: string;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+/**
+ * 执行 Eval 请求
+ */
+export interface RunEvalsRequest {
+  eval_ids: string[];
+}
+
+/**
+ * 单个 Eval 执行状态（用于前端轮询）
+ */
+export interface EvalExecutionStatus {
+  eval_id: string;
+  eval_name: string;
+  result_id: string;
+  status: EvalResultStatus;
+  result?: string;
+  error_message?: string;
+  duration_ms?: number;
+}
+
+/**
+ * Eval 变量（用于模板渲染）
+ */
+export interface EvalTemplateVariables {
+  dialog_history: string;
+  background: string;
+  learner_goal: string;
+  key_points: string;
+  final_tmi_state: string;
+  first_line: string;
+}

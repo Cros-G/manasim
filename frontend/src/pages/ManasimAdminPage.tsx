@@ -36,7 +36,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { manasimApi, capabilityApi, scenarioApi, promptApi } from '../services/manasimApi';
+import { manasimApi, capabilityApi, scenarioApi, promptApi, scenarioEvalApi } from '../services/manasimApi';
 import ReactMarkdown from 'react-markdown';
 import type { 
   ManasimScenario, 
@@ -44,7 +44,8 @@ import type {
   ManasimCapabilityWithSubs, 
   ManasimSubCapability,
   NumericTMIDefinition,
-  TMIMode
+  TMIMode,
+  ManasimScenarioEval
 } from '../types/manasim';
 
 const { TextArea } = Input;
@@ -104,6 +105,13 @@ const ScenarioManagement: React.FC = () => {
   // 能力列表（用于场景关联）
   const [capabilitiesForSelector, setCapabilitiesForSelector] = useState<{ id: string; name: string }[]>([]);
 
+  // Eval 配置相关状态
+  const [scenarioEvals, setScenarioEvals] = useState<ManasimScenarioEval[]>([]);
+  const [evalsLoading, setEvalsLoading] = useState(false);
+  const [evalEditMode, setEvalEditMode] = useState(false);
+  const [editingEval, setEditingEval] = useState<ManasimScenarioEval | null>(null);
+  const [evalSaving, setEvalSaving] = useState(false);
+
   // 加载能力列表（用于选择器）
   const loadCapabilitiesForSelector = async () => {
     try {
@@ -111,6 +119,97 @@ const ScenarioManagement: React.FC = () => {
       setCapabilitiesForSelector(response.data?.data || []);
     } catch (error) {
       console.error('加载能力列表失败:', error);
+    }
+  };
+
+  // 加载场景的 Eval 配置
+  const loadScenarioEvals = async (scenarioId: string) => {
+    try {
+      setEvalsLoading(true);
+      const response = await scenarioEvalApi.getByScenario(scenarioId);
+      setScenarioEvals(response.data?.data || []);
+    } catch (error) {
+      console.error('加载 Eval 配置失败:', error);
+    } finally {
+      setEvalsLoading(false);
+    }
+  };
+
+  // 添加预置 Eval 模板
+  const handleAddPresetEvals = async () => {
+    if (!detailScenario) return;
+    try {
+      setEvalsLoading(true);
+      const response = await scenarioEvalApi.addPresets(detailScenario.id);
+      const addedCount = response.data?.data?.added_count || 0;
+      if (addedCount > 0) {
+        message.success(`已添加 ${addedCount} 个预置 Eval 模板`);
+        loadScenarioEvals(detailScenario.id);
+      } else {
+        message.info('预置模板已全部存在');
+      }
+    } catch (error) {
+      message.error('添加预置模板失败');
+    } finally {
+      setEvalsLoading(false);
+    }
+  };
+
+  // 创建/更新 Eval
+  const handleSaveEval = async () => {
+    if (!detailScenario || !editingEval) return;
+    try {
+      setEvalSaving(true);
+      if (editingEval.id) {
+        // 更新
+        await scenarioEvalApi.update(editingEval.id, {
+          name: editingEval.name,
+          description: editingEval.description,
+          prompt_template: editingEval.prompt_template,
+          is_active: editingEval.is_active
+        });
+        message.success('Eval 已更新');
+      } else {
+        // 创建
+        await scenarioEvalApi.create(detailScenario.id, {
+          name: editingEval.name,
+          description: editingEval.description || undefined,
+          prompt_template: editingEval.prompt_template
+        });
+        message.success('Eval 已创建');
+      }
+      setEditingEval(null);
+      setEvalEditMode(false);
+      loadScenarioEvals(detailScenario.id);
+    } catch (error) {
+      message.error('保存 Eval 失败');
+    } finally {
+      setEvalSaving(false);
+    }
+  };
+
+  // 删除 Eval
+  const handleDeleteEval = async (evalId: string) => {
+    try {
+      await scenarioEvalApi.delete(evalId);
+      message.success('Eval 已删除');
+      if (detailScenario) {
+        loadScenarioEvals(detailScenario.id);
+      }
+    } catch (error) {
+      message.error('删除 Eval 失败');
+    }
+  };
+
+  // 切换 Eval 状态
+  const handleToggleEvalActive = async (eval_: ManasimScenarioEval) => {
+    try {
+      await scenarioEvalApi.update(eval_.id, { is_active: !eval_.is_active });
+      if (detailScenario) {
+        loadScenarioEvals(detailScenario.id);
+      }
+    } catch (error) {
+      message.error('更新 Eval 状态失败');
     }
   };
 
@@ -350,6 +449,10 @@ const ScenarioManagement: React.FC = () => {
       // 设置 TMI 模式和数值式定义
       setTmiMode(scenario?.tmi_mode || 'semantic');
       setEditingNumericTmi(scenario?.numeric_tmi_definition || null);
+      // 加载 Eval 配置
+      if (scenario?.id) {
+        loadScenarioEvals(scenario.id);
+      }
     } catch (error) {
       message.error('加载场景详情失败');
     } finally {
@@ -992,6 +1095,10 @@ const ScenarioManagement: React.FC = () => {
           setTmipEditMode(false);
           // 重置创建模式
           setIsCreateMode(false);
+          // 重置 Eval 状态
+          setScenarioEvals([]);
+          setEditingEval(null);
+          setEvalEditMode(false);
         }}
         footer={isCreateMode ? (
           <div style={{ textAlign: 'right' }}>
@@ -1877,6 +1984,173 @@ const ScenarioManagement: React.FC = () => {
             </Col>
           </Row>
         )}
+
+        {/* Eval 配置区域 - 仅在非创建模式下显示 */}
+        {!isCreateMode && detailScenario && (
+            <Card 
+              title={<><BarChartOutlined /> Eval 配置（AI 下属行为评估）</>}
+              size="small"
+              style={{ marginTop: 16 }}
+              extra={
+                <Space>
+                  <Button 
+                    size="small" 
+                    onClick={handleAddPresetEvals}
+                    loading={evalsLoading}
+                  >
+                    添加预置模板
+                  </Button>
+                  <Button 
+                    size="small" 
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => {
+                      setEditingEval({
+                        id: '',
+                        scenario_id: detailScenario.id,
+                        name: '',
+                        description: null,
+                        prompt_template: '',
+                        sort_order: scenarioEvals.length,
+                        is_active: true,
+                        created_at: '',
+                        updated_at: ''
+                      });
+                      setEvalEditMode(true);
+                    }}
+                  >
+                    新建 Eval
+                  </Button>
+                </Space>
+              }
+            >
+              {evalsLoading ? (
+                <div style={{ textAlign: 'center', padding: 20 }}>
+                  <Spin />
+                </div>
+              ) : (
+                <>
+                  {/* Eval 编辑表单 */}
+                  {evalEditMode && editingEval && (
+                    <Card 
+                      size="small" 
+                      style={{ marginBottom: 16, background: '#fafafa' }}
+                      title={editingEval.id ? '编辑 Eval' : '新建 Eval'}
+                    >
+                      <Space direction="vertical" style={{ width: '100%' }} size="small">
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>名称 *</Text>
+                          <Input
+                            size="small"
+                            value={editingEval.name}
+                            onChange={(e) => setEditingEval({ ...editingEval, name: e.target.value })}
+                            placeholder="例如：对话自然度"
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>描述</Text>
+                          <Input
+                            size="small"
+                            value={editingEval.description || ''}
+                            onChange={(e) => setEditingEval({ ...editingEval, description: e.target.value })}
+                            placeholder="简短描述这个 Eval 的目的"
+                          />
+                        </div>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            提示词模板 *{' '}
+                            <Tooltip title="可用变量：{{dialog_history}}, {{background}}, {{learner_goal}}, {{key_points}}, {{final_tmi_state}}, {{first_line}}">
+                              <Tag color="blue" style={{ cursor: 'help' }}>查看可用变量</Tag>
+                            </Tooltip>
+                          </Text>
+                          <TextArea
+                            rows={8}
+                            value={editingEval.prompt_template}
+                            onChange={(e) => setEditingEval({ ...editingEval, prompt_template: e.target.value })}
+                            placeholder="输入提示词模板..."
+                            style={{ fontSize: 12, fontFamily: 'monospace' }}
+                          />
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <Space>
+                            <Button size="small" onClick={() => {
+                              setEditingEval(null);
+                              setEvalEditMode(false);
+                            }}>
+                              取消
+                            </Button>
+                            <Button 
+                              size="small" 
+                              type="primary" 
+                              onClick={handleSaveEval}
+                              loading={evalSaving}
+                              disabled={!editingEval.name || !editingEval.prompt_template}
+                            >
+                              保存
+                            </Button>
+                          </Space>
+                        </div>
+                      </Space>
+                    </Card>
+                  )}
+
+                  {/* Eval 列表 */}
+                  {scenarioEvals.length === 0 && !evalEditMode ? (
+                    <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>
+                      暂无 Eval 配置，点击「添加预置模板」快速添加，或「新建 Eval」自定义
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                      {scenarioEvals.map((eval_) => (
+                        <Card 
+                          key={eval_.id} 
+                          size="small" 
+                          style={{ marginBottom: 8 }}
+                          bodyStyle={{ padding: '8px 12px' }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ flex: 1 }}>
+                              <Space>
+                                <Text strong>{eval_.name}</Text>
+                                <Switch 
+                                  size="small"
+                                  checked={eval_.is_active}
+                                  onChange={() => handleToggleEvalActive(eval_)}
+                                  checkedChildren="启用"
+                                  unCheckedChildren="禁用"
+                                />
+                              </Space>
+                              {eval_.description && (
+                                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
+                                  {eval_.description}
+                                </div>
+                              )}
+                            </div>
+                            <Space size="small">
+                              <Button 
+                                size="small" 
+                                icon={<EditOutlined />}
+                                onClick={() => {
+                                  setEditingEval(eval_);
+                                  setEvalEditMode(true);
+                                }}
+                              />
+                              <Popconfirm
+                                title="确定删除这个 Eval？"
+                                onConfirm={() => handleDeleteEval(eval_.id)}
+                              >
+                                <Button size="small" icon={<DeleteOutlined />} danger />
+                              </Popconfirm>
+                            </Space>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
       </Modal>
     </>
   );
