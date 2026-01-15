@@ -2965,6 +2965,7 @@ const VARIABLE_DEFINITIONS: VariableCategory[] = [
     variables: [
       { name: 'dialog_history', description: '格式化的对话历史', source: '由 formatDialogHistory() 方法生成，格式为"领导: xxx\\n下属: xxx"', example: '领导: Susan，今天想聊聊项目的事\\n下属: 好的，什么事？' },
       { name: 'learner_last_message', description: '学员最后一条消息', source: '从对话历史中提取最新的用户消息', example: '我想请你帮忙带一下新项目' },
+      { name: 'current_message', description: '学员当前这句话（点评专用）', source: '消息点评时，传入的学员当前发送的消息', example: '还好吗哥？' },
     ]
   },
   {
