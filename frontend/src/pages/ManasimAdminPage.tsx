@@ -78,6 +78,7 @@ const ScenarioManagement: React.FC = () => {
   const [detailPartner, setDetailPartner] = useState<ManasimPartner | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [tmipGenerating, setTmipGenerating] = useState(false);
+  const [numericTmiGenerating, setNumericTmiGenerating] = useState(false);
   const [tmipSaving, setTmipSaving] = useState(false);
   const [editingTmip, setEditingTmip] = useState<any>(null);
   
@@ -460,7 +461,7 @@ const ScenarioManagement: React.FC = () => {
     }
   };
 
-  // AI 生成 TMIP
+  // AI 生成 TMIP（语义式）
   const handleGenerateTMIP = async () => {
     if (!detailScenario) return;
     try {
@@ -475,6 +476,33 @@ const ScenarioManagement: React.FC = () => {
       message.error(error.response?.data?.message || 'TMIP 生成失败');
     } finally {
       setTmipGenerating(false);
+    }
+  };
+
+  // AI 生成数值式 TMI
+  const handleGenerateNumericTMI = async () => {
+    if (!detailScenario) return;
+    try {
+      setNumericTmiGenerating(true);
+      const response = await manasimApi.scenarios.generateNumericTMI(detailScenario.id);
+      console.log('[DEBUG] generateNumericTMI response:', response);
+      console.log('[DEBUG] response.data:', response.data);
+      console.log('[DEBUG] response.data.data:', response.data?.data);
+      const { numericTMI } = response.data?.data || {};
+      console.log('[DEBUG] numericTMI:', numericTMI);
+      if (numericTMI) {
+        console.log('[DEBUG] Setting editingNumericTmi to:', numericTMI);
+        setEditingNumericTmi(numericTMI);
+        message.success('数值式 TMI 生成成功，请检查并保存');
+      } else {
+        console.error('[DEBUG] numericTMI is null/undefined!');
+        message.warning('生成结果为空，请重试');
+      }
+    } catch (error: any) {
+      console.error('[DEBUG] Error:', error);
+      message.error(error.response?.data?.message || '数值式 TMI 生成失败');
+    } finally {
+      setNumericTmiGenerating(false);
     }
   };
 
@@ -1582,13 +1610,13 @@ const ScenarioManagement: React.FC = () => {
                       <Button 
                         size="small" 
                         icon={<ThunderboltOutlined />}
-                        onClick={handleGenerateTMIP}
-                        loading={tmipGenerating}
+                        onClick={tmiMode === 'numeric' ? handleGenerateNumericTMI : handleGenerateTMIP}
+                        loading={tmiMode === 'numeric' ? numericTmiGenerating : tmipGenerating}
                         style={{ color: '#722ed1', borderColor: '#722ed1' }}
                       >
                         AI生成
                       </Button>
-                      {editingTmip && (
+                      {tmiMode === 'semantic' && editingTmip && (
                         tmipEditMode ? (
                           <>
                             <Button size="small" onClick={handleTmipCancelEdit}>取消</Button>
@@ -1740,35 +1768,45 @@ const ScenarioManagement: React.FC = () => {
                         </Card>
                       ))}
                       {!isCreateMode && (
-                        <Button 
-                          type="primary" 
-                          size="small" 
-                          onClick={async () => {
-                            if (!detailScenario || !editingNumericTmi) return;
-                            try {
-                              setTmipSaving(true);
-                              await manasimApi.scenarios.update(detailScenario.id, {
-                                tmi_mode: 'numeric',
-                                numeric_tmi_definition: editingNumericTmi
-                              });
-                              message.success('数值式 TMI 配置保存成功');
-                              // 刷新场景详情
-                              const response = await manasimApi.scenarios.getById(detailScenario.id);
-                              const { scenario } = response.data?.data || {};
-                              setDetailScenario(scenario);
-                              setTmiMode(scenario?.tmi_mode || 'semantic');
-                              setEditingNumericTmi(scenario?.numeric_tmi_definition || null);
-                            } catch (error) {
-                              message.error('保存失败');
-                            } finally {
-                              setTmipSaving(false);
-                            }
-                          }}
-                          loading={tmipSaving}
-                          style={{ marginTop: 8 }}
-                        >
-                          保存数值式 TMI 配置
-                        </Button>
+                        <Space style={{ marginTop: 8 }}>
+                          <Button 
+                            size="small" 
+                            icon={<ThunderboltOutlined />}
+                            onClick={handleGenerateNumericTMI}
+                            loading={numericTmiGenerating}
+                            style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                          >
+                            AI 生成
+                          </Button>
+                          <Button 
+                            type="primary" 
+                            size="small" 
+                            onClick={async () => {
+                              if (!detailScenario || !editingNumericTmi) return;
+                              try {
+                                setTmipSaving(true);
+                                await manasimApi.scenarios.update(detailScenario.id, {
+                                  tmi_mode: 'numeric',
+                                  numeric_tmi_definition: editingNumericTmi
+                                });
+                                message.success('数值式 TMI 配置保存成功');
+                                // 刷新场景详情
+                                const response = await manasimApi.scenarios.getById(detailScenario.id);
+                                const { scenario } = response.data?.data || {};
+                                setDetailScenario(scenario);
+                                setTmiMode(scenario?.tmi_mode || 'semantic');
+                                setEditingNumericTmi(scenario?.numeric_tmi_definition || null);
+                              } catch (error) {
+                                message.error('保存失败');
+                              } finally {
+                                setTmipSaving(false);
+                              }
+                            }}
+                            loading={tmipSaving}
+                          >
+                            保存配置
+                          </Button>
+                        </Space>
                       )}
                     </div>
                   ) : (

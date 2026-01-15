@@ -259,6 +259,36 @@ if [ "$has_eval_model" -eq 0 ]; then
     echo "   ✅ 添加 manasim_eval_default_model 字段"
 fi
 
+# 执行迁移 067: 数值式 TMI 生成器提示词
+echo "📦 执行迁移 067: 数值式 TMI 生成器提示词..."
+has_numeric_tmi_prompt=$(sqlite3 chatbot.db ".schema manasim_prompts" 2>/dev/null | grep -c "scenario_to_numeric_tmi")
+if [ "$has_numeric_tmi_prompt" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/067_add_numeric_tmi_generator_prompt.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 068: 消息点评表
+echo "📦 执行迁移 068: 消息点评表..."
+has_message_comments=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_message_comments';" 2>/dev/null)
+if [ "$has_message_comments" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/068_create_message_comments_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 069: 消息点评提示词
+echo "📦 执行迁移 069: 消息点评提示词..."
+has_message_comment_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'message_comment';" 2>/dev/null)
+if [ "$has_message_comment_prompt" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/069_add_message_comment_prompt.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -272,9 +302,9 @@ else
 fi
 
 # 检查 prompt_type 约束
-result2=$(sqlite3 chatbot.db ".schema manasim_prompts" 2>/dev/null | grep -c "scenario_to_tmip")
+result2=$(sqlite3 chatbot.db ".schema manasim_prompts" 2>/dev/null | grep -c "scenario_to_numeric_tmi")
 if [ "$result2" -gt 0 ]; then
-    echo "   ✅ manasim_prompts.prompt_type 约束已更新"
+    echo "   ✅ manasim_prompts.prompt_type 约束已更新（含 scenario_to_numeric_tmi）"
 else
     echo "   ❌ manasim_prompts.prompt_type 约束未更新"
 fi
@@ -317,6 +347,14 @@ if [ "$result7" -gt 0 ]; then
     echo "   ✅ manasim_eval_results 表存在"
 else
     echo "   ❌ manasim_eval_results 表不存在"
+fi
+
+# 检查 message_comments 表
+result8=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_message_comments';" 2>/dev/null)
+if [ "$result8" -gt 0 ]; then
+    echo "   ✅ manasim_message_comments 表存在"
+else
+    echo "   ❌ manasim_message_comments 表不存在"
 fi
 
 echo ""

@@ -25,8 +25,9 @@ import ManasimEvaluationModal from './ManasimEvaluationModal';
 import ManasimEvalModal from './ManasimEvalModal';
 import ReactMarkdown from 'react-markdown';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
+import ManasimMessageCommentComponent from './ManasimMessageComment';
 import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
-import type { ManasimEvaluation } from '../types/manasim';
+import type { ManasimEvaluation, ManasimMessageComment } from '../types/manasim';
 import { manasimApi } from '../services/manasimApi';
 import ManasimTMIPanel from './ManasimTMIPanel';
 import ManasimNumericTMIPanel from './ManasimNumericTMIPanel';
@@ -113,6 +114,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   // Simulator 模式状态
   const [simulatorMode, setSimulatorMode] = useState(false);
   const [simulatorRunning, setSimulatorRunning] = useState(false);
+
+  // 消息点评状态
+  const [messageComments, setMessageComments] = useState<Record<string, ManasimMessageComment>>({});
+  const [commentGenerating, setCommentGenerating] = useState<string | null>(null);  // 正在生成点评的 messageId
   
   // 场景信息气泡状态
   const [scenarioInfo, setScenarioInfo] = useState<ManasimScenario | null>(null);
@@ -643,6 +648,21 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           }
         }
       }
+      // 🔥 加载历史点评
+      try {
+        const commentsResponse = await manasimApi.comments.getByConversationId(conversationId);
+        if (commentsResponse.data?.data) {
+          const commentsMap: Record<string, ManasimMessageComment> = {};
+          commentsResponse.data.data.forEach(c => {
+            commentsMap[c.message_id] = c;
+          });
+          setMessageComments(commentsMap);
+          console.log('📋 [ManaSim] 加载历史点评:', Object.keys(commentsMap).length, '条');
+        }
+      } catch (err) {
+        console.error('加载历史点评失败:', err);
+        // 点评加载失败不影响主流程
+      }
     } catch (error) {
       console.error('加载对话失败:', error);
       message.error('加载对话失败');
@@ -713,9 +733,10 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
       setEditingMessageId(null);
     }
 
-    // 添加用户消息到列表
+    // 添加用户消息到列表（用临时ID，后续会被真实ID替换）
+    const tempUserMsgId = `temp-${Date.now()}`;
     const userMessage: DisplayMessage = {
-      id: `temp-${Date.now()}`,
+      id: tempUserMsgId,
       conversation_id: conversationId,
       role: 'user',
       content,
@@ -881,6 +902,37 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                     history_info: preservedHistory.length > 0 ? preservedHistory : event.updated_tmi_state.history_info
                   };
                 });
+              }
+              
+              // 🔥 用真实 ID 替换临时 ID，并触发点评生成
+              if (event.user_message_id) {
+                const realMsgId = event.user_message_id;
+                console.log('[点评] 替换临时ID为真实ID:', tempUserMsgId, '->', realMsgId);
+                
+                // 更新消息列表中的用户消息 ID
+                setMessages(prev => prev.map(m => 
+                  m.id === tempUserMsgId ? { ...m, id: realMsgId } : m
+                ));
+                
+                // 触发点评生成
+                console.log('[点评] 触发点评生成，消息ID:', realMsgId);
+                setCommentGenerating(realMsgId);
+                manasimApi.comments.generate(conversationId, realMsgId)
+                  .then(res => {
+                    if (res.data?.data) {
+                      setMessageComments(prev => ({
+                        ...prev,
+                        [realMsgId]: res.data.data
+                      }));
+                      console.log('[点评] 生成成功:', res.data.data.comment.substring(0, 50));
+                    }
+                  })
+                  .catch(err => {
+                    console.error('[点评] 生成失败:', err);
+                  })
+                  .finally(() => {
+                    setCommentGenerating(null);
+                  });
               }
             } else if (event.type === 'error') {
               throw new Error(event.message || '流式处理失败');
@@ -1532,6 +1584,35 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                         </Button>
                       </Tooltip>
                     </div>
+                  )}
+                  
+                  {/* 🔥 AI 点评（仅学员消息显示） */}
+                  {isUserSide && (
+                    <ManasimMessageCommentComponent
+                      comment={messageComments[msg.id] || null}
+                      isGenerating={commentGenerating === msg.id}
+                      isLastUserMessage={isLastUserMessage}
+                      onRegenerate={isLastUserMessage ? () => {
+                        setCommentGenerating(msg.id);
+                        manasimApi.comments.regenerate(conversationId, msg.id)
+                          .then(res => {
+                            if (res.data?.data) {
+                              setMessageComments(prev => ({
+                                ...prev,
+                                [msg.id]: res.data.data
+                              }));
+                              message.success('点评已重新生成');
+                            }
+                          })
+                          .catch(err => {
+                            console.error('[点评] 重新生成失败:', err);
+                            message.error('点评重新生成失败');
+                          })
+                          .finally(() => {
+                            setCommentGenerating(null);
+                          });
+                      } : undefined}
+                    />
                   )}
                   
                   {/* 耗时信息和重说按钮（仅 AI 消息显示） */}

@@ -10,6 +10,7 @@ import { manasimConversationService } from '../services/manasimConversationServi
 import { manasimPromptService } from '../services/manasimPromptService';
 import { manasimFacilitatorService } from '../services/manasimFacilitatorService';
 import { manasimEvaluationService } from '../services/manasimEvaluationService';
+import { manasimCommentService } from '../services/manasimCommentService';
 
 /**
  * 获取所有场景
@@ -534,6 +535,49 @@ export async function saveTMIP(
   }
 }
 
+/**
+ * 根据场景生成数值式 TMI 定义
+ */
+export async function generateNumericTMI(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['id'] as string;
+    const { model } = req.body;
+
+    const result = await manasimScenarioService.generateNumericTMIFromScenario(scenarioId, model);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 保存场景的数值式 TMI 定义
+ */
+export async function saveNumericTMI(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['id'] as string;
+    const { numericTMI } = req.body;
+
+    if (!numericTMI) {
+      res.status(400).json({ success: false, message: '缺少数值式 TMI 定义' });
+      return;
+    }
+
+    await manasimScenarioService.saveNumericTMIDefinition(scenarioId, numericTMI);
+    res.json({ success: true, message: '数值式 TMI 保存成功' });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // ============================================================================
 // V3 带 TTS 的流式端点
 // ============================================================================
@@ -941,6 +985,86 @@ export async function importPrompts(
     }
     const result = await manasimPromptService.importPrompts(prompts);
     res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ============================================================================
+// 消息点评相关
+// ============================================================================
+
+/**
+ * 生成消息点评
+ */
+export async function generateMessageComment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const conversationId = req.params['conversationId'] as string;
+    const messageId = req.params['messageId'] as string;
+    const { model } = req.body;
+
+    const comment = await manasimCommentService.generateComment(messageId, conversationId, model);
+    res.json({ success: true, data: comment });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 重新生成消息点评
+ */
+export async function regenerateMessageComment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const conversationId = req.params['conversationId'] as string;
+    const messageId = req.params['messageId'] as string;
+    const { model } = req.body;
+
+    const comment = await manasimCommentService.regenerateComment(messageId, conversationId, model);
+    res.json({ success: true, data: comment });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 获取单条消息的点评
+ */
+export async function getMessageComment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const messageId = req.params['messageId'] as string;
+
+    const comment = await manasimCommentService.getCommentByMessageId(messageId);
+    res.json({ success: true, data: comment });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 获取对话的所有点评
+ */
+export async function getConversationComments(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const conversationId = req.params['conversationId'] as string;
+
+    const comments = await manasimCommentService.getCommentsByConversationId(conversationId);
+    res.json({ success: true, data: comments });
   } catch (error) {
     next(error);
   }

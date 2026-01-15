@@ -414,6 +414,7 @@ class ManasimConversationService {
 
   /**
    * 保存消息
+   * @returns messageId
    */
   private async saveMessage(
     conversationId: string,
@@ -421,7 +422,7 @@ class ManasimConversationService {
     content: string,
     cognitiveState?: ManasimCognitiveState,
     facilitatorOutput?: any
-  ): Promise<void> {
+  ): Promise<string> {
     const messageId = uuidv4();
     const now = new Date().toISOString();
 
@@ -439,6 +440,8 @@ class ManasimConversationService {
         now
       ]
     );
+    
+    return messageId;
   }
 
   /**
@@ -1192,6 +1195,7 @@ class ManasimConversationService {
     new_info?: string[];
     model_used?: string;
     message?: string;
+    user_message_id?: string;  // 🔥 用于前端触发点评
   }> {
     console.log('🚀 [ManaSim V3 Stream] 开始流式处理回复');
 
@@ -1212,8 +1216,9 @@ class ManasimConversationService {
       }
 
       // 2. 保存用户消息（Simulator 模式下跳过，因为已由 saveSimulatorMessage 保存）
+      let userMessageId: string | undefined;
       if (!skipSaveUserMessage) {
-        await this.saveMessage(conversationId, 'user', userMessage);
+        userMessageId = await this.saveMessage(conversationId, 'user', userMessage);
       }
 
       // 3. 获取模型配置
@@ -1434,12 +1439,16 @@ class ManasimConversationService {
       console.log('🎉 [ManaSim V3 Stream] 流式回复处理完成');
 
       // yield 完成事件（使用最终的 TMI 状态）
-      yield {
+      const doneEvent: any = {
         type: 'done',
         facilitator_output: { ...facilitatorOutput, posture: managerPosture },
         updated_tmi_state: finalTMIState,
-        model_used: actualModel
+        model_used: actualModel,
       };
+      if (userMessageId) {
+        doneEvent.user_message_id = userMessageId;  // 🔥 用于前端触发点评
+      }
+      yield doneEvent;
     } catch (error) {
       console.error('[ManaSim V3 Stream] 处理失败:', error);
       yield {
@@ -1474,13 +1483,15 @@ class ManasimConversationService {
     new_info?: string[];
     model_used?: string;
     message?: string;
+    user_message_id?: string;  // 🔥 用于前端触发点评
   }> {
     console.log('📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理');
 
     try {
       // 1. 保存用户消息（Simulator 模式下跳过）
+      let userMessageId: string | undefined;
       if (!skipSaveUserMessage) {
-        await this.saveMessage(conversationId, 'user', userMessage);
+        userMessageId = await this.saveMessage(conversationId, 'user', userMessage);
       }
 
       // 2. 获取模型配置
@@ -1670,12 +1681,16 @@ class ManasimConversationService {
       console.log('🎉 [ManaSim Numeric Stream] 数值式流式回复处理完成');
 
       // yield 完成事件
-      yield {
+      const doneEvent: any = {
         type: 'done',
         facilitator_output: numericFacilitatorResult.output,
         updated_tmi_state: updatedNumericTMIState,
-        model_used: actualModel
+        model_used: actualModel,
       };
+      if (userMessageId) {
+        doneEvent.user_message_id = userMessageId;  // 🔥 用于前端触发点评
+      }
+      yield doneEvent;
     } catch (error) {
       console.error('[ManaSim Numeric Stream] 处理失败:', error);
       yield {

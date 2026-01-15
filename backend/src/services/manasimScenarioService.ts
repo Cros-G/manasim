@@ -751,6 +751,173 @@ ${partner.bio}
   }
 
   // ============================================================================
+  // 数值式 TMI 自动生成
+  // ============================================================================
+
+  /**
+   * 根据场景信息自动生成数值式 TMI 定义
+   */
+  async generateNumericTMIFromScenario(
+    scenarioId: string,
+    model?: string
+  ): Promise<{ numericTMI: NumericTMIDefinition; rawResponse: string }> {
+    // 1. 获取场景和角色信息
+    const { scenario, partner } = await this.getScenarioById(scenarioId);
+    
+    if (!partner) {
+      throw new Error('场景没有配置陪练角色，无法生成数值式 TMI');
+    }
+
+    // 2. 获取并渲染提示词
+    const prompt = await manasimPromptService.getPromptByType('scenario_to_numeric_tmi');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      scenario_background: `
+场景标题：${scenario.task_title}
+
+场景背景：
+${scenario.background}
+
+学员目标：${scenario.learner_goal}
+`,
+      partner_description: `
+姓名：${partner.name}
+年龄：${partner.age}岁
+职位：${partner.position}
+工龄：${partner.career_length || '未知'}
+司龄：${partner.tenure || '未知'}
+
+角色说明：
+${partner.bio}
+
+语言风格：${partner.verbal_language_styles || '普通'}
+非语言表达：${partner.non_verbal_language_styles || '普通'}
+`,
+      key_points: scenario.key_points || '无明确考点'
+    });
+
+    // 3. 调用 AI
+    const actualModel = model || await systemSettingsService.getDefaultModel();
+    console.log('[ManaSim] 生成数值式 TMI，使用模型:', actualModel);
+    const startTime = Date.now();
+
+    const client = openaiService.getClient(actualModel);
+    const request = {
+      model: actualModel,
+      messages: [
+        { role: 'system' as const, content: renderedPrompt },
+        { role: 'user' as const, content: '请根据上述场景信息，设计该场景特有的数值式 TMI 评估标准。' }
+      ],
+      temperature: 0.7
+    };
+    const completion = await client.chat.completions.create(request);
+
+    const rawResponse = completion.choices[0]?.message?.content || '';
+    const durationMs = Date.now() - startTime;
+    console.log('[ManaSim] 数值式 TMI 生成完成，响应长度:', rawResponse.length, '耗时:', durationMs, 'ms');
+
+    // 4. 解析 JSON 响应
+    const numericTMI = this.parseNumericTMIResponse(rawResponse);
+
+    // 5. 记录审计日志
+    await auditService.logAIInteraction({
+      systemPrompt: renderedPrompt,
+      userInput: '请根据上述场景信息，设计该场景特有的数值式 TMI 评估标准。',
+      aiRawOutput: rawResponse,
+      aiParsedOutput: JSON.stringify(numericTMI),
+      modelUsed: actualModel,
+      isParsingSuccessful: true,
+      promptTokens: completion.usage?.prompt_tokens || 0,
+      completionTokens: completion.usage?.completion_tokens || 0,
+      totalTokens: completion.usage?.total_tokens || 0,
+      responseTimeMs: durationMs,
+      callType: 'manasim_scenario_to_numeric_tmi',
+      promptId: prompt.id,
+      promptName: prompt.name,
+      apiRequestFull: request,
+      apiResponseFull: completion
+    });
+
+    return { numericTMI, rawResponse };
+  }
+
+  /**
+   * 解析数值式 TMI 生成响应
+   */
+  private parseNumericTMIResponse(rawResponse: string): NumericTMIDefinition {
+    try {
+      // 尝试提取 JSON 块
+      const jsonMatch = rawResponse.match(/```json\s*([\s\S]*?)\s*```/);
+      let jsonStr: string = jsonMatch && jsonMatch[1] ? jsonMatch[1] : rawResponse;
+
+      // 清理可能的非 JSON 内容
+      const startIdx = jsonStr.indexOf('{');
+      const endIdx = jsonStr.lastIndexOf('}');
+      if (startIdx !== -1 && endIdx !== -1) {
+        jsonStr = jsonStr.substring(startIdx, endIdx + 1);
+      }
+
+      // 修复常见的 JSON 格式问题
+      jsonStr = jsonStr.replace(/[""]/g, '"');
+      jsonStr = jsonStr.replace(/['']/g, "'");
+      jsonStr = jsonStr.replace(/,\s*}/g, '}');
+      jsonStr = jsonStr.replace(/,\s*]/g, ']');
+
+      const parsed = JSON.parse(jsonStr);
+
+      // 验证必需的三维度
+      const requiredDimensions = ['trust', 'mindset', 'interest'] as const;
+      for (const dim of requiredDimensions) {
+        if (!parsed[dim]) {
+          throw new Error(`数值式 TMI 缺少必需维度: ${dim}`);
+        }
+        const dimData = parsed[dim];
+        
+        // 验证必要字段
+        if (typeof dimData.initial_score !== 'number' || dimData.initial_score < 1 || dimData.initial_score > 5) {
+          throw new Error(`维度 ${dim} 的 initial_score 必须是 1-5 的数字`);
+        }
+        if (!dimData.increase_direction || typeof dimData.increase_direction !== 'string') {
+          throw new Error(`维度 ${dim} 缺少 increase_direction`);
+        }
+        if (!dimData.decrease_direction || typeof dimData.decrease_direction !== 'string') {
+          throw new Error(`维度 ${dim} 缺少 decrease_direction`);
+        }
+        if (!dimData.score_5_criteria || typeof dimData.score_5_criteria !== 'string') {
+          throw new Error(`维度 ${dim} 缺少 score_5_criteria`);
+        }
+        if (!dimData.score_1_criteria || typeof dimData.score_1_criteria !== 'string') {
+          throw new Error(`维度 ${dim} 缺少 score_1_criteria`);
+        }
+      }
+
+      console.log('[ManaSim] 数值式 TMI 解析成功');
+      console.log('[ManaSim] 初始分数:', {
+        trust: parsed.trust.initial_score,
+        mindset: parsed.mindset.initial_score,
+        interest: parsed.interest.initial_score
+      });
+
+      return parsed as NumericTMIDefinition;
+    } catch (error) {
+      console.error('[ManaSim] 解析数值式 TMI 响应失败:', error);
+      console.error('[ManaSim] 原始响应前500字符:', rawResponse.substring(0, 500));
+      throw new Error('数值式 TMI 生成结果解析失败，请重试');
+    }
+  }
+
+  /**
+   * 保存场景的数值式 TMI 定义
+   */
+  async saveNumericTMIDefinition(scenarioId: string, numericTMI: NumericTMIDefinition): Promise<void> {
+    const now = new Date().toISOString();
+    await db.run(
+      'UPDATE manasim_scenarios SET numeric_tmi_definition = ?, updated_at = ? WHERE id = ?',
+      [JSON.stringify(numericTMI), now, scenarioId]
+    );
+    console.log('[ManaSim] 数值式 TMI 定义已保存:', scenarioId);
+  }
+
+  // ============================================================================
   // 导出/导入
   // ============================================================================
 

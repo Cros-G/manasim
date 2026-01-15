@@ -46,3 +46,5 @@ CREATE INDEX IF NOT EXISTS idx_scenarios_tmi_mode ON manasim_scenarios(tmi_mode)
 PRAGMA foreign_keys = ON;
 
 
+
+

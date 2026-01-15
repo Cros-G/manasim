@@ -38,6 +38,12 @@ router.post('/scenarios/:id/generate-tmip', manasimController.generateTMIP);
 // 保存场景的 TMIP 定义
 router.put('/scenarios/:id/tmip', manasimController.saveTMIP);
 
+// 根据场景生成数值式 TMI 定义
+router.post('/scenarios/:id/generate-numeric-tmi', manasimController.generateNumericTMI);
+
+// 保存场景的数值式 TMI 定义
+router.put('/scenarios/:id/numeric-tmi', manasimController.saveNumericTMI);
+
 // 更新场景的能力标签
 router.put('/scenarios/:id/capability', manasimController.updateScenarioCapability);
 
@@ -158,6 +164,22 @@ router.put('/prompts/:id', manasimController.updatePrompt);
 
 // 删除提示词
 router.delete('/prompts/:id', manasimController.deletePrompt);
+
+// ============================================================================
+// 消息点评路由
+// ============================================================================
+
+// 获取对话的所有点评
+router.get('/conversations/:conversationId/comments', manasimController.getConversationComments);
+
+// 生成消息点评
+router.post('/conversations/:conversationId/messages/:messageId/comment', manasimController.generateMessageComment);
+
+// 重新生成消息点评
+router.put('/conversations/:conversationId/messages/:messageId/comment', manasimController.regenerateMessageComment);
+
+// 获取单条消息的点评
+router.get('/conversations/:conversationId/messages/:messageId/comment', manasimController.getMessageComment);
 
 export default router;
 

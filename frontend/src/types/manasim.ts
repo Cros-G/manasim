@@ -607,3 +607,23 @@ export interface EvalExecutionStatus {
   error_message?: string;
   duration_ms?: number;
 }
+
+// ============================================================================
+// 消息点评（逐句点评学员发言）
+// ============================================================================
+
+/**
+ * 消息点评
+ */
+export interface ManasimMessageComment {
+  id: string;
+  message_id: string;
+  conversation_id: string;
+  comment: string;
+  model_used: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  duration_ms: number | null;
+  created_at: string;
+  updated_at: string;
+}

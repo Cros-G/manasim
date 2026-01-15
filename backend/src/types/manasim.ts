@@ -334,7 +334,9 @@ export type ManasimPromptType =
   | 'manager_numeric'             // 数值式模式下的下属回复
   // 工具类
   | 'scenario_generator'  // 智能场景生成器
-  | 'scenario_to_tmip'    // 场景到 TMIP 转化器
+  | 'scenario_to_tmip'    // 场景到 TMIP 转化器（语义式）
+  | 'scenario_to_numeric_tmi' // 场景到数值式 TMI 转化器
+  | 'message_comment'     // 消息点评（逐句点评学员发言）
   // 评估类
   | 'evaluation_outcome'  // 评估-谈话可能结果
   | 'evaluation_analysis';// 评估-能力分析
@@ -1093,4 +1095,40 @@ export interface EvalTemplateVariables {
   key_points: string;
   final_tmi_state: string;
   first_line: string;
+}
+
+// ============================================================================
+// 消息点评（逐句点评学员发言）
+// ============================================================================
+
+/**
+ * 消息点评数据库行
+ */
+export interface ManasimMessageCommentRow {
+  id: string;
+  message_id: string;
+  conversation_id: string;
+  comment: string;
+  model_used: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  duration_ms: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 消息点评
+ */
+export interface ManasimMessageComment {
+  id: string;
+  message_id: string;
+  conversation_id: string;
+  comment: string;
+  model_used: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  duration_ms: number | null;
+  created_at: Date;
+  updated_at: Date;
 }

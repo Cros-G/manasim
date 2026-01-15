@@ -28,7 +28,9 @@ import {
   // Scenario Eval 类型
   ManasimScenarioEval,
   ManasimEvalResult,
-  EvalExecutionStatus
+  EvalExecutionStatus,
+  // 消息点评类型
+  ManasimMessageComment
 } from '../types/manasim';
 
 // 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
@@ -145,6 +147,22 @@ export const scenarioApi = {
    */
   saveTMIP: (scenarioId: string, tmip: any) =>
     api.put<{ success: boolean; message: string }>(`/scenarios/${scenarioId}/tmip`, { tmip }),
+
+  /**
+   * 根据场景生成数值式 TMI 定义
+   */
+  generateNumericTMI: (scenarioId: string, model?: string) =>
+    api.post<{ success: boolean; data: { numericTMI: any; rawResponse: string } }>(
+      `/scenarios/${scenarioId}/generate-numeric-tmi`,
+      { model },
+      { timeout: 120000 } // AI 生成需要更长时间
+    ),
+
+  /**
+   * 保存场景的数值式 TMI 定义
+   */
+  saveNumericTMI: (scenarioId: string, numericTMI: any) =>
+    api.put<{ success: boolean; message: string }>(`/scenarios/${scenarioId}/numeric-tmi`, { numericTMI }),
 
   /**
    * 导出所有场景
@@ -709,6 +727,48 @@ export const scenarioEvalApi = {
     api.get<{ success: boolean; data: ManasimEvalResult[] }>(`/conversations/${conversationId}/eval-results`)
 };
 
+// ============================================================================
+// 消息点评 API
+// ============================================================================
+
+export const commentApi = {
+  /**
+   * 生成消息点评
+   */
+  generate: (conversationId: string, messageId: string, model?: string) =>
+    api.post<{ success: boolean; data: ManasimMessageComment }>(
+      `/conversations/${conversationId}/messages/${messageId}/comment`,
+      { model },
+      { timeout: 60000 }
+    ),
+
+  /**
+   * 重新生成消息点评
+   */
+  regenerate: (conversationId: string, messageId: string, model?: string) =>
+    api.put<{ success: boolean; data: ManasimMessageComment }>(
+      `/conversations/${conversationId}/messages/${messageId}/comment`,
+      { model },
+      { timeout: 60000 }
+    ),
+
+  /**
+   * 获取单条消息的点评
+   */
+  getByMessageId: (conversationId: string, messageId: string) =>
+    api.get<{ success: boolean; data: ManasimMessageComment | null }>(
+      `/conversations/${conversationId}/messages/${messageId}/comment`
+    ),
+
+  /**
+   * 获取对话的所有点评
+   */
+  getByConversationId: (conversationId: string) =>
+    api.get<{ success: boolean; data: ManasimMessageComment[] }>(
+      `/conversations/${conversationId}/comments`
+    ),
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
@@ -717,7 +777,8 @@ export const manasimApi = {
   capabilities: capabilityApi,
   evaluations: evaluationApi,
   simulators: simulatorApi,
-  scenarioEvals: scenarioEvalApi
+  scenarioEvals: scenarioEvalApi,
+  comments: commentApi,
 };
 
 

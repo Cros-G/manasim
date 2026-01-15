@@ -404,7 +404,7 @@ class Database {
           'info_extractor', 'behavior_driver', 'trust_tracker', 'manager',
           'script_converter', 'tmi_updater', 'behavior_driver_v2', 'manager_v2',
           'tmi_behavior_driver', 'manager_v3', 'scenario_generator', 'scenario_to_tmip',
-          'evaluation_outcome', 'evaluation_analysis',
+          'scenario_to_numeric_tmi', 'message_comment', 'evaluation_outcome', 'evaluation_analysis',
           'tmi_behavior_driver_numeric', 'manager_numeric'
         )),
         template TEXT NOT NULL,
