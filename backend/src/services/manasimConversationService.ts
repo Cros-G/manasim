@@ -1595,7 +1595,7 @@ class ManasimConversationService {
         interest_reason: appendReason(lastRoundReasons?.interest_reason, numericFacilitatorResult.output.tmi_update.interest.reason)
       };
 
-      const { stream: managerStream, promptInfo } = await manasimManagerService.prepareNumericStream(
+      const { stream: managerStream, getUsage, promptInfo } = await manasimManagerService.prepareNumericStream(
         partner,
         updatedNumericTMIState,
         numericTmiDefinition,
@@ -1611,7 +1611,8 @@ class ManasimConversationService {
         yield { type: 'chunk', content: chunk };
       }
       const managerDurationMs = Date.now() - managerStartTime;
-      console.log('✅ [ManaSim Numeric Stream] Manager 完成，耗时:', managerDurationMs, 'ms');
+      const managerUsage = getUsage();  // 🔥 获取 token 统计
+      console.log('✅ [ManaSim Numeric Stream] Manager 完成，耗时:', managerDurationMs, 'ms, tokens:', managerUsage.totalTokens);
 
       // 8. 合并信息提取结果到 history_info
       const updatedHistoryInfo = [
@@ -1656,6 +1657,9 @@ class ManasimConversationService {
         aiParsedOutput: fullContent,
         modelUsed: actualModel,
         isParsingSuccessful: fullContent.length > 0,
+        promptTokens: managerUsage.promptTokens,      // 🔥 token 统计
+        completionTokens: managerUsage.completionTokens,
+        totalTokens: managerUsage.totalTokens,
         responseTimeMs: managerDurationMs,
         callType: 'manasim_manager_numeric_stream',
         promptId: promptInfo.id,
@@ -1667,6 +1671,7 @@ class ManasimConversationService {
             { role: 'user', content: promptInfo.userMessage }
           ],
           stream: true,
+          stream_options: { include_usage: true },  // 🔥 标注启用了 usage
           _note: '数值式流式调用请求'
         },
         apiResponseFull: {
@@ -1674,6 +1679,7 @@ class ManasimConversationService {
           object: 'chat.completion',
           model: actualModel,
           choices: [{ index: 0, message: { role: 'assistant', content: fullContent }, finish_reason: 'stop' }],
+          usage: managerUsage,  // 🔥 token 统计
           _note: '数值式流式调用，此为重组后的响应'
         }
       });

@@ -710,6 +710,7 @@ class ManasimManagerService {
     tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
   ): Promise<{
     stream: AsyncGenerator<string, void, unknown>;
+    getUsage: () => { promptTokens: number; completionTokens: number; totalTokens: number };  // 🔥 token 统计
     promptInfo: { id: string; name: string; renderedPrompt: string; userMessage: string };
   }> {
     // 构建数值式 TMI 状态字符串
@@ -795,11 +796,14 @@ class ManasimManagerService {
     // user message 是本轮用户发言
     const actualUserMessage = userMessage || '请根据以上对话生成回复';
 
-    // 创建流式生成器
+    // 🔥 使用带 token 统计的流式方法
+    const { stream: rawStream, getUsage } = openaiService.chatStreamWithUsage(model, renderedPrompt, actualUserMessage);
+
+    // 包装流式生成器（添加日志）
     async function* streamGenerator(): AsyncGenerator<string, void, unknown> {
       console.log('[Manager Numeric Stream] 开始流式生成，模型:', model);
       let chunkCount = 0;
-      for await (const chunk of openaiService.chatStream(model, renderedPrompt, actualUserMessage)) {
+      for await (const chunk of rawStream) {
         chunkCount++;
         yield chunk;
       }
@@ -808,6 +812,7 @@ class ManasimManagerService {
 
     return {
       stream: streamGenerator(),
+      getUsage,  // 🔥 返回 getUsage 函数，供调用方获取 token 统计
       promptInfo: {
         id: prompt.id,
         name: prompt.name,

@@ -168,6 +168,54 @@ class OpenAIService {
       }
     }
   }
+
+  /**
+   * 流式生成（带 token 统计）
+   * 返回 { stream, getUsage } - stream 是内容生成器，getUsage 在流结束后返回 token 统计
+   */
+  chatStreamWithUsage(
+    model: string,
+    systemPrompt: string,
+    userMessage: string
+  ): { stream: AsyncGenerator<string, void, unknown>; getUsage: () => { promptTokens: number; completionTokens: number; totalTokens: number } } {
+    const client = this.getClient(model);
+    const temperature = model.includes('gpt-5') ? 1 : 0.3;
+
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+    async function* streamGenerator(): AsyncGenerator<string, void, unknown> {
+      const stream = await client.chat.completions.create({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userMessage }
+        ],
+        temperature,
+        stream: true,
+        stream_options: { include_usage: true }  // 🔥 启用 usage 统计
+      });
+
+      for await (const chunk of stream) {
+        // 🔥 流的最后一个 chunk 包含 usage 信息
+        if (chunk.usage) {
+          usage = {
+            promptTokens: chunk.usage.prompt_tokens || 0,
+            completionTokens: chunk.usage.completion_tokens || 0,
+            totalTokens: chunk.usage.total_tokens || 0
+          };
+        }
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          yield content;
+        }
+      }
+    }
+
+    return {
+      stream: streamGenerator(),
+      getUsage: () => usage
+    };
+  }
 }
 
 export const openaiService = new OpenAIService();
