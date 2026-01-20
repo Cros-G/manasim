@@ -58,8 +58,9 @@ class ManasimEvaluationService {
     }
 
     // 5. 准备提示词变量
+    // 🔥 修复：Simulator 模式下 role='simulator' 也代表学员
     const dialogHistory = messages
-      .map((m: ManasimMessage) => `${m.role === 'user' ? '学员' : 'AI扮演的下属'}：${m.content}`)
+      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? '学员' : 'AI扮演的下属'}：${m.content}`)
       .join('\n\n');
 
     const subCapabilitiesSnapshot: SubCapabilitySnapshot[] = capability.sub_capabilities.map(sub => ({

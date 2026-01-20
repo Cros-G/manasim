@@ -243,7 +243,8 @@ class ManasimConversationService {
     const { conversation, messages } = await this.getConversation(conversationId);
 
     // 2. 找到最后一条用户消息
-    const lastUserMessageIndex = [...messages].reverse().findIndex(m => m.role === 'user');
+    // 🔥 修复：Simulator 模式下 role='simulator' 代替了 role='user'
+    const lastUserMessageIndex = [...messages].reverse().findIndex(m => m.role === 'user' || m.role === 'simulator');
     if (lastUserMessageIndex === -1) {
       throw new Error('没有找到用户消息，无法重新生成');
     }
@@ -293,7 +294,8 @@ class ManasimConversationService {
     const { conversation, messages } = await this.getConversation(conversationId);
 
     // 2. 找到最后一条用户消息
-    const lastUserMessageIndex = [...messages].reverse().findIndex(m => m.role === 'user');
+    // 🔥 修复：Simulator 模式下 role='simulator' 代替了 role='user'
+    const lastUserMessageIndex = [...messages].reverse().findIndex(m => m.role === 'user' || m.role === 'simulator');
     if (lastUserMessageIndex === -1) {
       throw new Error('没有找到用户消息，无法重新生成');
     }
