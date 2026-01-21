@@ -286,6 +286,7 @@ export async function reorderSubCapabilities(
 
 /**
  * 获取能力列表（用于选择器）
+ * @deprecated 使用 getAllSubCapabilitiesFlat 替代
  */
 export async function getForSelector(
   _req: Request,
@@ -295,6 +296,161 @@ export async function getForSelector(
   try {
     const capabilities = await manasimCapabilityService.getForSelector();
     res.json({ success: true, data: capabilities });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ============================================================================
+// 🆕 子能力扁平管理 API（新架构）
+// ============================================================================
+
+/**
+ * 获取所有子能力（扁平列表）
+ */
+export async function getAllSubCapabilitiesFlat(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const subCapabilities = await manasimCapabilityService.getAllSubCapabilities();
+    res.json({ success: true, data: subCapabilities });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 获取子能力列表（用于选择器）
+ */
+export async function getSubCapabilitiesForSelector(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const subCapabilities = await manasimCapabilityService.getSubCapabilitiesForSelector();
+    res.json({ success: true, data: subCapabilities });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 创建独立子能力（不依赖能力标签）
+ */
+export async function createSubCapabilityIndependent(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, weight } = req.body;
+    
+    // 验证必填字段
+    const errors: string[] = [];
+    if (!name?.trim()) errors.push('子能力名称不能为空');
+    if (!definition?.trim()) errors.push('子能力定义不能为空');
+    if (!level_1_criteria?.trim()) errors.push('等级1标准不能为空');
+    if (!level_2_criteria?.trim()) errors.push('等级2标准不能为空');
+    if (!level_3_criteria?.trim()) errors.push('等级3标准不能为空');
+    if (!level_4_criteria?.trim()) errors.push('等级4标准不能为空');
+    if (!level_5_criteria?.trim()) errors.push('等级5标准不能为空');
+    
+    if (errors.length > 0) {
+      res.status(400).json({ success: false, error: errors.join('；') });
+      return;
+    }
+    
+    const subCapability = await manasimCapabilityService.createSubCapabilityIndependent({
+      name: name.trim(),
+      definition: definition.trim(),
+      level_1_criteria: level_1_criteria.trim(),
+      level_2_criteria: level_2_criteria.trim(),
+      level_3_criteria: level_3_criteria.trim(),
+      level_4_criteria: level_4_criteria.trim(),
+      level_5_criteria: level_5_criteria.trim(),
+      weight
+    });
+    
+    res.status(201).json({ success: true, data: subCapability });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 获取场景关联的子能力
+ */
+export async function getScenarioSubCapabilities(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['scenarioId'] as string;
+    const subCapabilities = await manasimCapabilityService.getScenarioSubCapabilities(scenarioId);
+    res.json({ success: true, data: subCapabilities });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 更新场景的子能力关联
+ */
+export async function updateScenarioSubCapabilities(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['scenarioId'] as string;
+    const { links } = req.body;
+    
+    if (!Array.isArray(links)) {
+      res.status(400).json({ success: false, error: 'links 必须是数组' });
+      return;
+    }
+    
+    // 验证每个 link 的格式
+    for (const link of links) {
+      if (!link.sub_capability_id) {
+        res.status(400).json({ success: false, error: '每个 link 必须包含 sub_capability_id' });
+        return;
+      }
+      if (typeof link.weight !== 'number' || link.weight < 1 || link.weight > 100) {
+        res.status(400).json({ success: false, error: '权重必须是 1-100 的整数' });
+        return;
+      }
+    }
+    
+    const result = await manasimCapabilityService.updateScenarioSubCapabilities(scenarioId, links);
+    
+    if (!result.success) {
+      res.status(400).json({ success: false, error: result.error });
+      return;
+    }
+    
+    res.json({ success: true, warnings: result.warnings });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * 检查场景是否可以发起评估
+ */
+export async function canEvaluateScenario(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const scenarioId = req.params['scenarioId'] as string;
+    const result = await manasimCapabilityService.canEvaluate(scenarioId);
+    res.json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

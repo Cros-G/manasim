@@ -58,7 +58,8 @@ export interface ManasimScenario {
   tmip_definition?: TMIPDefinition; // 场景特有的 TMIP 模型定义（语义式）
   tmi_mode: TMIMode;               // TMI 模式：semantic | numeric
   numeric_tmi_definition?: NumericTMIDefinition; // 数值式 TMI 定义
-  capability_id?: string | null;   // 关联的能力ID
+  capability_id?: string | null;   // @deprecated 关联的能力ID（保留但废弃，使用 linked_sub_capabilities）
+  linked_sub_capabilities?: ScenarioSubCapability[];  // 🆕 关联的子能力列表（含权重）
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
@@ -694,7 +695,7 @@ export interface SubCapabilityLevelCriteria {
  */
 export interface ManasimSubCapability {
   id: string;
-  capability_id: string;
+  capability_id: string | null;  // 🔄 改为可选（新架构下子能力独立，不再依赖能力标签）
   name: string;
   definition: string;
   level_1_criteria: string;  // 等级1标准（最低）
@@ -702,10 +703,58 @@ export interface ManasimSubCapability {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;  // 等级5标准（最高）
-  weight: number;            // 权重（1-100的正整数，同一能力下子能力权重之和应为100）
+  weight: number;            // 🔄 废弃：子能力自身权重不再使用，权重落实到场景关联层面
   sort_order: number;
   created_at: Date;
   updated_at: Date;
+}
+
+// ============================================================================
+// 场景-子能力关联类型（新架构）
+// ============================================================================
+
+/**
+ * 场景-子能力关联
+ */
+export interface ScenarioSubCapabilityLink {
+  id: string;
+  scenario_id: string;
+  sub_capability_id: string;
+  weight: number;       // 权重（1-100），场景的 5 个子能力权重和应 = 100
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+/**
+ * 场景-子能力关联数据库行
+ */
+export interface ScenarioSubCapabilityLinkRow {
+  id: string;
+  scenario_id: string;
+  sub_capability_id: string;
+  weight: number;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 场景关联的子能力（含子能力详情 + 权重）
+ */
+export interface ScenarioSubCapability extends ManasimSubCapability {
+  link_weight: number;  // 该场景下的权重（区分于子能力自身的 weight）
+  link_sort_order: number;
+}
+
+/**
+ * 更新场景子能力关联请求
+ */
+export interface UpdateScenarioSubCapabilitiesRequest {
+  links: {
+    sub_capability_id: string;
+    weight: number;
+  }[];
 }
 
 /**
@@ -732,7 +781,7 @@ export interface ManasimCapabilityWithSubs extends ManasimCapability {
  */
 export interface ManasimSubCapabilityRow {
   id: string;
-  capability_id: string;
+  capability_id: string | null;  // 🔄 改为可选
   name: string;
   definition: string;
   level_1_criteria: string;

@@ -41,29 +41,26 @@ class ManasimEvaluationService {
       throw new Error(`对话轮数不足，至少需要 ${MIN_MESSAGE_COUNT / 2} 轮对话（${MIN_MESSAGE_COUNT} 条消息）`);
     }
 
-    // 3. 获取场景和能力信息（包含 AI 陪练）
+    // 3. 获取场景和 AI 陪练
     const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
-    if (!scenario.capability_id) {
-      throw new Error('请先为该场景设置能力标签');
+
+    // 4. 🆕 新架构：检查场景是否关联了 5 个子能力
+    const canEvaluateResult = await manasimCapabilityService.canEvaluate(scenario.id);
+    if (!canEvaluateResult.canEvaluate) {
+      throw new Error(canEvaluateResult.reason || '场景必须关联 5 个子能力才能发起评估');
     }
 
-    // 4. 获取能力及子能力
-    const capabilities = await manasimCapabilityService.getAllCapabilities();
-    const capability = capabilities.find(c => c.id === scenario.capability_id);
-    if (!capability) {
-      throw new Error('关联的能力不存在');
-    }
-    if (capability.sub_capabilities.length === 0) {
-      throw new Error('该能力下没有子能力，无法评估');
-    }
+    // 5. 🆕 获取场景关联的子能力（含权重）
+    const scenarioSubCapabilities = await manasimCapabilityService.getScenarioSubCapabilities(scenario.id);
 
-    // 5. 准备提示词变量
+    // 6. 准备提示词变量
     // 🔥 修复：Simulator 模式下 role='simulator' 也代表学员
     const dialogHistory = messages
       .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? '学员' : 'AI扮演的下属'}：${m.content}`)
       .join('\n\n');
 
-    const subCapabilitiesSnapshot: SubCapabilitySnapshot[] = capability.sub_capabilities.map(sub => ({
+    // 🆕 使用场景关联的子能力（含权重）
+    const subCapabilitiesSnapshot: SubCapabilitySnapshot[] = scenarioSubCapabilities.map(sub => ({
       id: sub.id,
       name: sub.name,
       definition: sub.definition,
@@ -72,7 +69,7 @@ class ManasimEvaluationService {
       level_3_criteria: sub.level_3_criteria,
       level_4_criteria: sub.level_4_criteria,
       level_5_criteria: sub.level_5_criteria,
-      weight: sub.weight ?? 1
+      weight: sub.link_weight  // 🆕 使用场景关联的权重
     }));
 
     const subCapabilitiesList = subCapabilitiesSnapshot
@@ -131,11 +128,11 @@ class ManasimEvaluationService {
     
     const outcomeResult = await this.callOutcomePrompt(conversationId, outcomeVariables);
 
-    // 8. 保存评估结果
+    // 8. 🆕 保存评估结果（新架构：使用场景 ID 和标题）
     const evaluation = await this.saveEvaluation({
       conversation_id: conversationId,
-      capability_id: capability.id,
-      capability_name: capability.name,
+      capability_id: scenario.id,  // 🆕 改用场景 ID
+      capability_name: scenario.task_title,  // 🆕 改用场景标题
       sub_capabilities_snapshot: subCapabilitiesSnapshot,
       possible_outcome: outcomeResult,
       radar_scores: analysisResult.scores,

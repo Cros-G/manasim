@@ -23,6 +23,7 @@ import {
   ManasimSubCapability,
   CreateSubCapabilityRequest,
   UpdateSubCapabilityRequest,
+  ScenarioSubCapability,  // 🆕 场景关联子能力
   // 评估类型
   ManasimEvaluation,
   // Scenario Eval 类型
@@ -544,15 +545,72 @@ export const capabilityApi = {
       { orderedIds }
     ),
 
-  // ----- 场景关联 -----
+  // ----- 场景关联（旧架构） -----
 
   /**
    * 更新场景的能力标签
+   * @deprecated 使用 updateScenarioSubCapabilities 替代
    */
   updateScenarioCapability: (scenarioId: string, capabilityId: string | null) =>
     api.put<{ success: boolean; message: string }>(
       `/scenarios/${scenarioId}/capability`, 
       { capabilityId }
+    ),
+
+  // ============================================================================
+  // 🆕 子能力扁平管理 API（新架构）
+  // ============================================================================
+
+  /**
+   * 获取所有子能力（扁平列表）
+   */
+  getAllSubCapabilities: () =>
+    api.get<{ success: boolean; data: ManasimSubCapability[] }>('/capabilities/sub-capabilities'),
+
+  /**
+   * 获取子能力列表（用于选择器）
+   */
+  getSubCapabilitiesForSelector: () =>
+    api.get<{ success: boolean; data: { id: string; name: string; definition: string }[] }>(
+      '/capabilities/sub-capabilities/selector'
+    ),
+
+  /**
+   * 创建独立子能力
+   */
+  createSubCapabilityIndependent: (data: CreateSubCapabilityRequest) =>
+    api.post<{ success: boolean; data: ManasimSubCapability }>(
+      '/capabilities/sub-capabilities',
+      data
+    ),
+
+  // ============================================================================
+  // 🆕 场景-子能力关联 API（新架构）
+  // ============================================================================
+
+  /**
+   * 获取场景关联的子能力
+   */
+  getScenarioSubCapabilities: (scenarioId: string) =>
+    api.get<{ success: boolean; data: ScenarioSubCapability[] }>(
+      `/capabilities/scenarios/${scenarioId}/sub-capabilities`
+    ),
+
+  /**
+   * 更新场景的子能力关联
+   */
+  updateScenarioSubCapabilities: (scenarioId: string, links: { sub_capability_id: string; weight: number }[]) =>
+    api.put<{ success: boolean; warnings?: string[] }>(
+      `/capabilities/scenarios/${scenarioId}/sub-capabilities`,
+      { links }
+    ),
+
+  /**
+   * 检查场景是否可以发起评估
+   */
+  canEvaluateScenario: (scenarioId: string) =>
+    api.get<{ success: boolean; data: { canEvaluate: boolean; reason?: string } }>(
+      `/capabilities/scenarios/${scenarioId}/can-evaluate`
     )
 };
 

@@ -289,6 +289,27 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 070: 场景-子能力关联表
+echo "📦 执行迁移 070: 场景-子能力关联表..."
+has_scenario_sub_caps=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_sub_capabilities';" 2>/dev/null)
+if [ "$has_scenario_sub_caps" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/070_create_scenario_sub_capabilities_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 071: 迁移现有场景能力关联
+echo "📦 执行迁移 071: 迁移现有场景能力关联..."
+# 检查是否已有关联数据
+has_migrated_caps=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_scenario_sub_capabilities;" 2>/dev/null || echo "0")
+if [ "$has_migrated_caps" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/071_migrate_scenario_capabilities.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已有关联数据，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -355,6 +376,14 @@ if [ "$result8" -gt 0 ]; then
     echo "   ✅ manasim_message_comments 表存在"
 else
     echo "   ❌ manasim_message_comments 表不存在"
+fi
+
+# 检查 scenario_sub_capabilities 表
+result9=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_sub_capabilities';" 2>/dev/null)
+if [ "$result9" -gt 0 ]; then
+    echo "   ✅ manasim_scenario_sub_capabilities 表存在"
+else
+    echo "   ❌ manasim_scenario_sub_capabilities 表不存在"
 fi
 
 echo ""

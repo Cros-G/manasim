@@ -68,7 +68,8 @@ export interface ManasimScenario {
   tmip_definition?: TMIPDefinition;  // 场景特有的 TMIP 模型定义（语义式）
   tmi_mode?: TMIMode;                // TMI 模式：semantic | numeric
   numeric_tmi_definition?: NumericTMIDefinition;  // 数值式 TMI 定义
-  capability_id?: string | null;     // 关联的能力 ID
+  capability_id?: string | null;     // @deprecated 关联的能力 ID（保留但废弃）
+  linked_sub_capabilities?: ScenarioSubCapability[];  // 🆕 关联的子能力列表（含权重）
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -424,7 +425,7 @@ export const POSTURE_LABELS: Record<PosturePattern, string> = {
  */
 export interface ManasimSubCapability {
   id: string;
-  capability_id: string;
+  capability_id: string | null;  // 🔄 改为可选（新架构下子能力独立）
   name: string;
   definition: string;
   level_1_criteria: string;  // 等级1标准（最低）
@@ -432,7 +433,7 @@ export interface ManasimSubCapability {
   level_3_criteria: string;
   level_4_criteria: string;
   level_5_criteria: string;  // 等级5标准（最高）
-  weight: number;            // 权重（1-100的正整数，同一能力下子能力权重之和应为100）
+  weight: number;            // @deprecated 子能力自身权重（新架构下不再使用）
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -440,6 +441,7 @@ export interface ManasimSubCapability {
 
 /**
  * 能力
+ * @deprecated 新架构下直接使用子能力
  */
 export interface ManasimCapability {
   id: string;
@@ -452,9 +454,32 @@ export interface ManasimCapability {
 
 /**
  * 能力（含子能力列表）
+ * @deprecated 新架构下直接使用子能力
  */
 export interface ManasimCapabilityWithSubs extends ManasimCapability {
   sub_capabilities: ManasimSubCapability[];
+}
+
+// ============================================================================
+// 🆕 场景-子能力关联类型（新架构）
+// ============================================================================
+
+/**
+ * 场景关联的子能力（含权重）
+ */
+export interface ScenarioSubCapability extends ManasimSubCapability {
+  link_weight: number;      // 该场景下的权重
+  link_sort_order: number;  // 该场景下的排序
+}
+
+/**
+ * 更新场景子能力关联请求
+ */
+export interface UpdateScenarioSubCapabilitiesRequest {
+  links: {
+    sub_capability_id: string;
+    weight: number;
+  }[];
 }
 
 /**

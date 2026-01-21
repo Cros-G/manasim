@@ -15,7 +15,8 @@ import {
   CreateCapabilityRequest,
   UpdateCapabilityRequest,
   CreateSubCapabilityRequest,
-  UpdateSubCapabilityRequest
+  UpdateSubCapabilityRequest,
+  ScenarioSubCapability
 } from '../types/manasim';
 
 class ManasimCapabilityService {
@@ -322,15 +323,188 @@ class ManasimCapabilityService {
   }
 
   // ============================================================================
-  // 选择器专用
+  // 🆕 子能力扁平管理（新架构）
+  // ============================================================================
+
+  /**
+   * 获取所有子能力（扁平列表，不依赖能力标签）
+   */
+  async getAllSubCapabilities(): Promise<ManasimSubCapability[]> {
+    const rows = await db.all<ManasimSubCapabilityRow>(
+      'SELECT * FROM manasim_sub_capabilities ORDER BY sort_order ASC, created_at ASC'
+    );
+    return rows.map(this.mapSubCapabilityRow);
+  }
+
+  /**
+   * 获取单个子能力
+   */
+  async getSubCapabilityById(id: string): Promise<ManasimSubCapability | null> {
+    const row = await db.get<ManasimSubCapabilityRow>(
+      'SELECT * FROM manasim_sub_capabilities WHERE id = ?',
+      [id]
+    );
+    return row ? this.mapSubCapabilityRow(row) : null;
+  }
+
+  /**
+   * 创建独立子能力（不依赖能力标签）
+   */
+  async createSubCapabilityIndependent(data: CreateSubCapabilityRequest): Promise<ManasimSubCapability> {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+
+    // 获取最大 sort_order
+    const maxOrder = await db.get<{ max_order: number | null }>(
+      'SELECT MAX(sort_order) as max_order FROM manasim_sub_capabilities'
+    );
+    const sortOrder = (maxOrder?.max_order ?? -1) + 1;
+
+    const weight = data.weight ?? 20;  // 默认权重 20（5个子能力平均）
+
+    await db.run(
+      `INSERT INTO manasim_sub_capabilities 
+       (id, capability_id, name, definition, level_1_criteria, level_2_criteria, level_3_criteria, level_4_criteria, level_5_criteria, weight, sort_order, created_at, updated_at)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id, data.name, data.definition,
+        data.level_1_criteria, data.level_2_criteria, data.level_3_criteria,
+        data.level_4_criteria, data.level_5_criteria,
+        weight, sortOrder, now, now
+      ]
+    );
+
+    return {
+      id,
+      capability_id: null,
+      name: data.name,
+      definition: data.definition,
+      level_1_criteria: data.level_1_criteria,
+      level_2_criteria: data.level_2_criteria,
+      level_3_criteria: data.level_3_criteria,
+      level_4_criteria: data.level_4_criteria,
+      level_5_criteria: data.level_5_criteria,
+      weight,
+      sort_order: sortOrder,
+      created_at: new Date(now),
+      updated_at: new Date(now)
+    };
+  }
+
+  // ============================================================================
+  // 🆕 场景-子能力关联管理（新架构）
+  // ============================================================================
+
+  /**
+   * 获取场景关联的子能力（含权重）
+   */
+  async getScenarioSubCapabilities(scenarioId: string): Promise<ScenarioSubCapability[]> {
+    const rows = await db.all<ManasimSubCapabilityRow & { link_weight: number; link_sort_order: number }>(
+      `SELECT sub.*, link.weight as link_weight, link.sort_order as link_sort_order
+       FROM manasim_scenario_sub_capabilities link
+       JOIN manasim_sub_capabilities sub ON sub.id = link.sub_capability_id
+       WHERE link.scenario_id = ?
+       ORDER BY link.sort_order ASC`,
+      [scenarioId]
+    );
+
+    return rows.map(row => ({
+      ...this.mapSubCapabilityRow(row),
+      link_weight: row.link_weight,
+      link_sort_order: row.link_sort_order
+    }));
+  }
+
+  /**
+   * 更新场景的子能力关联
+   * @param scenarioId 场景ID
+   * @param links 子能力关联列表（含权重）
+   * @returns 验证结果
+   */
+  async updateScenarioSubCapabilities(
+    scenarioId: string,
+    links: { sub_capability_id: string; weight: number }[]
+  ): Promise<{ success: boolean; error?: string; warnings?: string[] }> {
+    const warnings: string[] = [];
+
+    // 验证权重和
+    const totalWeight = links.reduce((sum, l) => sum + l.weight, 0);
+    if (totalWeight !== 100) {
+      return { success: false, error: `权重和必须为 100，当前为 ${totalWeight}` };
+    }
+
+    // 验证子能力数量（软性约束，只警告）
+    if (links.length !== 5) {
+      warnings.push(`建议关联 5 个子能力，当前为 ${links.length} 个`);
+    }
+
+    // 验证子能力是否存在
+    for (const link of links) {
+      const exists = await this.getSubCapabilityById(link.sub_capability_id);
+      if (!exists) {
+        return { success: false, error: `子能力 ${link.sub_capability_id} 不存在` };
+      }
+    }
+
+    // 删除旧关联
+    await db.run(
+      'DELETE FROM manasim_scenario_sub_capabilities WHERE scenario_id = ?',
+      [scenarioId]
+    );
+
+    // 创建新关联
+    const now = new Date().toISOString();
+    let sortOrder = 0;
+    for (const link of links) {
+      await db.run(
+        `INSERT INTO manasim_scenario_sub_capabilities (id, scenario_id, sub_capability_id, weight, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [uuidv4(), scenarioId, link.sub_capability_id, link.weight, sortOrder++, now, now]
+      );
+    }
+
+    const result: { success: boolean; warnings?: string[] } = { success: true };
+    if (warnings.length > 0) {
+      result.warnings = warnings;
+    }
+    return result;
+  }
+
+  /**
+   * 检查场景是否可以发起评估（必须关联 5 个子能力）
+   */
+  async canEvaluate(scenarioId: string): Promise<{ canEvaluate: boolean; reason?: string }> {
+    const subCaps = await this.getScenarioSubCapabilities(scenarioId);
+    if (subCaps.length !== 5) {
+      return {
+        canEvaluate: false,
+        reason: `场景必须关联 5 个子能力才能发起评估，当前为 ${subCaps.length} 个`
+      };
+    }
+    return { canEvaluate: true };
+  }
+
+  // ============================================================================
+  // 选择器专用（保留）
   // ============================================================================
 
   /**
    * 获取能力列表（仅 id 和 name，用于下拉选择器）
+   * @deprecated 使用 getAllSubCapabilities 替代
    */
   async getForSelector(): Promise<{ id: string; name: string }[]> {
     const rows = await db.all<{ id: string; name: string }>(
       'SELECT id, name FROM manasim_capabilities ORDER BY sort_order ASC, created_at ASC'
+    );
+    return rows;
+  }
+
+  /**
+   * 获取子能力列表（仅 id 和 name，用于下拉选择器）
+   */
+  async getSubCapabilitiesForSelector(): Promise<{ id: string; name: string; definition: string }[]> {
+    const rows = await db.all<{ id: string; name: string; definition: string }>(
+      'SELECT id, name, definition FROM manasim_sub_capabilities ORDER BY sort_order ASC, created_at ASC'
     );
     return rows;
   }
