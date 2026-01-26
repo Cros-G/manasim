@@ -976,7 +976,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             placeholder="点击添加 Simulator"
             style={{ width: '100%', marginTop: 8 }}
             value={undefined}
-            onChange={(v) => handleAddSimulatorConfig(v)}
+            onChange={(v) => v && handleAddSimulatorConfig(v)}
             options={simulators
               .filter(s => !batchSimulatorConfigs.find(c => c.simulatorId === s.id))
               .map(s => ({ 
