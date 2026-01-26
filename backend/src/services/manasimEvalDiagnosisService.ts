@@ -311,20 +311,84 @@ class ManasimEvalDiagnosisService {
         variables['tmi_mode'] = scenario.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
         variables['first_line'] = scenario.first_line || '无开场白';
 
-        // 获取该场景的 Trial 统计
-        const stats = await db.get<{ trial_count: number; avg_score: number }>(
-          `SELECT COUNT(*) as trial_count, AVG(tg.score) as avg_score
+        // 获取该场景的所有 Trial 及其评分
+        const trials = await db.all<{
+          trial_id: string;
+          trial_number: number;
+          status: string;
+          grader_name: string | null;
+          score: number | null;
+          reason: string | null;
+        }>(
+          `SELECT t.id as trial_id, t.trial_number, t.status,
+                  tg.grader_name_snapshot as grader_name, tg.score, tg.reason
            FROM manasim_eval_trials t
            JOIN manasim_eval_tasks task ON t.task_id = task.id
            LEFT JOIN manasim_eval_trial_grades tg ON t.id = tg.trial_id
-           WHERE task.scenario_id = ?`,
+           WHERE task.scenario_id = ?
+           ORDER BY t.trial_number`,
           [scenarioId]
         );
-        variables['trial_count'] = String(stats?.trial_count || 0);
-        variables['avg_score'] = stats?.avg_score ? stats.avg_score.toFixed(2) : '暂无';
-        variables['success_rate'] = '暂无';  // TODO: 计算成功率
-        variables['trial_summaries'] = context.extraData?.['trial_summaries'] || '暂无 Trial 摘要';
-        variables['common_issues'] = context.extraData?.['common_issues'] || '暂无常见问题';
+
+        // 按 Trial 分组
+        const trialMap = new Map<string, { number: number; status: string; grades: { grader: string; score: number; reason: string }[] }>();
+        for (const row of trials) {
+          if (!trialMap.has(row.trial_id)) {
+            trialMap.set(row.trial_id, { number: row.trial_number, status: row.status, grades: [] });
+          }
+          if (row.grader_name && row.score !== null) {
+            trialMap.get(row.trial_id)!.grades.push({
+              grader: row.grader_name,
+              score: row.score,
+              reason: row.reason || ''
+            });
+          }
+        }
+
+        // 统计
+        const trialCount = trialMap.size;
+        let totalScore = 0;
+        let scoreCount = 0;
+        let lowScoreCount = 0;  // 有低分（<4）的 Trial 数
+        const problemReasons: string[] = [];  // 收集所有扣分理由
+
+        // 生成 Trial 摘要
+        const summaries: string[] = [];
+        trialMap.forEach((trial, _id) => {
+          const avgScore = trial.grades.length > 0
+            ? trial.grades.reduce((sum, g) => sum + g.score, 0) / trial.grades.length
+            : null;
+          
+          if (avgScore !== null) {
+            totalScore += avgScore;
+            scoreCount++;
+            if (avgScore < 4) lowScoreCount++;
+          }
+
+          // 收集低分理由
+          trial.grades.filter(g => g.score < 4 && g.reason).forEach(g => {
+            problemReasons.push(`[${g.grader}] ${g.reason}`);
+          });
+
+          // Trial 摘要
+          const gradeStr = trial.grades.map(g => `${g.grader}:${g.score}`).join(', ') || '无评分';
+          summaries.push(`Trial #${trial.number} (${trial.status}): ${gradeStr}`);
+        });
+
+        variables['trial_count'] = String(trialCount);
+        variables['avg_score'] = scoreCount > 0 ? (totalScore / scoreCount).toFixed(2) : '暂无';
+        variables['success_rate'] = trialCount > 0 
+          ? `${Math.round((1 - lowScoreCount / trialCount) * 100)}%（${trialCount - lowScoreCount}/${trialCount} 无低分）`
+          : '暂无';
+        variables['trial_summaries'] = summaries.length > 0 ? summaries.join('\n') : '暂无 Trial 数据';
+        
+        // 常见问题模式（取最多出现的扣分理由关键词）
+        if (problemReasons.length > 0) {
+          // 简单展示前5条扣分理由
+          variables['common_issues'] = problemReasons.slice(0, 5).join('\n') || '无明显问题';
+        } else {
+          variables['common_issues'] = '无低分记录，表现良好';
+        }
       }
     }
 
