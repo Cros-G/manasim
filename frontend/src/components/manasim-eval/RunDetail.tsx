@@ -9,7 +9,7 @@
  * - 📋 详细列表：保留原有 Task/Trial 表格
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Card, Row, Col, Statistic, Table, Tag, Typography, 
   Space, Collapse, Modal, Descriptions, Spin, message, Divider, Tooltip, Popover, Badge,

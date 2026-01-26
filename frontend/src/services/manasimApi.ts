@@ -48,6 +48,8 @@ import type {
   CreateEvalRequest,
   UpdateEvalRequest,
   DiagnosisResult,
+  Diagnoser,
+  DiagnoserType,
   CreateTaskRequest,
   UpdateTaskRequest,
   ImportEvalRequest
