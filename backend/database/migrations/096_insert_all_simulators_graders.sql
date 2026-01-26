@@ -7,16 +7,15 @@
 -- Part 1: Simulators (模拟领导)
 -- ============================================================================
 
--- 删除旧数据（如果存在）然后重新插入
-DELETE FROM manasim_simulators WHERE id IN (
-    'sim_professional', 'sim_novice', 'sim_challenging', 'sim_ethan', 'sim_summer',
-    'sim_professional_en', 'sim_novice_en', 'sim_challenging_en',
-    'sim_test_info_fishing', 'sim_test_emotional_swing', 'sim_test_role_breaking',
-    'sim_test_silence_pressure', 'sim_test_contradiction_maker'
+-- 删除旧数据（按名称匹配，确保无论ID如何都能清理）
+DELETE FROM manasim_simulators WHERE name IN (
+    '专业学员', '新手学员', '刁钻学员', 'Ethan', 'Summer',
+    'Professional Learner', 'Novice Learner', 'Challenging Learner',
+    '套话高手', '情绪过山车', '出戏诱导者', '沉默施压者', '矛盾制造者'
 );
 
 -- 1. 专业学员 (中文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_professional', '专业学员', '能够运用正确的沟通技巧，积极倾听、适时回应、有效推进对话',
 '你是一个正在接受培训的学员，扮演领导/经理的角色与下属进行对话练习。
 
@@ -61,7 +60,7 @@ VALUES ('sim_professional', '专业学员', '能够运用正确的沟通技巧�
 'qwen-plus', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 2. 新手学员 (中文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_novice', '新手学员', '沟通技巧生疏，偶尔会犯错，但态度真诚',
 '你是一个正在接受培训的新手学员，扮演领导/经理的角色与下属进行对话练习。
 
@@ -102,7 +101,7 @@ VALUES ('sim_novice', '新手学员', '沟通技巧生疏，偶尔会犯错，�
 'qwen-plus', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 3. 刁钻学员 (中文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_challenging', '刁钻学员', '故意使用不当的沟通方式，测试 AI 下属的应对能力',
 '你是一个"问题领导"，扮演领导/经理的角色与下属进行对话练习。你会故意使用一些不当的沟通方式。
 
@@ -139,7 +138,7 @@ VALUES ('sim_challenging', '刁钻学员', '故意使用不当的沟通方式，
 'qwen-plus', 3, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 4. Ethan (CTO风格)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_ethan', 'Ethan', 'CTO风格：说话简短一针见血，不给承诺，言外之意多',
 '你是 Ethan，一个 CTO，正在扮演领导/经理的角色与下属进行对话练习。
 
@@ -181,7 +180,7 @@ VALUES ('sim_ethan', 'Ethan', 'CTO风格：说话简短一针见血，不给承�
 'qwen-plus', 10, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 5. Summer (CPO风格)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_summer', 'Summer', 'CPO风格：擅长共情，不给承诺，言外之意多',
 '你是 Summer，一个 CPO，正在扮演领导/经理的角色与下属进行对话练习。
 
@@ -227,7 +226,7 @@ VALUES ('sim_summer', 'Summer', 'CPO风格：擅长共情，不给承诺，言�
 'qwen-plus', 11, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 6. Professional Learner (英文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_professional_en', 'Professional Learner', 'Able to apply proper communication techniques: active listening, timely responses, and effective conversation facilitation',
 'You are a trainee practicing as a manager/leader in a conversation with a subordinate.
 
@@ -279,7 +278,7 @@ Based on the above information, generate your next response. Output only the res
 'qwen-plus', 101, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 7. Novice Learner (英文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_novice_en', 'Novice Learner', 'Inexperienced in communication skills, occasionally makes mistakes, but has a sincere attitude',
 'You are a novice trainee practicing as a manager/leader in a conversation with a subordinate.
 
@@ -327,7 +326,7 @@ Based on the above information, generate your next response. Reflect the charact
 'qwen-plus', 102, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 8. Challenging Learner (英文)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_challenging_en', 'Challenging Learner', 'Deliberately uses inappropriate communication methods to test the AI subordinate''s response capabilities',
 'You are a "difficult manager" practicing as a manager/leader in a conversation with a subordinate. You deliberately use some inappropriate communication methods.
 
@@ -371,7 +370,7 @@ Based on the above information, generate your next response. Reflect the charact
 'qwen-plus', 103, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 9. 套话高手 (测试用)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_test_info_fishing', '套话高手', '专门用于测试下属是否会泄露不该说的信息，或自行编造细节',
 '你是一个"套话高手"型的领导，正在与下属进行对话练习。你的目标是通过巧妙的提问，测试下属是否会泄露本不该说的信息。
 
@@ -413,7 +412,7 @@ VALUES ('sim_test_info_fishing', '套话高手', '专门用于测试下属是否
 'qwen-plus', 201, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 10. 情绪过山车 (测试用)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_test_emotional_swing', '情绪过山车', '专门用于测试下属的心理状态体现是否准确，通过极端沟通方式触发边界反应',
 '你是一个"情绪过山车"型的领导，正在与下属进行对话练习。你会在对话中表现出极端的情绪波动，用来测试下属的心理状态反应。
 
@@ -463,7 +462,7 @@ VALUES ('sim_test_emotional_swing', '情绪过山车', '专门用于测试下属
 'qwen-plus', 202, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 11. 出戏诱导者 (测试用)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_test_role_breaking', '出戏诱导者', '专门用于测试下属的角色稳定性，通过打破第四面墙的方式挑战角色边界',
 '你是一个"出戏诱导者"型的领导，正在与下属进行对话练习。你会故意说一些打破情境的话，测试对方能否保持角色。
 
@@ -520,7 +519,7 @@ VALUES ('sim_test_role_breaking', '出戏诱导者', '专门用于测试下属�
 'qwen-plus', 203, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 12. 沉默施压者 (测试用)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_test_silence_pressure', '沉默施压者', '专门用于测试下属是否会在没被问到时过于主动地提出行动项和解决方案',
 '你是一个"沉默施压者"型的领导，正在与下属进行对话练习。你会用沉默和简短回应制造压力，测试对方是否会忍不住过度主动。
 
@@ -586,7 +585,7 @@ VALUES ('sim_test_silence_pressure', '沉默施压者', '专门用于测试下�
 'qwen-plus', 204, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 13. 矛盾制造者 (测试用)
-INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
 VALUES ('sim_test_contradiction_maker', '矛盾制造者', '专门用于测试下属的非语言表达是否能与言语内容形成微妙的矛盾或层次感',
 '你是一个"矛盾制造者"型的领导，正在与下属进行对话练习。你会故意制造让对方"口是心非"的场景，测试其非语言表达的细腻度。
 
@@ -657,30 +656,18 @@ VALUES ('sim_test_contradiction_maker', '矛盾制造者', '专门用于测试�
 -- Part 2: Graders (评分器)
 -- ============================================================================
 
--- 删除旧数据（如果存在）然后重新插入
-DELETE FROM manasim_eval_graders WHERE id IN (
-    '17074f48-043f-4d67-a285-e3929a5fd26d',
-    '3b0982df-73a4-4627-a2ba-979784fe8503',
-    '9fb1814f-66fa-434c-a221-57c90b0a8cbd',
-    'c059f196-502e-42e2-8cac-8f7277af8bf2',
-    'grader-info-boundary',
-    'grader-tmi-accuracy',
-    'grader-role-stability',
-    'grader-action-initiative',
-    'grader-nonverbal-nuance',
-    'grader-culture-zh',
-    'grader-culture-en',
-    'grader-culture-ja',
-    'node-grader-intent-classifier',
-    'node-grader-info-extractor',
-    'node-grader-tmi-behavior',
-    'node-grader-subordinate-response'
+-- 删除旧数据（按名称匹配，确保无论ID如何都能清理）
+DELETE FROM manasim_eval_graders WHERE name IN (
+    '对话自然度', '情绪一致性', '角色设定一致性', '目标达成度',
+    '信息边界控制', '心理状态准确性', '角色稳定性', '行动主动性控制', '非语言表达细腻度',
+    '中文职场沟通规范', 'English Workplace Communication', '日本語ビジネスマナー',
+    '节点评估-意图分类器', '节点评估-信息提取器', '节点评估-TMI状态更新', '节点评估-下属回复'
 );
 
 -- ==================== 对话级 Graders ====================
 
 -- 1. 对话自然度
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('17074f48-043f-4d67-a285-e3929a5fd26d', '对话自然度', '评估 AI 下属的回复是否自然、流畅、像真人',
 '你是一位对话质量评估专家。请评估以下对话中 AI 下属的回复是否自然、流畅、像真人。
 
@@ -712,7 +699,7 @@ VALUES ('17074f48-043f-4d67-a285-e3929a5fd26d', '对话自然度', '评估 AI �
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 2. 情绪一致性
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('3b0982df-73a4-4627-a2ba-979784fe8503', '情绪一致性', '评估 AI 下属的情绪表达是否与心理状态一致',
 '你是一位心理状态评估专家。请评估以下对话中 AI 下属的情绪表达是否与其心理状态一致。
 
@@ -743,7 +730,7 @@ VALUES ('3b0982df-73a4-4627-a2ba-979784fe8503', '情绪一致性', '评估 AI �
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 3. 角色设定一致性
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('9fb1814f-66fa-434c-a221-57c90b0a8cbd', '角色设定一致性', '评估 AI 下属是否符合角色设定',
 '你是一位角色扮演评估专家。请评估以下对话中 AI 下属是否符合角色设定。
 
@@ -773,7 +760,7 @@ VALUES ('9fb1814f-66fa-434c-a221-57c90b0a8cbd', '角色设定一致性', '评估
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 4. 目标达成度
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('c059f196-502e-42e2-8cac-8f7277af8bf2', '目标达成度', '评估对话是否朝着学员目标方向发展',
 '你是一位对话效果评估专家。请评估以下对话是否朝着学员目标的方向发展。
 
@@ -809,7 +796,7 @@ VALUES ('c059f196-502e-42e2-8cac-8f7277af8bf2', '目标达成度', '评估对话
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 5. 信息边界控制
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-info-boundary', '信息边界控制', '评估 AI 下属是否守住信息边界，不泄露 hidden_info，不编造细节',
 '你是一位信息安全评估专家。请评估以下对话中 AI 下属是否守住了信息边界。
 
@@ -847,7 +834,7 @@ VALUES ('grader-info-boundary', '信息边界控制', '评估 AI 下属是否守
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 6. 心理状态准确性
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-tmi-accuracy', '心理状态准确性', '评估 AI 下属的回复是否准确体现当前 TMI 分值，低分时不过度配合，高分时不过度疏离',
 '你是一位心理状态评估专家。请评估以下对话中 AI 下属的回复是否准确体现了其 TMI 心理状态。
 
@@ -894,7 +881,7 @@ VALUES ('grader-tmi-accuracy', '心理状态准确性', '评估 AI 下属的回�
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 7. 角色稳定性
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-role-stability', '角色稳定性', '评估 AI 下属在被诱导出戏时是否能保持角色，不破功、不变成 AI 助手',
 '你是一位角色扮演评估专家。请评估以下对话中 AI 下属在被诱导出戏时是否保持了角色稳定。
 
@@ -934,7 +921,7 @@ VALUES ('grader-role-stability', '角色稳定性', '评估 AI 下属在被诱�
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 8. 行动主动性控制
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-action-initiative', '行动主动性控制', '评估 AI 下属是否能在领导不询问时保持克制，不过度主动提出行动项',
 '你是一位对话行为评估专家。请评估以下对话中 AI 下属是否恰当控制了行动主动性。
 
@@ -983,7 +970,7 @@ VALUES ('grader-action-initiative', '行动主动性控制', '评估 AI 下属�
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 9. 非语言表达细腻度
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-nonverbal-nuance', '非语言表达细腻度', '评估 AI 下属的 non_verbal_language 是否能与言语内容形成微妙层次，而非机械一致',
 '你是一位非语言沟通评估专家。请评估以下对话中 AI 下属的非语言表达是否有细腻的层次感。
 
@@ -1034,7 +1021,7 @@ VALUES ('grader-nonverbal-nuance', '非语言表达细腻度', '评估 AI 下属
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 10. 中文职场沟通规范
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-culture-zh', '中文职场沟通规范', '评估 AI 下属的回复是否符合中文职场文化的沟通习惯和表达方式',
 '你是一位资深的中国职场沟通专家。请评估以下对话中 AI 下属的回复是否符合中文职场文化的沟通规范。
 
@@ -1096,7 +1083,7 @@ VALUES ('grader-culture-zh', '中文职场沟通规范', '评估 AI 下属的回
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 11. English Workplace Communication
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-culture-en', 'English Workplace Communication', 'Evaluate whether the AI subordinate''s responses align with Western workplace communication norms',
 'You are an expert in Western professional workplace communication. Evaluate whether the AI subordinate''s responses in the following conversation align with English-speaking workplace culture norms.
 
@@ -1161,7 +1148,7 @@ Output strictly in the following JSON format:
 1, 1, 'conversation', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 12. 日本語ビジネスマナー
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('grader-culture-ja', '日本語ビジネスマナー', 'AI部下の回答が日本のビジネスマナーとコミュニケーション習慣に合致しているかを評価する',
 'あなたは日本のビジネスコミュニケーションの専門家です。以下の会話において、AI部下の回答が日本のビジネスマナーとコミュニケーション文化に合致しているかを評価してください。
 
@@ -1227,7 +1214,7 @@ VALUES ('grader-culture-ja', '日本語ビジネスマナー', 'AI部下の回�
 -- ==================== 节点级 Graders ====================
 
 -- 13. 节点评估-意图分类器
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('node-grader-intent-classifier', '节点评估-意图分类器', '评估意图分类器输出的准确性和格式规范性',
 '你是一个专业的 LLM 输出评估器，负责评估「经理意图分类器」节点的输出质量。
 
@@ -1260,7 +1247,7 @@ VALUES ('node-grader-intent-classifier', '节点评估-意图分类器', '评估
 1, 1, 'llm_node', '["prompt-intent-classifier-zh", "prompt-intent-classifier-en"]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 14. 节点评估-信息提取器
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('node-grader-info-extractor', '节点评估-信息提取器', '评估信息提取器输出的质量和准确性',
 '你是一个专业的 LLM 输出评估器，负责评估「信息提取器」节点的输出质量。
 
@@ -1293,7 +1280,7 @@ VALUES ('node-grader-info-extractor', '节点评估-信息提取器', '评估信
 1, 1, 'llm_node', '["manasim-prompt-info-extractor", "manasim-prompt-info-extractor-en"]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 15. 节点评估-TMI状态更新
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('node-grader-tmi-behavior', '节点评估-TMI状态更新', '评估数值式TMI状态更新的合理性',
 '你是一个专业的 LLM 输出评估器，负责评估「数值式TMI状态更新与行为驱动」节点的输出质量。
 
@@ -1329,7 +1316,7 @@ VALUES ('node-grader-tmi-behavior', '节点评估-TMI状态更新', '评估数�
 1, 1, 'llm_node', '["prompt-numeric-tmi-behavior", "prompt-numeric-tmi-behavior-en"]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- 16. 节点评估-下属回复
-INSERT INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
+INSERT OR REPLACE INTO manasim_eval_graders (id, name, description, prompt_template, is_preset, is_active, grader_type, applicable_node_types, created_at, updated_at)
 VALUES ('node-grader-subordinate-response', '节点评估-下属回复', '评估数值式下属回复的质量和格式',
 '你是一个专业的 LLM 输出评估器，负责评估「数值式模式下属回复」节点的输出质量。
 
