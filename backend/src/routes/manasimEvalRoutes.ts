@@ -174,15 +174,7 @@ router.delete('/graders/:id', async (req: Request, res: Response, next: NextFunc
 
     await manasimEvalGraderService.deleteGrader(id);
     res.json({ success: true, message: '删除成功' });
-  } catch (error: any) {
-    // 预置 Grader 不能删除
-    if (error.message === '预置 Grader 不能删除') {
-      res.status(400).json({
-        success: false,
-        error: { code: 'CANNOT_DELETE_PRESET', message: error.message }
-      });
-      return;
-    }
+  } catch (error) {
     next(error);
   }
 });

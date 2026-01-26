@@ -280,16 +280,10 @@ class ManasimEvalGraderService {
 
   /**
    * 删除 Grader
-   * 注意：预置 Grader 不能删除
    */
   async deleteGrader(id: string): Promise<boolean> {
     const grader = await this.getGraderById(id);
     if (!grader) return false;
-    
-    // 预置 Grader 不能删除
-    if (grader.is_preset) {
-      throw new Error('预置 Grader 不能删除');
-    }
 
     await db.run('DELETE FROM manasim_eval_graders WHERE id = ?', [id]);
     return true;
