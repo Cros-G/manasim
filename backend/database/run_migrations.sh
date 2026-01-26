@@ -80,7 +80,8 @@ echo "   ✅ 完成"
 
 # 执行迁移 052: 能力框架表
 echo "📦 执行迁移 052: 能力框架表..."
-has_capabilities=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_capabilities';" 2>/dev/null)
+has_capabilities=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_capabilities';" 2>/dev/null || echo "0")
+has_capabilities=${has_capabilities:-0}
 if [ "$has_capabilities" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/052_capability_framework.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -97,7 +98,8 @@ fi
 
 # 执行迁移 053: 评估报告表
 echo "📦 执行迁移 053: 评估报告表..."
-has_evaluations=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_evaluations';" 2>/dev/null)
+has_evaluations=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_evaluations';" 2>/dev/null || echo "0")
+has_evaluations=${has_evaluations:-0}
 if [ "$has_evaluations" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/053_evaluation_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -107,7 +109,8 @@ fi
 
 # 执行迁移 054: 更新提示词 CHECK 约束并添加评估提示词
 echo "📦 执行迁移 054: 评估提示词..."
-has_eval_prompts=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='evaluation_outcome';" 2>/dev/null)
+has_eval_prompts=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='evaluation_outcome';" 2>/dev/null || echo "0")
+has_eval_prompts=${has_eval_prompts:-0}
 if [ "$has_eval_prompts" -eq 0 ]; then
     # 先更新 CHECK 约束
     sqlite3 chatbot.db < migrations/054_update_prompts_check.sql 2>&1 || true
@@ -162,7 +165,8 @@ fi
 
 # 执行迁移 060: 数值式 TMI 提示词
 echo "📦 执行迁移 060: 数值式 TMI 提示词..."
-has_numeric_tmi_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='tmi_behavior_driver_numeric';" 2>/dev/null)
+has_numeric_tmi_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='tmi_behavior_driver_numeric';" 2>/dev/null || echo "0")
+has_numeric_tmi_prompt=${has_numeric_tmi_prompt:-0}
 if [ "$has_numeric_tmi_prompt" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/060_numeric_tmi_prompts.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -205,7 +209,8 @@ fi
 
 # 执行迁移 064: Simulator 模式表和字段
 echo "📦 执行迁移 064: Simulator 模式..."
-has_simulators=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_simulators';" 2>/dev/null)
+has_simulators=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_simulators';" 2>/dev/null || echo "0")
+has_simulators=${has_simulators:-0}
 if [ "$has_simulators" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/064_create_simulators_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -244,7 +249,8 @@ fi
 
 # 执行迁移 066: Scenario Eval 表（AI 下属行为评估）
 echo "📦 执行迁移 066: Scenario Eval 表..."
-has_scenario_evals=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_evals';" 2>/dev/null)
+has_scenario_evals=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_evals';" 2>/dev/null || echo "0")
+has_scenario_evals=${has_scenario_evals:-0}
 if [ "$has_scenario_evals" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/066_create_scenario_evals_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -271,7 +277,8 @@ fi
 
 # 执行迁移 068: 消息点评表
 echo "📦 执行迁移 068: 消息点评表..."
-has_message_comments=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_message_comments';" 2>/dev/null)
+has_message_comments=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_message_comments';" 2>/dev/null || echo "0")
+has_message_comments=${has_message_comments:-0}
 if [ "$has_message_comments" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/068_create_message_comments_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -281,7 +288,8 @@ fi
 
 # 执行迁移 069: 消息点评提示词
 echo "📦 执行迁移 069: 消息点评提示词..."
-has_message_comment_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'message_comment';" 2>/dev/null)
+has_message_comment_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'message_comment';" 2>/dev/null || echo "0")
+has_message_comment_prompt=${has_message_comment_prompt:-0}
 if [ "$has_message_comment_prompt" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/069_add_message_comment_prompt.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -291,7 +299,8 @@ fi
 
 # 执行迁移 070: 场景-子能力关联表
 echo "📦 执行迁移 070: 场景-子能力关联表..."
-has_scenario_sub_caps=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_sub_capabilities';" 2>/dev/null)
+has_scenario_sub_caps=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_scenario_sub_capabilities';" 2>/dev/null || echo "0")
+has_scenario_sub_caps=${has_scenario_sub_caps:-0}
 if [ "$has_scenario_sub_caps" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/070_create_scenario_sub_capabilities_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -437,7 +446,8 @@ echo "🚀 执行 ManaSim Eval 系统迁移..."
 
 # 执行迁移 072: Eval 核心表
 echo "📦 执行迁移 072: Eval 核心表..."
-has_eval_defs=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definitions';" 2>/dev/null)
+has_eval_defs=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definitions';" 2>/dev/null || echo "0")
+has_eval_defs=${has_eval_defs:-0}
 if [ "$has_eval_defs" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/072_create_eval_tables.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -447,7 +457,8 @@ fi
 
 # 执行迁移 073: Trial 当前轮次
 echo "📦 执行迁移 073: Trial 当前轮次字段..."
-has_current_turn=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "current_turn")
+has_current_turn=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "current_turn" || echo "0")
+has_current_turn=${has_current_turn:-0}
 if [ "$has_current_turn" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/073_add_trial_current_turn.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -457,7 +468,8 @@ fi
 
 # 执行迁移 084: 对话 is_eval 标记
 echo "📦 执行迁移 084: 对话 is_eval 标记..."
-has_is_eval=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_conversations);" 2>/dev/null | grep -c "is_eval")
+has_is_eval=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_conversations);" 2>/dev/null | grep -c "is_eval" || echo "0")
+has_is_eval=${has_is_eval:-0}
 if [ "$has_is_eval" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/084_add_is_eval_to_conversations.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -467,7 +479,8 @@ fi
 
 # 执行迁移 085: Task 模型和语言配置
 echo "📦 执行迁移 085: Task 模型和语言配置..."
-has_task_model=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "model")
+has_task_model=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "model" || echo "0")
+has_task_model=${has_task_model:-0}
 if [ "$has_task_model" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/085_add_task_model_and_language.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -487,7 +500,8 @@ fi
 
 # 执行迁移 089: Eval 级 Grader 关联表
 echo "📦 执行迁移 089: Eval 级 Grader 关联表..."
-has_eval_graders=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definition_graders';" 2>/dev/null)
+has_eval_graders=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definition_graders';" 2>/dev/null || echo "0")
+has_eval_graders=${has_eval_graders:-0}
 if [ "$has_eval_graders" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/089_add_eval_definition_graders.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -497,7 +511,8 @@ fi
 
 # 执行迁移 090: LLM 节点级 Grading 表
 echo "📦 执行迁移 090: LLM 节点级 Grading 表..."
-has_llm_calls=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trial_llm_calls';" 2>/dev/null)
+has_llm_calls=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trial_llm_calls';" 2>/dev/null || echo "0")
+has_llm_calls=${has_llm_calls:-0}
 if [ "$has_llm_calls" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/090_add_llm_node_grading_tables.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -507,7 +522,8 @@ fi
 
 # 执行迁移 091: Grader 类型字段
 echo "📦 执行迁移 091: Grader 类型字段..."
-has_grader_type=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_graders);" 2>/dev/null | grep -c "grader_type")
+has_grader_type=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_graders);" 2>/dev/null | grep -c "grader_type" || echo "0")
+has_grader_type=${has_grader_type:-0}
 if [ "$has_grader_type" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/091_add_grader_type.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -527,7 +543,8 @@ fi
 
 # 执行迁移 093: 诊断报告表
 echo "📦 执行迁移 093: 诊断报告表..."
-has_diag_reports=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosis_reports';" 2>/dev/null)
+has_diag_reports=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosis_reports';" 2>/dev/null || echo "0")
+has_diag_reports=${has_diag_reports:-0}
 if [ "$has_diag_reports" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/093_create_diagnosis_reports_table.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -537,7 +554,8 @@ fi
 
 # 执行迁移 094: Task 结束模式
 echo "📦 执行迁移 094: Task 结束模式..."
-has_ending_mode=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "ending_mode")
+has_ending_mode=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "ending_mode" || echo "0")
+has_ending_mode=${has_ending_mode:-0}
 if [ "$has_ending_mode" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/094_add_task_ending_mode.sql 2>&1 || true
     echo "   ✅ 完成"
@@ -558,9 +576,11 @@ fi
 
 # 执行迁移 096: 插入所有 Simulator 和 Grader 预置数据（仅首次）
 echo "📦 执行迁移 096: 插入 Simulator 和 Grader 预置数据..."
-sim_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE id='sim_professional';" 2>/dev/null)
-grader_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE name='对话自然度';" 2>/dev/null)
-if [ "${sim_count:-0}" -eq 0 ] || [ "${grader_count:-0}" -eq 0 ]; then
+sim_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE id='sim_professional';" 2>/dev/null || echo "0")
+sim_count=${sim_count:-0}
+grader_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE name='对话自然度';" 2>/dev/null || echo "0")
+grader_count=${grader_count:-0}
+if [ "$sim_count" -eq 0 ] || [ "$grader_count" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/096_insert_all_simulators_graders.sql 2>&1 || true
     echo "   ✅ 完成"
 else
@@ -570,7 +590,9 @@ fi
 # 执行迁移 097: 评估级 Grader 类型
 echo "📦 执行迁移 097: 评估级 Grader 类型..."
 has_eval_analysis_col=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "evaluation_analysis_result" || echo "0")
+has_eval_analysis_col=${has_eval_analysis_col:-0}
 has_eval_grader_ids=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep -c "evaluation_grader_ids" || echo "0")
+has_eval_grader_ids=${has_eval_grader_ids:-0}
 # 检查两个字段是否都存在
 if [ "$has_eval_analysis_col" -eq 0 ] || [ "$has_eval_grader_ids" -eq 0 ]; then
     # 分别添加缺失的字段
@@ -611,7 +633,7 @@ fi
 
 # 执行迁移 100: 创建诊断器表
 echo "📦 执行迁移 100: 创建诊断器表..."
-has_diagnosers=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosers';" 2>/dev/null)
+has_diagnosers=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosers';" 2>/dev/null || echo "0")
 has_diagnosers=${has_diagnosers:-0}
 if [ "$has_diagnosers" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/100_create_diagnosers_table.sql 2>&1 || true
@@ -622,7 +644,7 @@ fi
 
 # 执行迁移 101: 插入预置诊断器
 echo "📦 执行迁移 101: 插入预置诊断器..."
-diagnoser_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_diagnosers WHERE id='diagnoser-conversation';" 2>/dev/null)
+diagnoser_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_diagnosers WHERE id='diagnoser-conversation';" 2>/dev/null || echo "0")
 diagnoser_count=${diagnoser_count:-0}
 if [ "$diagnoser_count" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/101_insert_preset_diagnosers.sql 2>&1 || true
