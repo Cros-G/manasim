@@ -64,8 +64,11 @@ class ManasimEvalDiagnosisService {
         (!lowest || g.score < lowest.score) ? g : lowest, null);
     }
 
-    // 4. 提取 TMI 状态轨迹
-    const tmiTrajectory = this.extractTMITrajectory(trialData.messages);
+    // 4. 提取 TMI 状态轨迹（优先从 LLM 调用记录中提取，否则从消息中提取）
+    let tmiTrajectory = this.extractTMITrajectoryFromLLMCalls(trialData.llm_calls);
+    if (tmiTrajectory === '无 TMI 状态数据') {
+      tmiTrajectory = this.extractTMITrajectory(trialData.messages);
+    }
 
     // 5. 提取关键 LLM 节点输出
     const keyNodeOutputs = this.extractKeyNodeOutputs(trialData.llm_calls);
@@ -161,7 +164,41 @@ class ManasimEvalDiagnosisService {
   }
 
   /**
-   * 提取 TMI 状态轨迹
+   * 提取 TMI 状态轨迹（从 LLM 调用记录中提取）
+   */
+  private extractTMITrajectoryFromLLMCalls(llmCalls: any[]): string {
+    const trajectory: string[] = [];
+    
+    // 从 TMI 状态更新节点的输出中提取
+    llmCalls?.forEach(call => {
+      const nodeType = call.node_type || '';
+      if (nodeType.includes('tmi-behavior')) {
+        try {
+          // 尝试从 LLM 输出中解析 TMI 数据
+          const output = call.llm_output || '';
+          const jsonMatch = output.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            trajectory.push(
+              `【轮次 ${call.turn_number}】\n` +
+              `  T(信任): ${parsed.trust ?? '?'} - ${parsed.trust_reason || '无变化'}\n` +
+              `  M(心态): ${parsed.mindset ?? '?'} - ${parsed.mindset_reason || '无变化'}\n` +
+              `  I(兴趣): ${parsed.interest ?? '?'} - ${parsed.interest_reason || '无变化'}`
+            );
+          }
+        } catch (e) {
+          // 解析失败，跳过
+        }
+      }
+    });
+
+    return trajectory.length > 0 
+      ? trajectory.join('\n\n') 
+      : '无 TMI 状态数据';
+  }
+
+  /**
+   * 提取 TMI 状态轨迹（从消息的 facilitator_output 中提取，传统模式）
    */
   private extractTMITrajectory(messages: any[]): string {
     const trajectory: string[] = [];
@@ -277,9 +314,9 @@ class ManasimEvalDiagnosisService {
   }): string {
     const { scenario, simulator, gradeInfo, messages, tmiTrajectory, keyNodeOutputs, nodeGrades } = data;
 
-    // 格式化对话历史
+    // 格式化对话历史（Eval 中 Simulator 角色是 'simulator' 或 'user'，AI 下属是 'assistant'）
     const dialogHistory = messages?.map((msg) => {
-      const role = msg.role === 'user' ? '【领导】' : '【AI下属】';
+      const role = (msg.role === 'user' || msg.role === 'simulator') ? '【领导】' : '【AI下属】';
       return `${role}: ${msg.content}`;
     }).join('\n') || '无对话记录';
 
