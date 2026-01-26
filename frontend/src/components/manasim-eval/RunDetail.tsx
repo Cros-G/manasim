@@ -790,8 +790,8 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                           <Button
                             type="text"
                             size="small"
-                            icon={diagnosingKey === `scenario-${taskGroup.taskId}` ? <LoadingOutlined /> : <SettingOutlined />}
-                            loading={diagnosingKey === `scenario-${taskGroup.taskId}`}
+                            icon={diagnosingKey?.startsWith('diagnoser-scenario') && diagnosingKey?.includes(taskGroup.trials[0]?.id || '') ? <LoadingOutlined /> : <SettingOutlined />}
+                            loading={diagnosingKey?.startsWith('diagnoser-scenario') && diagnosingKey?.includes(taskGroup.trials[0]?.id || '')}
                             onClick={async () => {
                               const scenarioDiagnoser = diagnosers.find(d => d.diagnoser_type === 'scenario');
                               if (!scenarioDiagnoser) {
@@ -801,7 +801,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                               // 使用该 Task 下任意一个 Trial 的 ID 来触发诊断（后端会自动获取 scenarioId）
                               const firstTrialId = taskGroup.trials[0]?.id;
                               if (firstTrialId) {
+                                message.loading({ content: '正在进行场景诊断...', key: 'scenario-diagnosis', duration: 0 });
                                 await handleDiagnoseWithDiagnoser(scenarioDiagnoser.id, firstTrialId);
+                                message.destroy('scenario-diagnosis');
                               }
                             }}
                             style={{ color: '#722ed1' }}
@@ -1284,17 +1286,28 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                     >
                       <Space direction="vertical" style={{ width: '100%' }} size={4}>
                         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                          <Text strong style={{ color: '#722ed1' }}>
-                            {report.problem_summary}
-                          </Text>
+                          <Space>
+                            {/* 诊断器类型标签 */}
+                            <Tag color={
+                              report.diagnoser_type === 'conversation' ? 'blue' :
+                              report.diagnoser_type === 'analysis' ? 'green' :
+                              report.diagnoser_type === 'outcome' ? 'orange' :
+                              report.diagnoser_type === 'scenario' ? 'purple' : 'default'
+                            } style={{ fontSize: '10px' }}>
+                              {report.diagnoser_type === 'conversation' ? '💬 对话' :
+                               report.diagnoser_type === 'analysis' ? '📊 能力分析' :
+                               report.diagnoser_type === 'outcome' ? '🎯 可能结果' :
+                               report.diagnoser_type === 'scenario' ? '⚙️ 场景' : '诊断'}
+                            </Tag>
+                            <Text strong style={{ color: '#722ed1' }}>
+                              {report.problem_summary}
+                            </Text>
+                          </Space>
                           <Text type="secondary" style={{ fontSize: '11px' }}>
                             {new Date(report.created_at || '').toLocaleString()}
                           </Text>
                         </Space>
-                        <Text type="secondary" ellipsis style={{ fontSize: '12px' }}>
-                          {report.root_cause?.slice(0, 100)}...
-                        </Text>
-                        <Space size={4}>
+                        <Space size={4} wrap>
                           {report.problematic_turns?.slice(0, 3).map(turn => (
                             <Tag key={turn} color="red" style={{ fontSize: '10px' }}>轮次 {turn}</Tag>
                           ))}

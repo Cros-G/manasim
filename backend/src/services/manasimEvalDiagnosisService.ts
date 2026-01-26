@@ -753,6 +753,8 @@ ${keyNodeOutputs}
       id: string;
       trial_id: string;
       grade_id: string | null;
+      diagnoser_id: string | null;
+      diagnoser_type: string | null;
       problem_summary: string;
       root_cause: string;
       problematic_turns: string;
@@ -790,6 +792,8 @@ ${keyNodeOutputs}
         created_at: row.created_at
       };
       if (row.grade_id) result.grade_id = row.grade_id;
+      if (row.diagnoser_id) result.diagnoser_id = row.diagnoser_id;
+      if (row.diagnoser_type) result.diagnoser_type = row.diagnoser_type;
       return result;
     });
   }
@@ -802,6 +806,8 @@ ${keyNodeOutputs}
       id: string;
       trial_id: string;
       grade_id: string | null;
+      diagnoser_id: string | null;
+      diagnoser_type: string | null;
       problem_summary: string;
       root_cause: string;
       problematic_turns: string;
@@ -838,6 +844,8 @@ ${keyNodeOutputs}
       created_at: row.created_at
     };
     if (row.grade_id) result.grade_id = row.grade_id;
+    if (row.diagnoser_id) result.diagnoser_id = row.diagnoser_id;
+    if (row.diagnoser_type) result.diagnoser_type = row.diagnoser_type;
     return result;
   }
 }
