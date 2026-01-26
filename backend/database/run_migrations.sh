@@ -672,6 +672,20 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 102: 更新能力框架
+echo "📦 执行迁移 102: 更新能力框架..."
+cap_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities WHERE id LIKE 'cap-%';" 2>/dev/null || echo "0")
+cap_count=${cap_count:-0}
+if [ "$cap_count" -lt 5 ]; then
+    echo "   更新能力框架数据（5大能力 + 20个子能力）..."
+    sqlite3 chatbot.db < migrations/102_update_capability_framework.sql 2>&1 || true
+    new_cap_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_capabilities;" 2>/dev/null || echo "0")
+    new_sub_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_sub_capabilities;" 2>/dev/null || echo "0")
+    echo "   ✅ 完成 (能力: $new_cap_count, 子能力: $new_sub_count)"
+else
+    echo "   ⏭️ 能力框架已是最新，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
