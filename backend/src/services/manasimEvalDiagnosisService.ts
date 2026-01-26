@@ -196,8 +196,8 @@ class ManasimEvalDiagnosisService {
       user_message: userMessage
     };
     diagnosis.llm_output = llmResponse;
-    diagnosis.trial_id = context.trialId;
-    diagnosis.grade_id = context.gradeId;
+    diagnosis.trial_id = context.trialId || undefined;
+    diagnosis.grade_id = context.gradeId || undefined;
     diagnosis.diagnoser_id = diagnoserId;
     diagnosis.diagnoser_type = diagnoser.diagnoser_type;
     diagnosis.model_used = model;
@@ -226,49 +226,49 @@ class ManasimEvalDiagnosisService {
       if (trialData) {
         const task = await this.getTaskInfo(trialData.task_id);
         if (task) {
-          variables.scenario_title = task.scenario?.title || '未知';
-          variables.scenario_background = task.scenario?.background || '未知';
-          variables.scenario_goal = task.scenario?.goal || '未知';
-          variables.scenario_key_points = task.scenario?.key_points || '未知';
-          variables.partner_bio = task.scenario?.partner_bio || '未知';
-          variables.tmi_mode = task.scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
-          variables.simulator_name = task.simulator?.name || '未知';
+          variables['scenario_title'] = task.scenario?.title || '未知';
+          variables['scenario_background'] = task.scenario?.background || '未知';
+          variables['scenario_goal'] = task.scenario?.goal || '未知';
+          variables['scenario_key_points'] = task.scenario?.key_points || '未知';
+          variables['partner_bio'] = task.scenario?.partner_bio || '未知';
+          variables['tmi_mode'] = task.scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
+          variables['simulator_name'] = task.simulator?.name || '未知';
         }
 
         // 对话历史
-        variables.dialog_history = trialData.messages?.map((msg: any) => {
+        variables['dialog_history'] = trialData.messages?.map((msg: any) => {
           const role = (msg.role === 'user' || msg.role === 'simulator') ? '【领导】' : '【AI下属】';
           return `${role}: ${msg.content}`;
         }).join('\n') || '无对话记录';
 
         // TMI 轨迹
-        variables.tmi_trajectory = this.extractTMITrajectoryFromLLMCalls(trialData.llm_calls);
-        if (variables.tmi_trajectory === '无 TMI 状态数据') {
-          variables.tmi_trajectory = this.extractTMITrajectory(trialData.messages);
+        variables['tmi_trajectory'] = this.extractTMITrajectoryFromLLMCalls(trialData.llm_calls);
+        if (variables['tmi_trajectory'] === '无 TMI 状态数据') {
+          variables['tmi_trajectory'] = this.extractTMITrajectory(trialData.messages);
         }
 
         // 关键节点输出
-        variables.key_node_outputs = this.extractKeyNodeOutputs(trialData.llm_calls);
+        variables['key_node_outputs'] = this.extractKeyNodeOutputs(trialData.llm_calls);
 
         // Grader 信息
         if (context.gradeId) {
           const grade = trialData.grades?.find((g: any) => g.id === context.gradeId);
           if (grade) {
-            variables.grader_info = `- Grader: ${grade.grader_name_snapshot || '未知'}\n- 评分: ${grade.score}/5\n- 扣分理由: ${grade.reason || '无'}`;
+            variables['grader_info'] = `- Grader: ${grade.grader_name_snapshot || '未知'}\n- 评分: ${grade.score}/5\n- 扣分理由: ${grade.reason || '无'}`;
           }
         } else {
-          variables.grader_info = '无评分信息';
+          variables['grader_info'] = '无评分信息';
         }
 
         // 节点级评分
-        variables.node_grade_info = trialData.node_grades?.filter((ng: any) => ng.score < 4)
+        variables['node_grade_info'] = trialData.node_grades?.filter((ng: any) => ng.score < 4)
           .map((ng: any) => `- ${ng.grader_name_snapshot}: ${ng.score}分 - ${ng.reason || '无理由'}`)
           .join('\n') || '无节点级低分';
 
         // 能力分析/可能结果诊断器 - 需要评估结果
         if (diagnoserType === 'analysis' || diagnoserType === 'outcome') {
-          variables.analysis_result = trialData.evaluation_analysis_result || '无能力分析结果';
-          variables.outcome_result = trialData.evaluation_outcome_result || '无可能结果预测';
+          variables['analysis_result'] = trialData.evaluation_analysis_result || '无能力分析结果';
+          variables['outcome_result'] = trialData.evaluation_outcome_result || '无可能结果预测';
           
           // 获取子能力信息
           if (task?.scenario_id) {
@@ -278,7 +278,7 @@ class ManasimEvalDiagnosisService {
                WHERE ssc.scenario_id = ?`,
               [task.scenario_id]
             );
-            variables.sub_capabilities = subCaps.map(s => s.name).join('、') || '未关联子能力';
+            variables['sub_capabilities'] = subCaps.map(s => s.name).join('、') || '未关联子能力';
           }
         }
       }
@@ -291,13 +291,13 @@ class ManasimEvalDiagnosisService {
         [context.scenarioId]
       );
       if (scenario) {
-        variables.scenario_title = scenario.task_title || '未知';
-        variables.scenario_background = scenario.background || '未知';
-        variables.scenario_goal = scenario.learner_goal || '未知';
-        variables.scenario_key_points = scenario.key_points || '未知';
-        variables.partner_bio = scenario.ai_partner_intro || '未知';
-        variables.tmi_mode = scenario.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
-        variables.first_line = scenario.first_line || '无开场白';
+        variables['scenario_title'] = scenario.task_title || '未知';
+        variables['scenario_background'] = scenario.background || '未知';
+        variables['scenario_goal'] = scenario.learner_goal || '未知';
+        variables['scenario_key_points'] = scenario.key_points || '未知';
+        variables['partner_bio'] = scenario.ai_partner_intro || '未知';
+        variables['tmi_mode'] = scenario.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
+        variables['first_line'] = scenario.first_line || '无开场白';
 
         // 获取该场景的 Trial 统计
         const stats = await db.get<{ trial_count: number; avg_score: number }>(
@@ -308,11 +308,11 @@ class ManasimEvalDiagnosisService {
            WHERE task.scenario_id = ?`,
           [context.scenarioId]
         );
-        variables.trial_count = String(stats?.trial_count || 0);
-        variables.avg_score = stats?.avg_score ? stats.avg_score.toFixed(2) : '暂无';
-        variables.success_rate = '暂无';  // TODO: 计算成功率
-        variables.trial_summaries = context.extraData?.trial_summaries || '暂无 Trial 摘要';
-        variables.common_issues = context.extraData?.common_issues || '暂无常见问题';
+        variables['trial_count'] = String(stats?.trial_count || 0);
+        variables['avg_score'] = stats?.avg_score ? stats.avg_score.toFixed(2) : '暂无';
+        variables['success_rate'] = '暂无';  // TODO: 计算成功率
+        variables['trial_summaries'] = context.extraData?.['trial_summaries'] || '暂无 Trial 摘要';
+        variables['common_issues'] = context.extraData?.['common_issues'] || '暂无常见问题';
       }
     }
 
@@ -515,14 +515,6 @@ class ManasimEvalDiagnosisService {
       systemPrompt: this.getDefaultDiagnosisPrompt(),
       userMessageTemplate: null
     };
-  }
-
-  /**
-   * 从数据库获取诊断系统提示词（兼容旧接口）
-   */
-  private async getDiagnosisSystemPromptFromDB(): Promise<string> {
-    const prompts = await this.getDiagnosisPromptsFromDB();
-    return prompts.systemPrompt;
   }
 
   /**
