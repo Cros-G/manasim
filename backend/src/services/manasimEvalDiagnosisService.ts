@@ -17,6 +17,8 @@ export interface DiagnosisResult {
   id?: string;                  // 诊断报告 ID
   trial_id?: string;            // 关联的 Trial ID
   grade_id?: string;            // 关联的 Grade ID
+  diagnoser_id?: string;        // 🆕 使用的诊断器 ID
+  diagnoser_type?: string;      // 🆕 诊断器类型
   problem_summary: string;      // 问题概要
   root_cause: string;           // 根本原因分析
   problematic_turns: number[];  // 问题轮次
@@ -132,6 +134,235 @@ class ManasimEvalDiagnosisService {
     
     console.log('[Diagnosis] 诊断完成，已保存报告:', reportId);
     return diagnosis;
+  }
+
+  /**
+   * 🆕 使用指定诊断器执行诊断
+   */
+  async diagnoseWithDiagnoser(
+    diagnoserId: string,
+    context: {
+      trialId?: string;
+      gradeId?: string;
+      scenarioId?: string;
+      // 其他上下文数据
+      extraData?: Record<string, any>;
+    }
+  ): Promise<DiagnosisResult> {
+    console.log(`[Diagnosis] 使用诊断器 ${diagnoserId} 执行诊断`);
+
+    // 1. 获取诊断器
+    const diagnoser = await db.get<{
+      id: string;
+      name: string;
+      diagnoser_type: string;
+      system_prompt: string;
+      user_message_template: string;
+    }>(
+      `SELECT * FROM manasim_eval_diagnosers WHERE id = ? AND is_active = 1`,
+      [diagnoserId]
+    );
+
+    if (!diagnoser) {
+      throw new Error(`诊断器 ${diagnoserId} 不存在或未激活`);
+    }
+
+    // 2. 根据诊断器类型收集数据
+    const variables = await this.collectDiagnosisVariables(diagnoser.diagnoser_type, context);
+
+    // 3. 渲染 User Message
+    const userMessage = this.renderTemplate(diagnoser.user_message_template, variables);
+
+    // 4. 调用 LLM
+    console.log(`[Diagnosis] 诊断器类型: ${diagnoser.diagnoser_type}, 调用 LLM...`);
+    const model = 'gpt-4o';
+    const client = openaiService.getClient(model);
+    const completion = await client.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: diagnoser.system_prompt },
+        { role: 'user', content: userMessage }
+      ],
+      temperature: 0.3
+    });
+    const llmResponse = completion.choices[0]?.message?.content || '';
+
+    // 5. 解析结果
+    const diagnosis = this.parseDiagnosisResponse(llmResponse);
+    
+    // 6. 附加元信息
+    diagnosis.llm_input = {
+      system_prompt: diagnoser.system_prompt,
+      user_message: userMessage
+    };
+    diagnosis.llm_output = llmResponse;
+    diagnosis.trial_id = context.trialId;
+    diagnosis.grade_id = context.gradeId;
+    diagnosis.diagnoser_id = diagnoserId;
+    diagnosis.diagnoser_type = diagnoser.diagnoser_type;
+    diagnosis.model_used = model;
+
+    // 7. 保存报告
+    const reportId = await this.saveDiagnosisReportWithDiagnoser(diagnosis);
+    diagnosis.id = reportId;
+    diagnosis.created_at = new Date().toISOString();
+
+    console.log(`[Diagnosis] 诊断完成，报告 ID: ${reportId}`);
+    return diagnosis;
+  }
+
+  /**
+   * 🆕 根据诊断器类型收集变量
+   */
+  private async collectDiagnosisVariables(
+    diagnoserType: string,
+    context: { trialId?: string; gradeId?: string; scenarioId?: string; extraData?: Record<string, any> }
+  ): Promise<Record<string, string>> {
+    const variables: Record<string, string> = {};
+
+    // 对话诊断器 和 能力分析/可能结果诊断器 - 需要 Trial 数据
+    if ((diagnoserType === 'conversation' || diagnoserType === 'analysis' || diagnoserType === 'outcome') && context.trialId) {
+      const trialData = await manasimEvalRunnerService.getTrialWithConversation(context.trialId);
+      if (trialData) {
+        const task = await this.getTaskInfo(trialData.task_id);
+        if (task) {
+          variables.scenario_title = task.scenario?.title || '未知';
+          variables.scenario_background = task.scenario?.background || '未知';
+          variables.scenario_goal = task.scenario?.goal || '未知';
+          variables.scenario_key_points = task.scenario?.key_points || '未知';
+          variables.partner_bio = task.scenario?.partner_bio || '未知';
+          variables.tmi_mode = task.scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
+          variables.simulator_name = task.simulator?.name || '未知';
+        }
+
+        // 对话历史
+        variables.dialog_history = trialData.messages?.map((msg: any) => {
+          const role = (msg.role === 'user' || msg.role === 'simulator') ? '【领导】' : '【AI下属】';
+          return `${role}: ${msg.content}`;
+        }).join('\n') || '无对话记录';
+
+        // TMI 轨迹
+        variables.tmi_trajectory = this.extractTMITrajectoryFromLLMCalls(trialData.llm_calls);
+        if (variables.tmi_trajectory === '无 TMI 状态数据') {
+          variables.tmi_trajectory = this.extractTMITrajectory(trialData.messages);
+        }
+
+        // 关键节点输出
+        variables.key_node_outputs = this.extractKeyNodeOutputs(trialData.llm_calls);
+
+        // Grader 信息
+        if (context.gradeId) {
+          const grade = trialData.grades?.find((g: any) => g.id === context.gradeId);
+          if (grade) {
+            variables.grader_info = `- Grader: ${grade.grader_name_snapshot || '未知'}\n- 评分: ${grade.score}/5\n- 扣分理由: ${grade.reason || '无'}`;
+          }
+        } else {
+          variables.grader_info = '无评分信息';
+        }
+
+        // 节点级评分
+        variables.node_grade_info = trialData.node_grades?.filter((ng: any) => ng.score < 4)
+          .map((ng: any) => `- ${ng.grader_name_snapshot}: ${ng.score}分 - ${ng.reason || '无理由'}`)
+          .join('\n') || '无节点级低分';
+
+        // 能力分析/可能结果诊断器 - 需要评估结果
+        if (diagnoserType === 'analysis' || diagnoserType === 'outcome') {
+          variables.analysis_result = trialData.evaluation_analysis_result || '无能力分析结果';
+          variables.outcome_result = trialData.evaluation_outcome_result || '无可能结果预测';
+          
+          // 获取子能力信息
+          if (task?.scenario_id) {
+            const subCaps = await db.all<{ name: string }>(
+              `SELECT sc.name FROM manasim_sub_capabilities sc
+               JOIN manasim_scenario_sub_capabilities ssc ON sc.id = ssc.sub_capability_id
+               WHERE ssc.scenario_id = ?`,
+              [task.scenario_id]
+            );
+            variables.sub_capabilities = subCaps.map(s => s.name).join('、') || '未关联子能力';
+          }
+        }
+      }
+    }
+
+    // 场景设定诊断器 - 需要场景统计数据
+    if (diagnoserType === 'scenario' && context.scenarioId) {
+      const scenario = await db.get<any>(
+        `SELECT * FROM manasim_scenarios WHERE id = ?`,
+        [context.scenarioId]
+      );
+      if (scenario) {
+        variables.scenario_title = scenario.task_title || '未知';
+        variables.scenario_background = scenario.background || '未知';
+        variables.scenario_goal = scenario.learner_goal || '未知';
+        variables.scenario_key_points = scenario.key_points || '未知';
+        variables.partner_bio = scenario.ai_partner_intro || '未知';
+        variables.tmi_mode = scenario.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
+        variables.first_line = scenario.first_line || '无开场白';
+
+        // 获取该场景的 Trial 统计
+        const stats = await db.get<{ trial_count: number; avg_score: number }>(
+          `SELECT COUNT(*) as trial_count, AVG(tg.score) as avg_score
+           FROM manasim_eval_trials t
+           JOIN manasim_eval_tasks task ON t.task_id = task.id
+           LEFT JOIN manasim_eval_trial_grades tg ON t.id = tg.trial_id
+           WHERE task.scenario_id = ?`,
+          [context.scenarioId]
+        );
+        variables.trial_count = String(stats?.trial_count || 0);
+        variables.avg_score = stats?.avg_score ? stats.avg_score.toFixed(2) : '暂无';
+        variables.success_rate = '暂无';  // TODO: 计算成功率
+        variables.trial_summaries = context.extraData?.trial_summaries || '暂无 Trial 摘要';
+        variables.common_issues = context.extraData?.common_issues || '暂无常见问题';
+      }
+    }
+
+    return variables;
+  }
+
+  /**
+   * 🆕 渲染模板（变量替换）
+   */
+  private renderTemplate(template: string, variables: Record<string, string>): string {
+    let result = template;
+    for (const [key, value] of Object.entries(variables)) {
+      const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+      result = result.replace(regex, value || '');
+    }
+    return result;
+  }
+
+  /**
+   * 🆕 保存诊断报告（含诊断器信息）
+   */
+  private async saveDiagnosisReportWithDiagnoser(diagnosis: DiagnosisResult): Promise<string> {
+    const id = uuidv4();
+    
+    await db.run(
+      `INSERT INTO manasim_eval_diagnosis_reports 
+       (id, trial_id, grade_id, diagnoser_id, diagnoser_type, problem_summary, root_cause, problematic_turns, 
+        problematic_nodes, suggestions, evidence, llm_system_prompt, 
+        llm_user_message, llm_output, model_used)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        diagnosis.trial_id || null,
+        diagnosis.grade_id || null,
+        diagnosis.diagnoser_id || null,
+        diagnosis.diagnoser_type || 'conversation',
+        diagnosis.problem_summary,
+        diagnosis.root_cause,
+        JSON.stringify(diagnosis.problematic_turns),
+        JSON.stringify(diagnosis.problematic_nodes),
+        JSON.stringify(diagnosis.suggestions),
+        diagnosis.evidence,
+        diagnosis.llm_input.system_prompt,
+        diagnosis.llm_input.user_message,
+        diagnosis.llm_output,
+        diagnosis.model_used || 'gpt-4o'
+      ]
+    );
+    
+    return id;
   }
 
   /**

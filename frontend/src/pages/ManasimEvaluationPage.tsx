@@ -12,11 +12,13 @@ import { Tabs, Typography } from 'antd';
 import { 
   ExperimentOutlined, 
   FormOutlined, 
-  HistoryOutlined 
+  HistoryOutlined,
+  MedicineBoxOutlined
 } from '@ant-design/icons';
 import EvalManagement from '../components/manasim-eval/EvalManagement';
 import GraderManagement from '../components/manasim-eval/GraderManagement';
 import RunHistory from '../components/manasim-eval/RunHistory';
+import DiagnoserManagement from '../components/manasim-eval/DiagnoserManagement';
 
 const { Title } = Typography;
 
@@ -53,6 +55,16 @@ const ManasimEvaluationPage: React.FC = () => {
         </span>
       ),
       children: <RunHistory />
+    },
+    {
+      key: 'diagnosers',
+      label: (
+        <span>
+          <MedicineBoxOutlined />
+          Diagnosers
+        </span>
+      ),
+      children: <DiagnoserManagement />
     }
   ];
 

@@ -1071,7 +1071,61 @@ export const manasimEvalApi = {
     
     /** 获取单个诊断报告 */
     getById: (id: string) =>
-      evalApi.get<{ success: boolean; data: DiagnosisResult }>(`/diagnose/${id}`)
+      evalApi.get<{ success: boolean; data: DiagnosisResult }>(`/diagnose/${id}`),
+    
+    /** 🆕 使用指定诊断器执行诊断 */
+    diagnoseWithDiagnoser: (diagnoserId: string, context: {
+      trialId?: string;
+      gradeId?: string;
+      scenarioId?: string;
+      extraData?: Record<string, any>;
+    }) =>
+      evalApi.post<{ success: boolean; data: DiagnosisResult }>('/diagnose-with-diagnoser', {
+        diagnoser_id: diagnoserId,
+        trial_id: context.trialId,
+        grade_id: context.gradeId,
+        scenario_id: context.scenarioId,
+        extra_data: context.extraData
+      })
+  },
+
+  // ----- 🆕 诊断器 API -----
+  diagnosers: {
+    /** 获取所有诊断器 */
+    getAll: () =>
+      evalApi.get<{ success: boolean; data: Diagnoser[] }>('/diagnosers'),
+    
+    /** 获取激活的诊断器 */
+    getActive: () =>
+      evalApi.get<{ success: boolean; data: Diagnoser[] }>('/diagnosers/active'),
+    
+    /** 按类型获取诊断器 */
+    getByType: (type: DiagnoserType) =>
+      evalApi.get<{ success: boolean; data: Diagnoser[] }>(`/diagnosers/type/${type}`),
+    
+    /** 获取单个诊断器 */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: Diagnoser }>(`/diagnosers/${id}`),
+    
+    /** 创建诊断器 */
+    create: (data: {
+      name: string;
+      diagnoser_type: DiagnoserType;
+      description?: string;
+      target_prompts?: string[];
+      system_prompt: string;
+      user_message_template: string;
+      variables?: string[];
+    }) =>
+      evalApi.post<{ success: boolean; data: { id: string } }>('/diagnosers', data),
+    
+    /** 更新诊断器 */
+    update: (id: string, data: Partial<Diagnoser>) =>
+      evalApi.put<{ success: boolean }>(`/diagnosers/${id}`, data),
+    
+    /** 删除诊断器 */
+    delete: (id: string) =>
+      evalApi.delete<{ success: boolean }>(`/diagnosers/${id}`)
   }
 };
 

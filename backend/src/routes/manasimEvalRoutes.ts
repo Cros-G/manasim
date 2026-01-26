@@ -1198,5 +1198,161 @@ router.get('/diagnose/:id', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+// ============================================================================
+// 🆕 诊断器管理路由
+// ============================================================================
+
+/**
+ * GET /diagnosers - 获取所有诊断器
+ */
+router.get('/diagnosers', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    const diagnosers = await manasimEvalDiagnoserService.getAllDiagnosers();
+    res.json({ success: true, data: diagnosers });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /diagnosers/active - 获取激活的诊断器
+ */
+router.get('/diagnosers/active', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    const diagnosers = await manasimEvalDiagnoserService.getActiveDiagnosers();
+    res.json({ success: true, data: diagnosers });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /diagnosers/type/:type - 按类型获取诊断器
+ */
+router.get('/diagnosers/type/:type', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const diagnoserType = req.params['type'] as string;
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    const diagnosers = await manasimEvalDiagnoserService.getDiagnosersByType(diagnoserType as any);
+    res.json({ success: true, data: diagnosers });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /diagnosers/:id - 获取单个诊断器
+ */
+router.get('/diagnosers/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params['id'] as string;
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    const diagnoser = await manasimEvalDiagnoserService.getDiagnoserById(id);
+    
+    if (!diagnoser) {
+      res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: '诊断器不存在' }
+      });
+      return;
+    }
+    
+    res.json({ success: true, data: diagnoser });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /diagnosers - 创建诊断器
+ */
+router.post('/diagnosers', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { name, diagnoser_type, description, target_prompts, system_prompt, user_message_template, variables } = req.body;
+    
+    if (!name || !diagnoser_type || !system_prompt || !user_message_template) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_PARAMS', message: '缺少必要参数' }
+      });
+      return;
+    }
+
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    const id = await manasimEvalDiagnoserService.createDiagnoser({
+      name,
+      diagnoser_type,
+      description,
+      target_prompts,
+      system_prompt,
+      user_message_template,
+      variables
+    });
+    
+    res.json({ success: true, data: { id } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /diagnosers/:id - 更新诊断器
+ */
+router.put('/diagnosers/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params['id'] as string;
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    await manasimEvalDiagnoserService.updateDiagnoser(id, req.body);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /diagnosers/:id - 删除诊断器（非预置）
+ */
+router.delete('/diagnosers/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params['id'] as string;
+    const { manasimEvalDiagnoserService } = await import('../services/manasimEvalDiagnoserService');
+    await manasimEvalDiagnoserService.deleteDiagnoser(id);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /diagnose-with-diagnoser - 使用指定诊断器执行诊断
+ */
+router.post('/diagnose-with-diagnoser', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { diagnoser_id, trial_id, grade_id, scenario_id, extra_data } = req.body;
+    
+    if (!diagnoser_id) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_PARAMS', message: '缺少诊断器 ID' }
+      });
+      return;
+    }
+
+    const { manasimEvalDiagnosisService } = await import('../services/manasimEvalDiagnosisService');
+    const diagnosis = await manasimEvalDiagnosisService.diagnoseWithDiagnoser(diagnoser_id, {
+      trialId: trial_id,
+      gradeId: grade_id,
+      scenarioId: scenario_id,
+      extraData: extra_data
+    });
+    
+    res.json({ success: true, data: diagnosis });
+  } catch (error) {
+    next(error);
+  }
+});
+
 export default router;
 

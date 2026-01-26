@@ -452,12 +452,37 @@ export interface NodeGraderVariables {
 // ============================================================================
 
 /**
+ * 诊断器类型
+ */
+export type DiagnoserType = 'conversation' | 'analysis' | 'outcome' | 'scenario';
+
+/**
+ * 诊断器
+ */
+export interface Diagnoser {
+  id: string;
+  name: string;
+  diagnoser_type: DiagnoserType;
+  description: string | null;
+  target_prompts: string[];
+  system_prompt: string;
+  user_message_template: string;
+  variables: string[];
+  is_preset: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
  * 诊断结果
  */
 export interface DiagnosisResult {
   id?: string;                  // 诊断报告 ID
   trial_id?: string;            // 关联的 Trial ID
   grade_id?: string;            // 关联的 Grade ID
+  diagnoser_id?: string;        // 🆕 使用的诊断器 ID
+  diagnoser_type?: string;      // 🆕 诊断器类型
   problem_summary: string;      // 问题概要
   root_cause: string;           // 根本原因分析
   problematic_turns: number[];  // 问题轮次

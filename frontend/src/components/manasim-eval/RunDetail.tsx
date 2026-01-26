@@ -13,7 +13,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   Card, Row, Col, Statistic, Table, Tag, Typography, 
   Space, Collapse, Modal, Descriptions, Spin, message, Divider, Tooltip, Popover, Badge,
-  Progress, Tabs, Button, Alert, List, Empty
+  Progress, Tabs, Button, Alert, List, Empty, Dropdown
 } from 'antd';
 import { 
   CheckCircleOutlined, 
@@ -349,6 +349,24 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const [diagnosingGradeId, setDiagnosingGradeId] = useState<string | null>(null);
   const [diagnosisHistory, setDiagnosisHistory] = useState<DiagnosisResult[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  // 🆕 诊断器相关状态
+  const [diagnosers, setDiagnosers] = useState<{ id: string; name: string; diagnoser_type: string }[]>([]);
+  const [diagnosingKey, setDiagnosingKey] = useState<string | null>(null);
+
+  // 🆕 加载诊断器列表
+  useEffect(() => {
+    const loadDiagnosers = async () => {
+      try {
+        const response = await manasimEvalApi.diagnosers.getActive();
+        if (response.data.success) {
+          setDiagnosers(response.data.data);
+        }
+      } catch (error) {
+        console.error('加载诊断器失败:', error);
+      }
+    };
+    loadDiagnosers();
+  }, []);
 
   // 🔥 加载历史诊断报告
   const loadDiagnosisHistory = async (trialId: string) => {
@@ -365,7 +383,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     }
   };
 
-  // 🔥 智能诊断处理函数
+  // 🔥 智能诊断处理函数（旧版兼容）
   const handleDiagnose = async (trialId: string, gradeId: string) => {
     setDiagnosingGradeId(gradeId);
     try {
@@ -386,6 +404,49 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     } finally {
       setDiagnosingGradeId(null);
     }
+  };
+
+  // 🆕 使用指定诊断器执行诊断
+  const handleDiagnoseWithDiagnoser = async (diagnoserId: string, trialId: string, gradeId?: string) => {
+    const key = `${diagnoserId}-${trialId}-${gradeId || ''}`;
+    setDiagnosingKey(key);
+    try {
+      const diagnoser = diagnosers.find(d => d.id === diagnoserId);
+      message.loading({ content: `正在使用「${diagnoser?.name || '诊断器'}」诊断...`, key: 'diagnosis', duration: 0 });
+      
+      const response = await manasimEvalApi.diagnosis.diagnoseWithDiagnoser(diagnoserId, {
+        trialId,
+        gradeId
+      });
+      
+      if (response.data.success) {
+        setDiagnosisResult(response.data.data);
+        setDiagnosisModalVisible(true);
+        message.success({ content: '诊断完成！', key: 'diagnosis' });
+        loadDiagnosisHistory(trialId);
+      } else {
+        message.error({ content: '诊断失败', key: 'diagnosis' });
+      }
+    } catch (error) {
+      console.error('诊断失败:', error);
+      message.error({ content: '诊断请求失败', key: 'diagnosis' });
+    } finally {
+      setDiagnosingKey(null);
+    }
+  };
+
+  // 🆕 获取适用于当前上下文的诊断器
+  const getApplicableDiagnosers = (hasAnalysis: boolean, hasOutcome: boolean) => {
+    return diagnosers.filter(d => {
+      // 对话诊断器始终可用
+      if (d.diagnoser_type === 'conversation') return true;
+      // 能力分析诊断器需要有分析结果
+      if (d.diagnoser_type === 'analysis') return hasAnalysis;
+      // 可能结果诊断器需要有结果
+      if (d.diagnoser_type === 'outcome') return hasOutcome;
+      // 场景诊断器在 Trial 级别不适用
+      return false;
+    });
   };
 
   // 🔥 查看历史诊断报告
@@ -1117,18 +1178,41 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                         <Text strong>{grade.grader_name_snapshot}</Text>
                         {renderScore(grade.score)}
                         </Space>
-                        {/* 🔥 低分时显示诊断按钮 */}
+                        {/* 🔥 低分时显示诊断器下拉菜单 */}
                         {grade.score !== null && grade.score < 4 && (
-                          <Button
-                            type="primary"
-                            size="small"
-                            icon={diagnosingGradeId === grade.id ? <LoadingOutlined /> : <BulbOutlined />}
-                            onClick={() => handleDiagnose(selectedTrial.id, grade.id)}
-                            loading={diagnosingGradeId === grade.id}
-                            style={{ background: '#722ed1', borderColor: '#722ed1' }}
+                          <Dropdown
+                            menu={{
+                              items: [
+                                // 默认对话诊断器（快捷入口）
+                                {
+                                  key: 'quick-conversation',
+                                  label: '🔍 对话诊断（默认）',
+                                  onClick: () => handleDiagnose(selectedTrial.id, grade.id)
+                                },
+                                { type: 'divider' },
+                                // 其他诊断器
+                                ...getApplicableDiagnosers(
+                                  !!selectedTrial.evaluation_analysis_result,
+                                  !!selectedTrial.evaluation_outcome_result
+                                ).map(d => ({
+                                  key: d.id,
+                                  label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
+                                  onClick: () => handleDiagnoseWithDiagnoser(d.id, selectedTrial.id, grade.id)
+                                }))
+                              ]
+                            }}
+                            trigger={['click']}
                           >
-                            智能诊断
-                          </Button>
+                            <Button
+                              type="primary"
+                              size="small"
+                              icon={diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id) ? <LoadingOutlined /> : <BulbOutlined />}
+                              loading={diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id)}
+                              style={{ background: '#722ed1', borderColor: '#722ed1' }}
+                            >
+                              智能诊断 ▾
+                            </Button>
+                          </Dropdown>
                         )}
                       </Space>
                       {grade.reason && (

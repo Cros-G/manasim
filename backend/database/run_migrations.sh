@@ -598,6 +598,28 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 100: 创建诊断器表
+echo "📦 执行迁移 100: 创建诊断器表..."
+has_diagnosers=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosers';" 2>/dev/null)
+has_diagnosers=${has_diagnosers:-0}
+if [ "$has_diagnosers" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/100_create_diagnosers_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 101: 插入预置诊断器
+echo "📦 执行迁移 101: 插入预置诊断器..."
+diagnoser_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_diagnosers WHERE id='diagnoser-conversation';" 2>/dev/null)
+diagnoser_count=${diagnoser_count:-0}
+if [ "$diagnoser_count" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/101_insert_preset_diagnosers.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
