@@ -7,9 +7,9 @@
 // ============================================================================
 
 /**
- * Grader 类型（Phase 3）
+ * Grader 类型（Phase 3 + 评估级）
  */
-export type GraderType = 'conversation' | 'llm_node';
+export type GraderType = 'conversation' | 'llm_node' | 'evaluation';
 
 /**
  * LLM 节点类型（Phase 3）
