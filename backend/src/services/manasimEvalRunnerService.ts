@@ -1434,11 +1434,11 @@ class ManasimEvalRunnerService {
       created_at: new Date(row.created_at),
       current_turn: row.current_turn || 0,
       grading_status: row.grading_status as any,
-      // 🆕 评估结果字段
-      evaluation_analysis_result: row.evaluation_analysis_result,
-      evaluation_outcome_result: row.evaluation_outcome_result,
-      evaluation_status: row.evaluation_status as any,
-      evaluation_error: row.evaluation_error
+      // 🆕 评估结果字段（确保 undefined 转为 null）
+      evaluation_analysis_result: row.evaluation_analysis_result ?? null,
+      evaluation_outcome_result: row.evaluation_outcome_result ?? null,
+      evaluation_status: (row.evaluation_status as any) ?? null,
+      evaluation_error: row.evaluation_error ?? null
     };
   }
 
