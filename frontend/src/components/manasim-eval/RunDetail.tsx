@@ -312,7 +312,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const [selectedTrial, setSelectedTrial] = useState<ManasimEvalTrialDetail | null>(null);
   const [trialModalVisible, setTrialModalVisible] = useState(false);
   const [loadingTrial, setLoadingTrial] = useState(false);
-  
+
   // 🔥 智能诊断相关状态
   const [diagnosisResult, setDiagnosisResult] = useState<DiagnosisResult | null>(null);
   const [diagnosisModalVisible, setDiagnosisModalVisible] = useState(false);
@@ -470,69 +470,69 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     });
 
     return [
-      { 
-        title: 'Trial #', 
-        dataIndex: 'trial_number', 
-        key: 'trial_number',
-        width: 80
-      },
-      { 
-        title: '状态', 
-        dataIndex: 'status', 
-        key: 'status',
+    { 
+      title: 'Trial #', 
+      dataIndex: 'trial_number', 
+      key: 'trial_number',
+      width: 80
+    },
+    { 
+      title: '状态', 
+      dataIndex: 'status', 
+      key: 'status',
         width: 100,
-        render: (status: string, record: ManasimEvalTrialWithGrades) => {
-          if (status === 'running') {
-            // 显示详细的执行进度
-            const maxTurns = record.max_turns || 10;
-            const currentTurn = record.current_turn || 0;
-            
-            if (record.grading_status === 'grading') {
-              return (
-                <Space direction="vertical" size={0}>
-                  <Tag color="processing">评分中...</Tag>
-                  <Text type="secondary" style={{ fontSize: '11px' }}>
-                    对话已完成 {currentTurn}/{maxTurns} 轮
-                  </Text>
-                </Space>
-              );
-            }
-            
+      render: (status: string, record: ManasimEvalTrialWithGrades) => {
+        if (status === 'running') {
+          // 显示详细的执行进度
+          const maxTurns = record.max_turns || 10;
+          const currentTurn = record.current_turn || 0;
+          
+          if (record.grading_status === 'grading') {
             return (
               <Space direction="vertical" size={0}>
-                <Tag color="processing">对话中...</Tag>
+                <Tag color="processing">评分中...</Tag>
                 <Text type="secondary" style={{ fontSize: '11px' }}>
-                  第 {currentTurn}/{maxTurns} 轮
+                  对话已完成 {currentTurn}/{maxTurns} 轮
                 </Text>
               </Space>
             );
           }
           
-          const config: Record<string, { color: string; text: string }> = {
-            completed: { color: 'success', text: '完成' },
-            failed: { color: 'error', text: '失败' },
-            pending: { color: 'default', text: '等待' }
-          };
-          const { color, text } = config[status] || { color: 'default', text: status };
-          return <Tag color={color}>{text}</Tag>;
+          return (
+            <Space direction="vertical" size={0}>
+              <Tag color="processing">对话中...</Tag>
+              <Text type="secondary" style={{ fontSize: '11px' }}>
+                第 {currentTurn}/{maxTurns} 轮
+              </Text>
+            </Space>
+          );
         }
-      },
+        
+        const config: Record<string, { color: string; text: string }> = {
+          completed: { color: 'success', text: '完成' },
+          failed: { color: 'error', text: '失败' },
+          pending: { color: 'default', text: '等待' }
+        };
+        const { color, text } = config[status] || { color: 'default', text: status };
+        return <Tag color={color}>{text}</Tag>;
+      }
+    },
       // 只显示该 Task 对应的 Grader 列
       ...Array.from(graderNames).map(graderName => ({
-        title: graderName,
-        key: graderName,
-        render: (_: any, record: ManasimEvalTrialWithGrades) => {
-          const grade = record.grades.find(g => g.grader_name_snapshot === graderName);
-          return renderScore(grade?.score ?? null);
-        }
-      })),
-      {
-        title: '操作',
-        key: 'actions',
-        width: 80,
-        render: (_: any, record: ManasimEvalTrialWithGrades) => (
-          <a onClick={() => loadTrialDetail(record.id)}>
-            详情
+      title: graderName,
+      key: graderName,
+      render: (_: any, record: ManasimEvalTrialWithGrades) => {
+        const grade = record.grades.find(g => g.grader_name_snapshot === graderName);
+        return renderScore(grade?.score ?? null);
+      }
+    })),
+    {
+      title: '操作',
+      key: 'actions',
+      width: 80,
+      render: (_: any, record: ManasimEvalTrialWithGrades) => (
+        <a onClick={() => loadTrialDetail(record.id)}>
+          详情
           </a>
         )
       }
@@ -921,12 +921,12 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       {/* 📊 Grader 汇总（保留但折叠） */}
       <Collapse style={{ marginBottom: '24px' }}>
         <Collapse.Panel header="📊 Grader 汇总评分表" key="grader-summary">
-          <Table
-            dataSource={graderData}
-            columns={graderColumns}
-            pagination={false}
-            size="small"
-          />
+        <Table
+          dataSource={graderData}
+          columns={graderColumns}
+          pagination={false}
+          size="small"
+        />
         </Collapse.Panel>
       </Collapse>
 
@@ -1000,9 +1000,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   }}>
                     <Space direction="vertical" style={{ width: '100%' }}>
                       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                        <Space>
-                          <Text strong>{grade.grader_name_snapshot}</Text>
-                          {renderScore(grade.score)}
+                      <Space>
+                        <Text strong>{grade.grader_name_snapshot}</Text>
+                        {renderScore(grade.score)}
                         </Space>
                         {/* 🔥 低分时显示诊断按钮 */}
                         {grade.score !== null && grade.score < 4 && (
@@ -1350,33 +1350,33 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       ) : null;
 
                       return (
-                        <div 
-                          key={msg.id || idx} 
-                          style={{ 
-                            marginBottom: '16px',
-                            padding: '12px',
+                      <div 
+                        key={msg.id || idx} 
+                        style={{ 
+                          marginBottom: '16px',
+                          padding: '12px',
                             background: isAssistant ? '#f6f8fa' : '#fff',
-                            borderRadius: '8px',
+                          borderRadius: '8px',
                             border: '1px solid #e8e8e8',
                             display: 'flex',
                             gap: '12px'
-                          }}
-                        >
+                        }}
+                      >
                           {/* 消息主体 */}
                           <div style={{ flex: 1 }}>
-                            <Space style={{ marginBottom: '8px' }}>
+                        <Space style={{ marginBottom: '8px' }}>
                               {isAssistant ? (
-                                <Tag icon={<RobotOutlined />} color="blue">AI 下属</Tag>
+                            <Tag icon={<RobotOutlined />} color="blue">AI 下属</Tag>
                               ) : msg.role === 'user' || msg.role === 'simulator' ? (
                                 <Tag icon={<UserOutlined />} color="green">领导 (Simulator)</Tag>
-                              ) : (
-                                <Tag color="default">{msg.role}</Tag>
-                              )}
-                            </Space>
-                            <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                              {msg.content}
-                            </Paragraph>
-                          </div>
+                          ) : (
+                            <Tag color="default">{msg.role}</Tag>
+                          )}
+                        </Space>
+                        <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                          {msg.content}
+                        </Paragraph>
+                      </div>
                           
                           {/* TMI 状态侧边栏（仅 AI 下属消息） */}
                           {isAssistant && tmi && (trustScore || mindsetScore || interestScore) && (

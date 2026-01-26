@@ -2469,7 +2469,7 @@ const PromptManagement: React.FC = () => {
   const textAreaRef = useRef<any>(null);
   const cursorPosRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });  // 记住光标位置
   const scrollPosRef = useRef<number>(0);  // 记住滚动位置
-  
+
   // 语言切换相关状态
   const [activeLanguage, setActiveLanguage] = useState<'zh' | 'en'>('zh');
   const [languageLoading, setLanguageLoading] = useState(false);
@@ -2806,7 +2806,7 @@ const PromptManagement: React.FC = () => {
         extra={
           <Space size="middle">
             {/* 语言切换 Toggle */}
-            <Space>
+          <Space>
               <span style={{ color: activeLanguage === 'zh' ? '#1890ff' : '#999' }}>中文</span>
               <Switch
                 checked={activeLanguage === 'en'}

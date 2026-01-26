@@ -14,7 +14,7 @@ import {
 } from 'antd';
 import {
   PlusOutlined, DeleteOutlined, EditOutlined, CheckOutlined,
-  RobotOutlined
+  RobotOutlined, DownloadOutlined, UploadOutlined
 } from '@ant-design/icons';
 import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
 
@@ -140,6 +140,84 @@ const ManasimSimulatorModal: React.FC<ManasimSimulatorModalProps> = ({
     onSelect(simulator);
   };
 
+  // ========== 导出功能 ==========
+  const handleExportAll = () => {
+    const exportData = simulators.map(s => ({
+      name: s.name,
+      description: s.description,
+      system_prompt: s.system_prompt,
+      model: s.model
+    }));
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'simulators.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    message.success(`已导出 ${exportData.length} 个 Simulator`);
+  };
+
+  const handleExportSingle = (simulator: ManasimSimulator) => {
+    const exportData = {
+      name: simulator.name,
+      description: simulator.description,
+      system_prompt: simulator.system_prompt,
+      model: simulator.model
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `simulator_${simulator.name}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    message.success('导出成功');
+  };
+
+  // ========== 导入功能 ==========
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      
+      // 支持单个或数组
+      const items = Array.isArray(data) ? data : [data];
+      
+      let successCount = 0;
+      let failCount = 0;
+      
+      for (const item of items) {
+        if (!item.name || !item.system_prompt) {
+          failCount++;
+          continue;
+        }
+        try {
+          await simulatorApi.create({
+            name: item.name,
+            description: item.description || '',
+            system_prompt: item.system_prompt,
+            model: item.model || 'qwen-plus'
+          });
+          successCount++;
+        } catch {
+          failCount++;
+        }
+      }
+      
+      message.success(`导入完成：成功 ${successCount} 个，失败 ${failCount} 个`);
+      loadSimulators();
+    } catch (error) {
+      message.error('导入失败：JSON 格式错误');
+    }
+    
+    // 清空 input 以便再次选择同一文件
+    event.target.value = '';
+  };
+
   // 取消编辑
   const handleCancelEdit = () => {
     setEditingId(null);
@@ -175,16 +253,39 @@ const ManasimSimulatorModal: React.FC<ManasimSimulatorModalProps> = ({
           display: 'flex',
           flexDirection: 'column'
         }}>
-          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text strong>Simulator 列表</Text>
-            <Button 
-              type="primary" 
-              size="small" 
-              icon={<PlusOutlined />}
-              onClick={handleCreate}
-            >
-              新建
-            </Button>
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text strong>Simulator 列表</Text>
+              <Button 
+                type="primary" 
+                size="small" 
+                icon={<PlusOutlined />}
+                onClick={handleCreate}
+              >
+                新建
+              </Button>
+            </div>
+            <Space size={4}>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={handleExportAll}
+                disabled={simulators.length === 0}
+              >
+                导出
+              </Button>
+              <Button size="small" icon={<UploadOutlined />}>
+                <label style={{ cursor: 'pointer' }}>
+                  导入
+                  <input
+                    type="file"
+                    accept=".json"
+                    style={{ display: 'none' }}
+                    onChange={handleImport}
+                  />
+                </label>
+              </Button>
+            </Space>
           </div>
           
           <div style={{ flex: 1, overflow: 'auto' }}>
@@ -231,6 +332,15 @@ const ManasimSimulatorModal: React.FC<ManasimSimulatorModalProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelect(item);
+                          }}
+                        />
+                        <Button
+                          type="link"
+                          size="small"
+                          icon={<DownloadOutlined />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleExportSingle(item);
                           }}
                         />
                         <Popconfirm

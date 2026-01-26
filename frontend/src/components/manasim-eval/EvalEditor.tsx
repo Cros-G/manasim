@@ -696,12 +696,12 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
           >
             {({ getFieldValue }) => 
               getFieldValue('ending_mode') !== 'natural' && (
-                <Form.Item
-                  name="max_turns"
-                  label="最大对话轮数"
-                  rules={[{ required: true, message: '请输入最大轮数' }]}
-                >
-                  <InputNumber min={1} max={50} style={{ width: '100%' }} />
+          <Form.Item
+            name="max_turns"
+            label="最大对话轮数"
+            rules={[{ required: true, message: '请输入最大轮数' }]}
+          >
+            <InputNumber min={1} max={50} style={{ width: '100%' }} />
                 </Form.Item>
               )
             }
@@ -740,8 +740,8 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
               options={graders
                 .filter(g => g.grader_type === 'conversation' || !g.grader_type)
                 .map(g => ({ 
-                  label: g.name, 
-                  value: g.id 
+                label: g.name, 
+                value: g.id 
                 }))
               }
             />

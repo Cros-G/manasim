@@ -36,7 +36,7 @@ class ManasimPromptService {
       row = await db.get<ManasimPromptRow>(
         'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1 AND language = ?',
         [promptType, 'zh']
-      );
+    );
     }
 
     // 如果还是没找到，尝试不带语言条件（兼容旧数据）
@@ -205,7 +205,7 @@ class ManasimPromptService {
     try {
       // 支持 JSON 数组格式和逗号分隔格式
       if (row.variables.startsWith('[')) {
-        variables = JSON.parse(row.variables);
+      variables = JSON.parse(row.variables);
       } else {
         variables = row.variables.split(',').map(v => v.trim()).filter(v => v);
       }
