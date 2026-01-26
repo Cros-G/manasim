@@ -1673,70 +1673,274 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               style={{ marginBottom: '16px' }}
             />
 
-            {/* 根本原因 */}
-            <Card 
-              title="🔍 根本原因分析" 
-              size="small" 
-              style={{ marginBottom: '16px' }}
-            >
-              <Paragraph style={{ margin: 0 }}>
-                {diagnosisResult.root_cause}
-              </Paragraph>
-            </Card>
+            {/* 🆕 根据诊断器类型展示不同内容 */}
+            {(() => {
+              // 尝试从 llm_output 解析完整的诊断数据
+              let parsedOutput: any = null;
+              try {
+                const jsonMatch = diagnosisResult.llm_output?.match(/```json\n([\s\S]*?)\n```/);
+                if (jsonMatch) {
+                  parsedOutput = JSON.parse(jsonMatch[1]);
+                } else {
+                  parsedOutput = JSON.parse(diagnosisResult.llm_output || '{}');
+                }
+              } catch (e) {
+                console.warn('解析诊断输出失败:', e);
+              }
 
-            {/* 问题定位 */}
-            <Row gutter={16} style={{ marginBottom: '16px' }}>
-              <Col span={12}>
-                <Card title="📍 问题轮次" size="small">
-                  {diagnosisResult.problematic_turns.length > 0 ? (
-                    <Space wrap>
-                      {diagnosisResult.problematic_turns.map(turn => (
-                        <Tag key={turn} color="red">第 {turn} 轮</Tag>
-                      ))}
-                    </Space>
-                  ) : (
-                    <Text type="secondary">无法确定具体轮次</Text>
-                  )}
-                </Card>
-              </Col>
-              <Col span={12}>
-                <Card title="🔧 问题节点" size="small">
-                  {diagnosisResult.problematic_nodes.length > 0 ? (
-                    <Space wrap>
-                      {diagnosisResult.problematic_nodes.map(node => (
-                        <Tag key={node} color="orange">{node}</Tag>
-                      ))}
-                    </Space>
-                  ) : (
-                    <Text type="secondary">无法确定具体节点</Text>
-                  )}
-                </Card>
-              </Col>
-            </Row>
+              const diagnoserType = diagnosisResult.diagnoser_type || 'conversation';
 
-            {/* 改进建议 */}
-            <Card 
-              title="💡 改进建议" 
-              size="small" 
-              style={{ marginBottom: '16px' }}
-            >
-              {diagnosisResult.suggestions.length > 0 ? (
-                <List
-                  size="small"
-                  dataSource={diagnosisResult.suggestions}
-                  renderItem={(item, index) => (
-                    <List.Item>
-                      <Space>
-                        <Tag color="blue">{index + 1}</Tag>
-                        <Text>{item}</Text>
-                      </Space>
-                    </List.Item>
+              // 能力分析诊断器 或 可能结果诊断器
+              if ((diagnoserType === 'analysis' || diagnoserType === 'outcome') && parsedOutput) {
+                return (
+                  <>
+                    {/* 整体评分 */}
+                    {parsedOutput.overall_score && (
+                      <Card size="small" style={{ marginBottom: 16 }}>
+                        <Space>
+                          <Text strong>整体质量评分：</Text>
+                          <Tag color={Number(parsedOutput.overall_score) >= 4 ? 'green' : Number(parsedOutput.overall_score) >= 3 ? 'orange' : 'red'} style={{ fontSize: 14 }}>
+                            {parsedOutput.overall_score}/5
+                          </Tag>
+                          {parsedOutput.improvement_priority && (
+                            <Text type="secondary">优先改进：{parsedOutput.improvement_priority}</Text>
+                          )}
+                        </Space>
+                      </Card>
+                    )}
+
+                    {/* 质量问题 */}
+                    {parsedOutput.quality_issues?.length > 0 && (
+                      <Card title="📊 质量问题" size="small" style={{ marginBottom: 16 }}>
+                        <List
+                          size="small"
+                          dataSource={parsedOutput.quality_issues}
+                          renderItem={(issue: any, index: number) => (
+                            <List.Item>
+                              <div style={{ width: '100%' }}>
+                                <Space style={{ marginBottom: 4 }}>
+                                  <Tag color="red">{index + 1}</Tag>
+                                  <Text strong>{issue.dimension}</Text>
+                                </Space>
+                                <Paragraph style={{ margin: '4px 0', paddingLeft: 24 }}>
+                                  {issue.issue}
+                                </Paragraph>
+                                {issue.evidence && (
+                                  <Paragraph type="secondary" style={{ margin: 0, paddingLeft: 24, fontSize: 12 }}>
+                                    证据：{issue.evidence}
+                                  </Paragraph>
+                                )}
+                              </div>
+                            </List.Item>
+                          )}
+                        />
+                      </Card>
+                    )}
+
+                    {/* 一致性检查（可能结果诊断器特有） */}
+                    {parsedOutput.consistency_check && (
+                      <Card title="🔗 一致性检查" size="small" style={{ marginBottom: 16 }}>
+                        <Space direction="vertical" style={{ width: '100%' }}>
+                          <Space>
+                            <Text strong>是否一致：</Text>
+                            <Tag color={parsedOutput.consistency_check.is_consistent ? 'green' : 'red'}>
+                              {parsedOutput.consistency_check.is_consistent ? '✓ 一致' : '✗ 不一致'}
+                            </Tag>
+                          </Space>
+                          {parsedOutput.consistency_check.inconsistencies?.length > 0 && (
+                            <div>
+                              <Text type="secondary">不一致之处：</Text>
+                              <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
+                                {parsedOutput.consistency_check.inconsistencies.map((item: string, i: number) => (
+                                  <li key={i}><Text>{item}</Text></li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </Space>
+                      </Card>
+                    )}
+
+                    {/* 提示词问题与建议 */}
+                    {parsedOutput.prompt_issues?.length > 0 && (
+                      <Card title="💡 提示词问题与改进建议" size="small" style={{ marginBottom: 16 }}>
+                        <List
+                          size="small"
+                          dataSource={parsedOutput.prompt_issues}
+                          renderItem={(issue: any, index: number) => (
+                            <List.Item>
+                              <div style={{ width: '100%' }}>
+                                <Space style={{ marginBottom: 4 }}>
+                                  <Tag color="blue">{index + 1}</Tag>
+                                  <Text strong>问题：</Text>
+                                  <Text>{issue.issue}</Text>
+                                </Space>
+                                {issue.suggested_fix && (
+                                  <Paragraph style={{ margin: '4px 0 0 24px', background: '#f6ffed', padding: '8px 12px', borderRadius: 4 }}>
+                                    <Text type="success">建议修改：</Text> {issue.suggested_fix}
+                                  </Paragraph>
+                                )}
+                              </div>
+                            </List.Item>
+                          )}
+                        />
+                      </Card>
+                    )}
+                  </>
+                );
+              }
+
+              // 场景设定诊断器
+              if (diagnoserType === 'scenario' && parsedOutput) {
+                return (
+                  <>
+                    {/* 难度评估 */}
+                    {parsedOutput.difficulty_assessment && (
+                      <Card title="📈 难度评估" size="small" style={{ marginBottom: 16 }}>
+                        <Space direction="vertical">
+                          <Space>
+                            <Text strong>当前难度：</Text>
+                            <Tag>{parsedOutput.difficulty_assessment.current_difficulty}</Tag>
+                          </Space>
+                          {parsedOutput.difficulty_assessment.suggested_adjustment && (
+                            <Text type="secondary">调整建议：{parsedOutput.difficulty_assessment.suggested_adjustment}</Text>
+                          )}
+                        </Space>
+                      </Card>
+                    )}
+
+                    {/* 字段问题 */}
+                    {parsedOutput.field_issues?.length > 0 && (
+                      <Card title="🔧 字段问题" size="small" style={{ marginBottom: 16 }}>
+                        <List
+                          size="small"
+                          dataSource={parsedOutput.field_issues}
+                          renderItem={(issue: any) => (
+                            <List.Item>
+                              <div style={{ width: '100%' }}>
+                                <Tag color="orange">{issue.field}</Tag>
+                                <Paragraph style={{ margin: '4px 0' }}>{issue.issue}</Paragraph>
+                                {issue.suggested_fix && (
+                                  <Paragraph type="success" style={{ margin: 0 }}>
+                                    建议：{issue.suggested_fix}
+                                  </Paragraph>
+                                )}
+                              </div>
+                            </List.Item>
+                          )}
+                        />
+                      </Card>
+                    )}
+
+                    {/* 优先修改 */}
+                    {parsedOutput.priority_fixes?.length > 0 && (
+                      <Card title="🎯 优先修改字段" size="small" style={{ marginBottom: 16 }}>
+                        <Space wrap>
+                          {parsedOutput.priority_fixes.map((field: string) => (
+                            <Tag key={field} color="red">{field}</Tag>
+                          ))}
+                        </Space>
+                      </Card>
+                    )}
+                  </>
+                );
+              }
+
+              // 默认：对话诊断器
+              return (
+                <>
+                  {/* 根本原因 */}
+                  <Card 
+                    title="🔍 根本原因分析" 
+                    size="small" 
+                    style={{ marginBottom: '16px' }}
+                  >
+                    <Paragraph style={{ margin: 0 }}>
+                      {diagnosisResult.root_cause || parsedOutput?.root_cause || '无法确定根本原因'}
+                    </Paragraph>
+                  </Card>
+
+                  {/* 问题定位 */}
+                  <Row gutter={16} style={{ marginBottom: '16px' }}>
+                    <Col span={12}>
+                      <Card title="📍 问题轮次" size="small">
+                        {(diagnosisResult.problematic_turns?.length > 0 || parsedOutput?.problematic_turns?.length > 0) ? (
+                          <Space wrap>
+                            {(diagnosisResult.problematic_turns || parsedOutput?.problematic_turns || []).map((turn: number) => (
+                              <Tag key={turn} color="red">第 {turn} 轮</Tag>
+                            ))}
+                          </Space>
+                        ) : (
+                          <Text type="secondary">无法确定具体轮次</Text>
+                        )}
+                      </Card>
+                    </Col>
+                    <Col span={12}>
+                      <Card title="🔧 问题节点" size="small">
+                        {(diagnosisResult.problematic_nodes?.length > 0 || parsedOutput?.problematic_nodes?.length > 0 || parsedOutput?.problematic_prompts?.length > 0) ? (
+                          <Space wrap>
+                            {(diagnosisResult.problematic_nodes || parsedOutput?.problematic_nodes || parsedOutput?.problematic_prompts || []).map((node: string) => (
+                              <Tag key={node} color="orange">{node}</Tag>
+                            ))}
+                          </Space>
+                        ) : (
+                          <Text type="secondary">无法确定具体节点</Text>
+                        )}
+                      </Card>
+                    </Col>
+                  </Row>
+
+                  {/* 改进建议 */}
+                  <Card 
+                    title="💡 改进建议" 
+                    size="small" 
+                    style={{ marginBottom: '16px' }}
+                  >
+                    {(diagnosisResult.suggestions?.length > 0 || parsedOutput?.suggestions?.length > 0) ? (
+                      <List
+                        size="small"
+                        dataSource={diagnosisResult.suggestions?.length > 0 ? diagnosisResult.suggestions : parsedOutput?.suggestions || []}
+                        renderItem={(item: string, index: number) => (
+                          <List.Item>
+                            <Space>
+                              <Tag color="blue">{index + 1}</Tag>
+                              <Text>{item}</Text>
+                            </Space>
+                          </List.Item>
+                        )}
+                      />
+                    ) : (
+                      <Text type="secondary">暂无具体建议</Text>
+                    )}
+                  </Card>
+
+                  {/* 提示词问题（如果有） */}
+                  {parsedOutput?.prompt_issues?.length > 0 && (
+                    <Card title="📝 提示词问题" size="small" style={{ marginBottom: 16 }}>
+                      <List
+                        size="small"
+                        dataSource={parsedOutput.prompt_issues}
+                        renderItem={(issue: any, index: number) => (
+                          <List.Item>
+                            <div style={{ width: '100%' }}>
+                              <Space style={{ marginBottom: 4 }}>
+                                <Tag color="purple">{index + 1}</Tag>
+                                <Text>{issue.issue}</Text>
+                              </Space>
+                              {issue.suggested_fix && (
+                                <Paragraph style={{ margin: '4px 0 0 24px', background: '#f6ffed', padding: '8px 12px', borderRadius: 4 }}>
+                                  <Text type="success">建议：</Text> {issue.suggested_fix}
+                                </Paragraph>
+                              )}
+                            </div>
+                          </List.Item>
+                        )}
+                      />
+                    </Card>
                   )}
-                />
-              ) : (
-                <Text type="secondary">暂无具体建议</Text>
-              )}
-            </Card>
+                </>
+              );
+            })()}
 
             {/* 证据依据 */}
             {diagnosisResult.evidence && (
