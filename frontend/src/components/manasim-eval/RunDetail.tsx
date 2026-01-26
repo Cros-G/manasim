@@ -444,7 +444,8 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       if (d.diagnoser_type === 'analysis') return hasAnalysis;
       // 可能结果诊断器需要有结果
       if (d.diagnoser_type === 'outcome') return hasOutcome;
-      // 场景诊断器在 Trial 级别不适用
+      // 场景诊断器也可用（会自动从 Trial 获取 scenarioId）
+      if (d.diagnoser_type === 'scenario') return true;
       return false;
     });
   };

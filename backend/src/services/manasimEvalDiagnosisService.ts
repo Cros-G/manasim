@@ -285,10 +285,22 @@ class ManasimEvalDiagnosisService {
     }
 
     // 场景设定诊断器 - 需要场景统计数据
-    if (diagnoserType === 'scenario' && context.scenarioId) {
+    // 如果没有直接传 scenarioId，尝试从 trialId 获取
+    let scenarioId = context.scenarioId;
+    if (diagnoserType === 'scenario' && !scenarioId && context.trialId) {
+      const taskInfo = await db.get<{ scenario_id: string }>(
+        `SELECT task.scenario_id FROM manasim_eval_trials t
+         JOIN manasim_eval_tasks task ON t.task_id = task.id
+         WHERE t.id = ?`,
+        [context.trialId]
+      );
+      scenarioId = taskInfo?.scenario_id;
+    }
+    
+    if (diagnoserType === 'scenario' && scenarioId) {
       const scenario = await db.get<any>(
         `SELECT * FROM manasim_scenarios WHERE id = ?`,
-        [context.scenarioId]
+        [scenarioId]
       );
       if (scenario) {
         variables['scenario_title'] = scenario.task_title || '未知';
@@ -306,7 +318,7 @@ class ManasimEvalDiagnosisService {
            JOIN manasim_eval_tasks task ON t.task_id = task.id
            LEFT JOIN manasim_eval_trial_grades tg ON t.id = tg.trial_id
            WHERE task.scenario_id = ?`,
-          [context.scenarioId]
+          [scenarioId]
         );
         variables['trial_count'] = String(stats?.trial_count || 0);
         variables['avg_score'] = stats?.avg_score ? stats.avg_score.toFixed(2) : '暂无';
