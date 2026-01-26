@@ -590,19 +590,116 @@ fi
 # 执行迁移 097: 评估级 Grader 类型
 echo "📦 执行迁移 097: 评估级 Grader 类型..."
 
-# 🔥 首先确保核心表存在（如果 072 迁移失败了）
+# 🔥 首先确保核心表存在（直接内联创建，不依赖外部文件）
 table_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definitions';" 2>/dev/null || echo "0")
 table_exists=${table_exists:-0}
 if [ "$table_exists" -eq 0 ]; then
-    echo "   ⚠️ 核心表不存在，先创建..."
-    sqlite3 chatbot.db < migrations/072_create_eval_tables.sql 2>&1 || true
+    echo "   ⚠️ manasim_eval_definitions 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_definitions (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now')),
+        evaluation_grader_ids TEXT DEFAULT NULL
+    );"
+    echo "   ✅ manasim_eval_definitions 表已创建"
 fi
 
 trials_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trials';" 2>/dev/null || echo "0")
 trials_exists=${trials_exists:-0}
 if [ "$trials_exists" -eq 0 ]; then
-    echo "   ⚠️ trials 表不存在，先创建..."
-    sqlite3 chatbot.db < migrations/072_create_eval_tables.sql 2>&1 || true
+    echo "   ⚠️ manasim_eval_trials 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_trials (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        trial_number INTEGER NOT NULL,
+        conversation_id TEXT,
+        status TEXT DEFAULT 'pending',
+        error_message TEXT,
+        started_at TEXT,
+        completed_at TEXT,
+        current_turn INTEGER DEFAULT 0,
+        evaluation_analysis_result TEXT DEFAULT NULL,
+        evaluation_outcome_result TEXT DEFAULT NULL,
+        evaluation_status TEXT DEFAULT NULL,
+        evaluation_error TEXT DEFAULT NULL
+    );"
+    echo "   ✅ manasim_eval_trials 表已创建"
+fi
+
+# 确保其他核心表也存在
+tasks_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_tasks';" 2>/dev/null || echo "0")
+tasks_exists=${tasks_exists:-0}
+if [ "$tasks_exists" -eq 0 ]; then
+    echo "   ⚠️ manasim_eval_tasks 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_tasks (
+        id TEXT PRIMARY KEY,
+        eval_id TEXT NOT NULL,
+        scenario_id TEXT NOT NULL,
+        trials_count INTEGER DEFAULT 3,
+        max_turns INTEGER DEFAULT 10,
+        prompt_language TEXT DEFAULT 'zh',
+        model TEXT DEFAULT 'qwen-plus',
+        ending_mode TEXT DEFAULT 'turns_limit',
+        created_at TEXT DEFAULT (datetime('now'))
+    );"
+    echo "   ✅ manasim_eval_tasks 表已创建"
+fi
+
+graders_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_graders';" 2>/dev/null || echo "0")
+graders_exists=${graders_exists:-0}
+if [ "$graders_exists" -eq 0 ]; then
+    echo "   ⚠️ manasim_eval_graders 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_graders (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        prompt_template TEXT NOT NULL,
+        is_preset INTEGER DEFAULT 0,
+        is_active INTEGER DEFAULT 1,
+        grader_type TEXT DEFAULT 'conversation',
+        node_type TEXT,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+    );"
+    echo "   ✅ manasim_eval_graders 表已创建"
+fi
+
+runs_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_runs';" 2>/dev/null || echo "0")
+runs_exists=${runs_exists:-0}
+if [ "$runs_exists" -eq 0 ]; then
+    echo "   ⚠️ manasim_eval_runs 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_runs (
+        id TEXT PRIMARY KEY,
+        eval_id TEXT NOT NULL,
+        status TEXT DEFAULT 'pending',
+        started_at TEXT,
+        completed_at TEXT,
+        total_trials INTEGER DEFAULT 0,
+        completed_trials INTEGER DEFAULT 0,
+        error_message TEXT
+    );"
+    echo "   ✅ manasim_eval_runs 表已创建"
+fi
+
+grades_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trial_grades';" 2>/dev/null || echo "0")
+grades_exists=${grades_exists:-0}
+if [ "$grades_exists" -eq 0 ]; then
+    echo "   ⚠️ manasim_eval_trial_grades 表不存在，直接创建..."
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_trial_grades (
+        id TEXT PRIMARY KEY,
+        trial_id TEXT NOT NULL,
+        grader_id TEXT NOT NULL,
+        grader_name_snapshot TEXT,
+        score INTEGER,
+        reason TEXT,
+        raw_output TEXT,
+        created_at TEXT DEFAULT (datetime('now'))
+    );"
+    echo "   ✅ manasim_eval_trial_grades 表已创建"
 fi
 
 # 现在检查并添加字段
