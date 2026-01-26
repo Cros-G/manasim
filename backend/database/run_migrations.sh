@@ -570,8 +570,19 @@ fi
 # 执行迁移 097: 评估级 Grader 类型
 echo "📦 执行迁移 097: 评估级 Grader 类型..."
 has_eval_analysis_col=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "evaluation_analysis_result" || echo "0")
-if [ "$has_eval_analysis_col" -eq 0 ]; then
-    sqlite3 chatbot.db < migrations/097_add_evaluation_grader_type.sql 2>&1 || true
+has_eval_grader_ids=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep -c "evaluation_grader_ids" || echo "0")
+# 检查两个字段是否都存在
+if [ "$has_eval_analysis_col" -eq 0 ] || [ "$has_eval_grader_ids" -eq 0 ]; then
+    # 分别添加缺失的字段
+    if [ "$has_eval_analysis_col" -eq 0 ]; then
+        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_analysis_result TEXT DEFAULT NULL;" 2>&1 || true
+        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_outcome_result TEXT DEFAULT NULL;" 2>&1 || true
+        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_status TEXT DEFAULT NULL;" 2>&1 || true
+        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_error TEXT DEFAULT NULL;" 2>&1 || true
+    fi
+    if [ "$has_eval_grader_ids" -eq 0 ]; then
+        sqlite3 chatbot.db "ALTER TABLE manasim_eval_definitions ADD COLUMN evaluation_grader_ids TEXT DEFAULT NULL;" 2>&1 || true
+    fi
     echo "   ✅ 完成"
 else
     echo "   ⏭️ 已执行过，跳过"
