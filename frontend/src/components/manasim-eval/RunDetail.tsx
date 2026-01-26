@@ -21,7 +21,7 @@ import {
   UserOutlined, RobotOutlined, InfoCircleOutlined,
   WarningOutlined, FireOutlined, ExclamationCircleOutlined,
   EyeOutlined, ClockCircleOutlined, ThunderboltOutlined,
-  BulbOutlined, LoadingOutlined
+  BulbOutlined, LoadingOutlined, SettingOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { 
@@ -783,6 +783,31 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                             {taskGroup.trials.length} Trials × {taskGroup.graderList.length} Graders
                           </Text>
                         </Space>
+                      }
+                      extra={
+                        <Tooltip title="诊断该场景的设定问题（汇总所有 Trial 结果）">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={diagnosingKey === `scenario-${taskGroup.taskId}` ? <LoadingOutlined /> : <SettingOutlined />}
+                            loading={diagnosingKey === `scenario-${taskGroup.taskId}`}
+                            onClick={async () => {
+                              const scenarioDiagnoser = diagnosers.find(d => d.diagnoser_type === 'scenario');
+                              if (!scenarioDiagnoser) {
+                                message.warning('场景诊断器未配置');
+                                return;
+                              }
+                              // 使用该 Task 下任意一个 Trial 的 ID 来触发诊断（后端会自动获取 scenarioId）
+                              const firstTrialId = taskGroup.trials[0]?.id;
+                              if (firstTrialId) {
+                                await handleDiagnoseWithDiagnoser(scenarioDiagnoser.id, firstTrialId);
+                              }
+                            }}
+                            style={{ color: '#722ed1' }}
+                          >
+                            场景诊断
+                          </Button>
+                        </Tooltip>
                       }
                     >
                       <Table
