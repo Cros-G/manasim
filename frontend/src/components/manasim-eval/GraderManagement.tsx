@@ -9,7 +9,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Card, Button, Table, Modal, Form, Input, message, 
-  Popconfirm, Space, Tag, Typography, Spin, Empty, Row, Col, Tooltip, Tabs
+  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
@@ -231,31 +231,30 @@ const GraderManagement: React.FC = () => {
   const nodeGraders = graders.filter(g => g.grader_type === 'llm_node');
   const evaluationGraders = graders.filter(g => g.grader_type === 'evaluation');
   
-  // 再按预置/自定义分离
-  const presetConversationGraders = conversationGraders.filter(g => g.is_preset);
-  const customConversationGraders = conversationGraders.filter(g => !g.is_preset);
-  const presetNodeGraders = nodeGraders.filter(g => g.is_preset);
-  const customNodeGraders = nodeGraders.filter(g => !g.is_preset);
-  const presetEvaluationGraders = evaluationGraders.filter(g => g.is_preset);
-  const customEvaluationGraders = evaluationGraders.filter(g => !g.is_preset);
+  // 检查是否有预置对话级 Grader（用于显示"添加预置模板"按钮）
+  const hasPresetConversationGraders = conversationGraders.some(g => g.is_preset);
 
-  const columns = [
+  // 表格列定义 - 统一样式
+  const tableColumns = [
     {
       title: '名称',
       dataIndex: 'name',
       key: 'name',
+      width: 200,
       render: (text: string, record: ManasimEvalGrader) => (
-        <Space direction="vertical" size={0}>
-          <Space>
-            <Text strong>{text}</Text>
-            {record.is_preset && <Tag color="blue">预置</Tag>}
-          </Space>
-          {record.description && (
-            <Text type="secondary" style={{ fontSize: '12px' }}>
-              {record.description}
-            </Text>
-          )}
+        <Space>
+          <Text strong>{text}</Text>
+          {record.is_preset && <Tag color="blue">预置</Tag>}
         </Space>
+      )
+    },
+    {
+      title: '描述',
+      dataIndex: 'description',
+      key: 'description',
+      ellipsis: true,
+      render: (text: string) => (
+        <Text type="secondary">{text || '-'}</Text>
       )
     },
     {
@@ -272,28 +271,32 @@ const GraderManagement: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: 250,
+      width: 280,
       render: (_: any, record: ManasimEvalGrader) => (
-        <Space>
+        <Space size="small">
           <Button 
+            size="small"
             icon={<EyeOutlined />}
             onClick={() => handleView(record)}
           >
             查看
           </Button>
           <Button 
+            size="small"
             icon={<CopyOutlined />}
             onClick={() => handleCopy(record)}
           >
             复制
           </Button>
           <Button
+            size="small"
             icon={<DownloadOutlined />}
             onClick={() => handleExportSingle(record)}
           />
           {!record.is_preset && (
             <>
               <Button 
+                size="small"
                 icon={<EditOutlined />}
                 onClick={() => handleEdit(record)}
               />
@@ -303,7 +306,7 @@ const GraderManagement: React.FC = () => {
                 okText="确定"
                 cancelText="取消"
               >
-                <Button danger icon={<DeleteOutlined />} />
+                <Button size="small" danger icon={<DeleteOutlined />} />
               </Popconfirm>
             </>
           )}
@@ -311,36 +314,6 @@ const GraderManagement: React.FC = () => {
       )
     }
   ];
-
-  // 渲染 Grader 卡片列表
-  const renderGraderCards = (graderList: ManasimEvalGrader[]) => (
-            <Row gutter={[16, 16]}>
-      {graderList.map(grader => (
-                <Col key={grader.id} xs={24} sm={12} md={6}>
-                  <Card 
-                    size="small"
-                    hoverable
-                    onClick={() => handleView(grader)}
-                  >
-                    <Space direction="vertical" size={4} style={{ width: '100%' }}>
-                      <Text strong>{grader.name}</Text>
-                      <Text type="secondary" style={{ fontSize: '12px' }}>
-                        {grader.description}
-                      </Text>
-                      <Space style={{ marginTop: '8px' }}>
-                        <Button size="small" onClick={(e) => { e.stopPropagation(); handleView(grader); }}>
-                          查看
-                        </Button>
-                        <Button size="small" onClick={(e) => { e.stopPropagation(); handleCopy(grader); }}>
-                          复制
-                        </Button>
-                      </Space>
-                    </Space>
-                  </Card>
-                </Col>
-              ))}
-            </Row>
-  );
 
   return (
     <div>
@@ -356,83 +329,61 @@ const GraderManagement: React.FC = () => {
               </Space>
             ),
             children: (
-              <>
-                {/* 导入导出工具栏 */}
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button
-                    icon={<DownloadOutlined />}
-                    onClick={() => handleExportAll(conversationGraders, 'graders_conversation.json')}
-                    disabled={conversationGraders.length === 0}
-                  >
-                    导出全部
-                  </Button>
-                  <Button icon={<UploadOutlined />}>
-                    <label style={{ cursor: 'pointer' }}>
-                      导入
-                      <input
-                        type="file"
-                        accept=".json"
-                        style={{ display: 'none' }}
-                        onChange={handleImport}
-                      />
-                    </label>
-                  </Button>
-                </div>
-
-                {/* 对话级 - 预置 */}
-                <Card 
-                  title="预置 Grader"
-                  style={{ marginBottom: '16px' }}
-                  extra={
-                    presetConversationGraders.length === 0 && (
+              <Card
+                title="对话级 Grader"
+                extra={
+                  <Space>
+                    {!hasPresetConversationGraders && (
                       <Button 
-                        type="primary"
                         icon={<ThunderboltOutlined />}
                         onClick={handleAddPresets}
                       >
                         添加预置模板
                       </Button>
-                    )
-                  }
-                >
-                  <Spin spinning={loading}>
-                    {presetConversationGraders.length === 0 ? (
-                      <Empty description="暂无预置 Grader，点击上方按钮添加" />
-                    ) : renderGraderCards(presetConversationGraders)}
-        </Spin>
-      </Card>
-
-                {/* 对话级 - 自定义 */}
-      <Card 
-        title="自定义 Grader"
-        extra={
-          <Button 
-            type="primary" 
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditingGrader(null);
-              form.resetFields();
-              setModalVisible(true);
-            }}
-          >
-            新建 Grader
-          </Button>
-        }
-      >
-        <Spin spinning={loading}>
-                    {customConversationGraders.length === 0 ? (
-            <Empty description="暂无自定义 Grader" />
-          ) : (
-            <Table 
-                        dataSource={customConversationGraders}
-                        columns={columns}
-                        rowKey="id"
-                        pagination={false}
-                      />
                     )}
-                  </Spin>
-                </Card>
-              </>
+                    <Button
+                      icon={<DownloadOutlined />}
+                      onClick={() => handleExportAll(conversationGraders, 'graders_conversation.json')}
+                      disabled={conversationGraders.length === 0}
+                    >
+                      导出全部
+                    </Button>
+                    <Button icon={<UploadOutlined />}>
+                      <label style={{ cursor: 'pointer' }}>
+                        导入
+                        <input
+                          type="file"
+                          accept=".json"
+                          style={{ display: 'none' }}
+                          onChange={handleImport}
+                        />
+                      </label>
+                    </Button>
+                    <Button 
+                      type="primary" 
+                      icon={<PlusOutlined />}
+                      onClick={() => {
+                        setEditingGrader(null);
+                        form.resetFields();
+                        setModalVisible(true);
+                      }}
+                    >
+                      新建 Grader
+                    </Button>
+                  </Space>
+                }
+              >
+                <Spin spinning={loading}>
+                  <Table 
+                    dataSource={conversationGraders}
+                    columns={tableColumns}
+                    rowKey="id"
+                    pagination={false}
+                    size="middle"
+                    locale={{ emptyText: <Empty description="暂无对话级 Grader" /> }}
+                  />
+                </Spin>
+              </Card>
             )
           },
           {
@@ -444,52 +395,35 @@ const GraderManagement: React.FC = () => {
               </Space>
             ),
             children: (
-              <>
-                {/* 导入导出工具栏 */}
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button
-                    icon={<DownloadOutlined />}
-                    onClick={() => handleExportAll(nodeGraders, 'graders_node.json')}
-                    disabled={nodeGraders.length === 0}
-                  >
-                    导出全部
-                  </Button>
-                  <Button icon={<UploadOutlined />}>
-                    <label style={{ cursor: 'pointer' }}>
-                      导入
-                      <input
-                        type="file"
-                        accept=".json"
-                        style={{ display: 'none' }}
-                        onChange={handleImport}
-                      />
-                    </label>
-                  </Button>
-                </div>
-
-                {/* 节点级 - 预置 */}
-                <Card 
-                  title={
-                    <Space>
-                      <span>预置 Grader</span>
-                      <Tooltip title="节点级 Grader 用于评估单个 LLM 调用的输入输出质量">
-                        <Tag color="orange">节点级</Tag>
-                      </Tooltip>
-                    </Space>
-                  }
-                  style={{ marginBottom: '16px' }}
-                >
-                  <Spin spinning={loading}>
-                    {presetNodeGraders.length === 0 ? (
-                      <Empty description="暂无节点级预置 Grader" />
-                    ) : renderGraderCards(presetNodeGraders)}
-                  </Spin>
-                </Card>
-
-                {/* 节点级 - 自定义 */}
-                <Card 
-                  title="自定义 Grader"
-                  extra={
+              <Card
+                title={
+                  <Space>
+                    <span>节点级 Grader</span>
+                    <Tooltip title="节点级 Grader 用于评估单个 LLM 调用的输入输出质量">
+                      <Tag color="orange">节点级</Tag>
+                    </Tooltip>
+                  </Space>
+                }
+                extra={
+                  <Space>
+                    <Button
+                      icon={<DownloadOutlined />}
+                      onClick={() => handleExportAll(nodeGraders, 'graders_node.json')}
+                      disabled={nodeGraders.length === 0}
+                    >
+                      导出全部
+                    </Button>
+                    <Button icon={<UploadOutlined />}>
+                      <label style={{ cursor: 'pointer' }}>
+                        导入
+                        <input
+                          type="file"
+                          accept=".json"
+                          style={{ display: 'none' }}
+                          onChange={handleImport}
+                        />
+                      </label>
+                    </Button>
                     <Button 
                       type="primary" 
                       icon={<PlusOutlined />}
@@ -501,22 +435,20 @@ const GraderManagement: React.FC = () => {
                     >
                       新建节点级 Grader
                     </Button>
-                  }
-                >
-                  <Spin spinning={loading}>
-                    {customNodeGraders.length === 0 ? (
-                      <Empty description="暂无自定义节点级 Grader" />
-                    ) : (
-                      <Table 
-                        dataSource={customNodeGraders}
-              columns={columns}
-              rowKey="id"
-              pagination={false}
-            />
-          )}
-        </Spin>
-      </Card>
-              </>
+                  </Space>
+                }
+              >
+                <Spin spinning={loading}>
+                  <Table 
+                    dataSource={nodeGraders}
+                    columns={tableColumns}
+                    rowKey="id"
+                    pagination={false}
+                    size="middle"
+                    locale={{ emptyText: <Empty description="暂无节点级 Grader" /> }}
+                  />
+                </Spin>
+              </Card>
             )
           },
           {
@@ -528,52 +460,35 @@ const GraderManagement: React.FC = () => {
               </Space>
             ),
             children: (
-              <>
-                {/* 导入导出工具栏 */}
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button
-                    icon={<DownloadOutlined />}
-                    onClick={() => handleExportAll(evaluationGraders, 'graders_evaluation.json')}
-                    disabled={evaluationGraders.length === 0}
-                  >
-                    导出全部
-                  </Button>
-                  <Button icon={<UploadOutlined />}>
-                    <label style={{ cursor: 'pointer' }}>
-                      导入
-                      <input
-                        type="file"
-                        accept=".json"
-                        style={{ display: 'none' }}
-                        onChange={handleImport}
-                      />
-                    </label>
-                  </Button>
-                </div>
-
-                {/* 评估级 - 预置 */}
-                <Card 
-                  title={
-                    <Space>
-                      <span>预置 Grader</span>
-                      <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量">
-                        <Tag color="purple">评估级</Tag>
-                      </Tooltip>
-                    </Space>
-                  }
-                  style={{ marginBottom: '16px' }}
-                >
-                  <Spin spinning={loading}>
-                    {presetEvaluationGraders.length === 0 ? (
-                      <Empty description="暂无评估级预置 Grader" />
-                    ) : renderGraderCards(presetEvaluationGraders)}
-                  </Spin>
-                </Card>
-
-                {/* 评估级 - 自定义 */}
-                <Card 
-                  title="自定义 Grader"
-                  extra={
+              <Card
+                title={
+                  <Space>
+                    <span>评估级 Grader</span>
+                    <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量">
+                      <Tag color="purple">评估级</Tag>
+                    </Tooltip>
+                  </Space>
+                }
+                extra={
+                  <Space>
+                    <Button
+                      icon={<DownloadOutlined />}
+                      onClick={() => handleExportAll(evaluationGraders, 'graders_evaluation.json')}
+                      disabled={evaluationGraders.length === 0}
+                    >
+                      导出全部
+                    </Button>
+                    <Button icon={<UploadOutlined />}>
+                      <label style={{ cursor: 'pointer' }}>
+                        导入
+                        <input
+                          type="file"
+                          accept=".json"
+                          style={{ display: 'none' }}
+                          onChange={handleImport}
+                        />
+                      </label>
+                    </Button>
                     <Button 
                       type="primary" 
                       icon={<PlusOutlined />}
@@ -585,22 +500,20 @@ const GraderManagement: React.FC = () => {
                     >
                       新建评估级 Grader
                     </Button>
-                  }
-                >
-                  <Spin spinning={loading}>
-                    {customEvaluationGraders.length === 0 ? (
-                      <Empty description="暂无自定义评估级 Grader" />
-                    ) : (
-                      <Table 
-                        dataSource={customEvaluationGraders}
-                        columns={columns}
-                        rowKey="id"
-                        pagination={false}
-                      />
-                    )}
-                  </Spin>
-                </Card>
-              </>
+                  </Space>
+                }
+              >
+                <Spin spinning={loading}>
+                  <Table 
+                    dataSource={evaluationGraders}
+                    columns={tableColumns}
+                    rowKey="id"
+                    pagination={false}
+                    size="middle"
+                    locale={{ emptyText: <Empty description="暂无评估级 Grader" /> }}
+                  />
+                </Spin>
+              </Card>
             )
           }
         ]}
