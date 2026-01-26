@@ -65,3 +65,5 @@ WHERE name = 'manasim_eval_default_model';
 -- 4. 插入预置 Eval 模板（通用模板，不关联具体场景）
 -- 这些将在服务层通过「添加预置模板」功能复制到具体场景
 
+
+

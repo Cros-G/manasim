@@ -4,6 +4,7 @@
  * 负责：
  * 1. 提示词 CRUD
  * 2. 提示词渲染（变量替换）
+ * 3. 多语言支持
  */
 
 import { v4 as uuidv4 } from 'uuid';
@@ -13,19 +14,41 @@ import {
   ManasimPromptRow,
   ManasimPromptType
 } from '../types/manasim';
+import { systemSettingsService } from './systemSettingsService';
 
 class ManasimPromptService {
   /**
-   * 按类型获取激活的提示词
+   * 按类型获取激活的提示词（根据当前激活的语言筛选）
    */
   async getPromptByType(promptType: ManasimPromptType): Promise<ManasimPrompt> {
-    const row = await db.get<ManasimPromptRow>(
-      'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = ?',
-      [promptType, 1]
+    // 获取当前激活的语言
+    const activeLanguage = await systemSettingsService.getActiveManasimLanguage();
+    
+    // 优先查找精确匹配的提示词（type + language）
+    let row = await db.get<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1 AND language = ?',
+      [promptType, activeLanguage]
     );
 
+    // 如果没找到，尝试回退到中文版本
+    if (!row && activeLanguage !== 'zh') {
+      console.warn(`[ManasimPromptService] 未找到 ${promptType} 的 ${activeLanguage} 版本，回退到 zh 版本`);
+      row = await db.get<ManasimPromptRow>(
+        'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1 AND language = ?',
+        [promptType, 'zh']
+      );
+    }
+
+    // 如果还是没找到，尝试不带语言条件（兼容旧数据）
     if (!row) {
-      throw new Error(`提示词类型 ${promptType} 不存在或未激活`);
+      row = await db.get<ManasimPromptRow>(
+        'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1',
+        [promptType]
+      );
+    }
+
+    if (!row) {
+      throw new Error(`提示词类型 ${promptType} 不存在或未激活 (language: ${activeLanguage})`);
     }
 
     return this.mapRowToPrompt(row);
@@ -37,6 +60,17 @@ class ManasimPromptService {
   async getAllPrompts(): Promise<ManasimPrompt[]> {
     const rows = await db.all<ManasimPromptRow>(
       'SELECT * FROM manasim_prompts ORDER BY sort_order ASC, name ASC'
+    );
+    return rows.map(this.mapRowToPrompt);
+  }
+
+  /**
+   * 按语言获取提示词
+   */
+  async getPromptsByLanguage(language: 'zh' | 'en'): Promise<ManasimPrompt[]> {
+    const rows = await db.all<ManasimPromptRow>(
+      'SELECT * FROM manasim_prompts WHERE language = ? ORDER BY sort_order ASC, name ASC',
+      [language]
     );
     return rows.map(this.mapRowToPrompt);
   }
@@ -169,7 +203,12 @@ class ManasimPromptService {
   private mapRowToPrompt(row: ManasimPromptRow): ManasimPrompt {
     let variables: string[] = [];
     try {
-      variables = JSON.parse(row.variables);
+      // 支持 JSON 数组格式和逗号分隔格式
+      if (row.variables.startsWith('[')) {
+        variables = JSON.parse(row.variables);
+      } else {
+        variables = row.variables.split(',').map(v => v.trim()).filter(v => v);
+      }
     } catch {
       // 解析失败使用空数组
     }
@@ -180,8 +219,10 @@ class ManasimPromptService {
       prompt_type: row.prompt_type as ManasimPromptType,
       template: row.template,
       variables,
+      language: (row.language || 'zh') as 'zh' | 'en',
       is_active: Boolean(row.is_active),
       version: row.version,
+      sort_order: row.sort_order || 0,
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)
     };

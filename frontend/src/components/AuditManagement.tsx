@@ -58,6 +58,8 @@ interface AIAuditLog {
 const AuditManagement: React.FC = () => {
   const [allLogs, setAllLogs] = useState<AIAuditLog[]>([]);
   const [failedLogs, setFailedLogs] = useState<AIAuditLog[]>([]);
+  const [simulatorLogs, setSimulatorLogs] = useState<AIAuditLog[]>([]);
+  const [graderLogs, setGraderLogs] = useState<AIAuditLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedLog, setSelectedLog] = useState<AIAuditLog | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -74,6 +76,10 @@ const AuditManagement: React.FC = () => {
         return;
       }
       setAllLogs(logsData);
+      
+      // 🔥 同时筛选出 Simulator 和 Grader 日志
+      setSimulatorLogs(logsData.filter((log: AIAuditLog) => log.call_type === 'eval_simulator'));
+      setGraderLogs(logsData.filter((log: AIAuditLog) => log.call_type === 'eval_grader'));
     } catch (error) {
       console.error('加载审计日志失败:', error);
       message.error('加载审计日志失败');
@@ -174,6 +180,9 @@ const AuditManagement: React.FC = () => {
             'manasim_behavior_driver': { text: 'MS-行为驱动', color: 'volcano' },
             'manasim_trust_tracker': { text: 'MS-信任追踪', color: 'gold' },
             'manasim_manager': { text: 'MS-角色扮演', color: 'geekblue' },
+            // 🔥 Eval 相关类型
+            'eval_simulator': { text: 'Eval-Simulator', color: 'cyan' },
+            'eval_grader': { text: 'Eval-Grader', color: 'lime' },
           };
           const typeInfo = typeMap[record.call_type] || { text: record.call_type, color: 'default' };
           return <Tag color={typeInfo.color}>{typeInfo.text}</Tag>;
@@ -207,6 +216,9 @@ const AuditManagement: React.FC = () => {
         { text: 'MS-行为驱动', value: 'manasim_behavior_driver' },
         { text: 'MS-信任追踪', value: 'manasim_trust_tracker' },
         { text: 'MS-角色扮演', value: 'manasim_manager' },
+        // 🔥 Eval 相关过滤器
+        { text: 'Eval-Simulator', value: 'eval_simulator' },
+        { text: 'Eval-Grader', value: 'eval_grader' },
       ],
       onFilter: (value: any, record: AIAuditLog) => {
         if (record.call_type) {
@@ -368,6 +380,40 @@ const AuditManagement: React.FC = () => {
                 showSizeChanger: true,
                 showQuickJumper: true,
                 showTotal: (total) => `共 ${total} 条记录`,
+              }}
+              scroll={{ x: 1000 }}
+            />
+          </TabPane>
+          
+          {/* 🔥 Simulator 调用日志 */}
+          <TabPane tab={<span style={{ color: '#13c2c2' }}>🤖 Simulator ({simulatorLogs.length})</span>} key="simulator">
+            <Table
+              columns={columns}
+              dataSource={simulatorLogs}
+              rowKey="id"
+              loading={loading}
+              pagination={{
+                pageSize: 20,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total) => `共 ${total} 条 Simulator 调用记录`,
+              }}
+              scroll={{ x: 1000 }}
+            />
+          </TabPane>
+          
+          {/* 🔥 Grader 调用日志 */}
+          <TabPane tab={<span style={{ color: '#a0d911' }}>📊 Grader ({graderLogs.length})</span>} key="grader">
+            <Table
+              columns={columns}
+              dataSource={graderLogs}
+              rowKey="id"
+              loading={loading}
+              pagination={{
+                pageSize: 20,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total) => `共 ${total} 条 Grader 调用记录`,
               }}
               scroll={{ x: 1000 }}
             />

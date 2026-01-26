@@ -9,6 +9,14 @@ declare class OpenAIService {
     private buildConversationHistory;
     healthCheck(): Promise<boolean>;
     chatStream(model: string, systemPrompt: string, userMessage: string): AsyncGenerator<string, void, unknown>;
+    chatStreamWithUsage(model: string, systemPrompt: string, userMessage: string): {
+        stream: AsyncGenerator<string, void, unknown>;
+        getUsage: () => {
+            promptTokens: number;
+            completionTokens: number;
+            totalTokens: number;
+        };
+    };
 }
 export declare const openaiService: OpenAIService;
 export {};

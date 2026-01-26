@@ -1,0 +1,1622 @@
+/**
+ * 执行详情组件 - 精准定位问题看板
+ * 
+ * 功能：
+ * - 概览指标：总平均分、通过率、问题Trial数、执行耗时
+ * - 🔥 问题热力图：Trial×Grader 得分矩阵，一眼定位问题
+ * - 📈 问题分析：按 Grader 和 场景/Simulator 双维度聚合分析
+ * - ⚠️ 问题 Trial 详情：直接展示扣分理由，无需点击
+ * - 📋 详细列表：保留原有 Task/Trial 表格
+ */
+
+import React, { useState, useMemo } from 'react';
+import { 
+  Card, Row, Col, Statistic, Table, Tag, Typography, 
+  Space, Collapse, Modal, Descriptions, Spin, message, Divider, Tooltip, Popover, Badge,
+  Progress, Tabs, Button, Alert, List
+} from 'antd';
+import { 
+  CheckCircleOutlined, 
+  TrophyOutlined, PercentageOutlined,
+  UserOutlined, RobotOutlined, InfoCircleOutlined,
+  WarningOutlined, FireOutlined, ExclamationCircleOutlined,
+  EyeOutlined, ClockCircleOutlined, ThunderboltOutlined,
+  BulbOutlined, LoadingOutlined
+} from '@ant-design/icons';
+import { manasimEvalApi } from '../../services/manasimApi';
+import type { 
+  ManasimEvalRunWithTrials, 
+  ManasimEvalTrialWithGrades,
+  ManasimEvalTrialDetail,
+  TrialMessage,
+  DiagnosisResult
+} from '../../types/manasimEval';
+
+const { Text, Paragraph } = Typography;
+
+interface RunDetailProps {
+  run: ManasimEvalRunWithTrials;
+}
+
+// 计算统计数据
+const calculateStats = (trials: ManasimEvalTrialWithGrades[]) => {
+  const graderScores: Record<string, number[]> = {};
+  const allScores: number[] = [];
+
+  for (const trial of trials) {
+    for (const grade of trial.grades) {
+      if (grade.score !== null) {
+        const graderName = grade.grader_name_snapshot;
+        if (!graderScores[graderName]) {
+          graderScores[graderName] = [];
+        }
+        graderScores[graderName].push(grade.score);
+        allScores.push(grade.score);
+      }
+    }
+  }
+
+  // 计算每个 Grader 的统计
+  const graderStats: Record<string, { average: number; min: number; max: number; count: number }> = {};
+  for (const [name, scores] of Object.entries(graderScores)) {
+    const sum = scores.reduce((a, b) => a + b, 0);
+    graderStats[name] = {
+      average: Math.round((sum / scores.length) * 10) / 10,
+      min: Math.min(...scores),
+      max: Math.max(...scores),
+      count: scores.length
+    };
+  }
+
+  // 计算总体统计
+  const overallSum = allScores.reduce((a, b) => a + b, 0);
+  const overallAverage = allScores.length > 0 
+    ? Math.round((overallSum / allScores.length) * 10) / 10 
+    : 0;
+  const passCount = allScores.filter(s => s >= 4).length;
+  const passRate = allScores.length > 0 
+    ? Math.round((passCount / allScores.length) * 100) 
+    : 0;
+
+  // 计算问题 Trial 数量（平均分 < 4 的 Trial）
+  const problemTrials = trials.filter(trial => {
+    const scores = trial.grades.filter(g => g.score !== null).map(g => g.score as number);
+    if (scores.length === 0) return false;
+    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+    return avg < 4;
+  });
+
+  return { graderStats, overallAverage, passRate, problemTrialCount: problemTrials.length };
+};
+
+// 计算问题分析数据
+const calculateProblemAnalysis = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 按 Grader 聚合分数
+  const graderAverages: Array<{ name: string; average: number; count: number }> = [];
+  const graderScores: Record<string, number[]> = {};
+  
+  for (const trial of trials) {
+    for (const grade of trial.grades) {
+      if (grade.score !== null) {
+        const name = grade.grader_name_snapshot;
+        if (!graderScores[name]) graderScores[name] = [];
+        graderScores[name].push(grade.score);
+      }
+    }
+  }
+  
+  for (const [name, scores] of Object.entries(graderScores)) {
+    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+    graderAverages.push({ name, average: Math.round(avg * 10) / 10, count: scores.length });
+  }
+  graderAverages.sort((a, b) => a.average - b.average);
+
+  // 按场景+Simulator 聚合分数
+  const taskAverages: Array<{ scenario: string; simulator: string; average: number; count: number }> = [];
+  const taskScores: Record<string, { scores: number[]; scenario: string; simulator: string }> = {};
+  
+  for (const trial of trials) {
+    const key = `${trial.scenario_title || '未知场景'}-${trial.simulator_name || '未知Simulator'}`;
+    if (!taskScores[key]) {
+      taskScores[key] = { 
+        scores: [], 
+        scenario: trial.scenario_title || '未知场景',
+        simulator: trial.simulator_name || '未知Simulator'
+      };
+    }
+    for (const grade of trial.grades) {
+      if (grade.score !== null) {
+        taskScores[key].scores.push(grade.score);
+      }
+    }
+  }
+  
+  for (const [, data] of Object.entries(taskScores)) {
+    if (data.scores.length > 0) {
+      const avg = data.scores.reduce((a, b) => a + b, 0) / data.scores.length;
+      taskAverages.push({ 
+        scenario: data.scenario, 
+        simulator: data.simulator, 
+        average: Math.round(avg * 10) / 10,
+        count: data.scores.length
+      });
+    }
+  }
+  taskAverages.sort((a, b) => a.average - b.average);
+
+  return { graderAverages, taskAverages };
+};
+
+// 获取问题 Trial 列表（按严重程度排序）
+const getProblemTrials = (trials: ManasimEvalTrialWithGrades[]) => {
+  const trialsWithAvg = trials.map(trial => {
+    const scores = trial.grades.filter(g => g.score !== null).map(g => g.score as number);
+    const avg = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+    // 获取低分评分（< 4分）
+    const lowScoreGrades = trial.grades.filter(g => g.score !== null && g.score < 4);
+    return { trial, avg, lowScoreGrades };
+  });
+  
+  // 只返回有问题的 Trial（平均分 < 4）
+  return trialsWithAvg
+    .filter(t => t.avg < 4 && t.avg > 0)
+    .sort((a, b) => a.avg - b.avg);
+};
+
+// 生成热力图数据
+const generateHeatmapData = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 获取所有 Grader 名称
+  const allGraders = new Set<string>();
+  trials.forEach(t => t.grades.forEach(g => {
+    if (g.grader_name_snapshot) allGraders.add(g.grader_name_snapshot);
+  }));
+  const graderList = Array.from(allGraders);
+
+  // 构建热力图行数据
+  const rows = trials.map(trial => {
+    const scores: Record<string, number | null> = {};
+    graderList.forEach(g => { scores[g] = null; });
+    
+    trial.grades.forEach(grade => {
+      if (grade.grader_name_snapshot) {
+        scores[grade.grader_name_snapshot] = grade.score;
+      }
+    });
+    
+    // 计算该 Trial 的平均分
+    const validScores = Object.values(scores).filter(s => s !== null) as number[];
+    const avg = validScores.length > 0 
+      ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
+      : null;
+    
+    return {
+      key: trial.id,
+      trialId: trial.id,
+      trialLabel: `${trial.scenario_title?.slice(0, 8) || 'Task'}-T${trial.trial_number}`,
+      scenario: trial.scenario_title || '未知',
+      simulator: trial.simulator_name || '未知',
+      status: trial.status,
+      ...scores,
+      average: avg
+    };
+  });
+
+  return { graderList, rows };
+};
+
+// 🔥 生成节点级问题热力图数据（只展示有问题的：分数 < 4）
+const generateNodeHeatmapData = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 获取所有节点级 Grader 名称
+  const allNodeGraders = new Set<string>();
+  trials.forEach(t => {
+    t.node_grades?.forEach(ng => {
+      if (ng.grader_name_snapshot) allNodeGraders.add(ng.grader_name_snapshot);
+    });
+  });
+  const graderList = Array.from(allNodeGraders);
+
+  if (graderList.length === 0) {
+    return { graderList: [], rows: [], hasData: false, problemCount: 0 };
+  }
+
+  // 构建节点级热力图行数据（只保留有问题的：任意评分 < 4）
+  const rows: Array<{
+    key: string;
+    trialId: string;
+    trialLabel: string;
+    turnNumber: number;
+    nodeType: string;
+    minScore: number;
+    reason: string;
+    [graderName: string]: string | number | null;
+  }> = [];
+
+  let problemCount = 0;
+
+  for (const trial of trials) {
+    if (!trial.node_grades || trial.node_grades.length === 0) continue;
+
+    // 按轮次和节点类型分组
+    const nodeGradeMap: Record<string, Record<string, { score: number | null; reason: string | null }>> = {};
+    
+    for (const ng of trial.node_grades) {
+      const key = `${ng.turn_number}-${ng.node_type}`;
+      if (!nodeGradeMap[key]) {
+        nodeGradeMap[key] = {};
+      }
+      if (ng.grader_name_snapshot) {
+        nodeGradeMap[key][ng.grader_name_snapshot] = { score: ng.score, reason: ng.reason };
+      }
+    }
+
+    for (const [key, grades] of Object.entries(nodeGradeMap)) {
+      const [turnStr, ...nodeTypeParts] = key.split('-');
+      const turnNumber = parseInt(turnStr, 10);
+      const nodeType = nodeTypeParts.join('-');
+      
+      const scores: Record<string, number | null> = {};
+      graderList.forEach(g => { scores[g] = null; });
+      
+      let minScore = 5;
+      let problemReason = '';
+      
+      for (const [graderName, data] of Object.entries(grades)) {
+        scores[graderName] = data.score;
+        if (data.score !== null && data.score < minScore) {
+          minScore = data.score;
+          problemReason = data.reason || '';
+        }
+      }
+      
+      // 🔥 只保留有问题的行（最低分 < 4）
+      if (minScore < 4) {
+        problemCount++;
+        rows.push({
+          key: `${trial.id}-${key}`,
+          trialId: trial.id,
+          trialLabel: `${trial.scenario_title?.slice(0, 6) || 'Task'}-T${trial.trial_number}`,
+          turnNumber,
+          nodeType: nodeType.replace(/-en$|-zh$/, '').replace(/^prompt-|^manasim-prompt-/, ''),
+          minScore,
+          reason: problemReason,
+          ...scores
+        });
+      }
+    }
+  }
+
+  // 按严重程度排序（分数低的排前面）
+  rows.sort((a, b) => {
+    if (a.minScore !== b.minScore) return a.minScore - b.minScore;
+    if (a.trialId !== b.trialId) return a.trialId.localeCompare(b.trialId);
+    return a.turnNumber - b.turnNumber;
+  });
+
+  return { graderList, rows, hasData: rows.length > 0, problemCount };
+};
+
+// 按 Task 分组 Trials
+const groupTrialsByTask = (trials: ManasimEvalTrialWithGrades[]) => {
+  const groups: Record<string, ManasimEvalTrialWithGrades[]> = {};
+  for (const trial of trials) {
+    const key = trial.task_id;
+    if (!groups[key]) {
+      groups[key] = [];
+    }
+    groups[key].push(trial);
+  }
+  return groups;
+};
+
+const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
+  const [selectedTrial, setSelectedTrial] = useState<ManasimEvalTrialDetail | null>(null);
+  const [trialModalVisible, setTrialModalVisible] = useState(false);
+  const [loadingTrial, setLoadingTrial] = useState(false);
+  
+  // 🔥 智能诊断相关状态
+  const [diagnosisResult, setDiagnosisResult] = useState<DiagnosisResult | null>(null);
+  const [diagnosisModalVisible, setDiagnosisModalVisible] = useState(false);
+  const [diagnosingGradeId, setDiagnosingGradeId] = useState<string | null>(null);
+  const [diagnosisHistory, setDiagnosisHistory] = useState<DiagnosisResult[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // 🔥 加载历史诊断报告
+  const loadDiagnosisHistory = async (trialId: string) => {
+    setLoadingHistory(true);
+    try {
+      const response = await manasimEvalApi.diagnosis.getByTrialId(trialId);
+      if (response.data.success) {
+        setDiagnosisHistory(response.data.data);
+      }
+    } catch (error) {
+      console.error('加载历史诊断失败:', error);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  // 🔥 智能诊断处理函数
+  const handleDiagnose = async (trialId: string, gradeId: string) => {
+    setDiagnosingGradeId(gradeId);
+    try {
+      message.loading({ content: '正在进行智能诊断...', key: 'diagnosis', duration: 0 });
+      const response = await manasimEvalApi.diagnosis.diagnose(trialId, gradeId);
+      if (response.data.success) {
+        setDiagnosisResult(response.data.data);
+        setDiagnosisModalVisible(true);
+        message.success({ content: '诊断完成！', key: 'diagnosis' });
+        // 刷新历史列表
+        loadDiagnosisHistory(trialId);
+      } else {
+        message.error({ content: '诊断失败', key: 'diagnosis' });
+      }
+    } catch (error) {
+      console.error('诊断失败:', error);
+      message.error({ content: '诊断请求失败', key: 'diagnosis' });
+    } finally {
+      setDiagnosingGradeId(null);
+    }
+  };
+
+  // 🔥 查看历史诊断报告
+  const handleViewDiagnosis = (report: DiagnosisResult) => {
+    setDiagnosisResult(report);
+    setDiagnosisModalVisible(true);
+  };
+
+  // 使用 useMemo 缓存计算结果
+  const stats = useMemo(() => calculateStats(run.trials), [run.trials]);
+  const taskGroups = useMemo(() => groupTrialsByTask(run.trials), [run.trials]);
+  const problemAnalysis = useMemo(() => calculateProblemAnalysis(run.trials), [run.trials]);
+  const problemTrials = useMemo(() => getProblemTrials(run.trials), [run.trials]);
+  const heatmapData = useMemo(() => generateHeatmapData(run.trials), [run.trials]);
+  const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);  // 🔥 节点级热力图
+
+  // 获取分数颜色
+  const getScoreColor = (score: number | null) => {
+    if (score === null) return 'default';
+    if (score >= 4) return 'success';
+    if (score >= 3) return 'warning';
+    return 'error';
+  };
+
+  // 获取分数背景色（用于热力图单元格）
+  const getScoreBgColor = (score: number | null) => {
+    if (score === null) return '#f5f5f5';
+    if (score >= 5) return '#52c41a';
+    if (score >= 4) return '#95de64';
+    if (score >= 3) return '#ffc53d';
+    if (score >= 2) return '#ff7a45';
+    return '#ff4d4f';
+  };
+
+  // 渲染分数星星
+  const renderScore = (score: number | null) => {
+    if (score === null) return <Tag>-</Tag>;
+    return (
+      <Tag color={getScoreColor(score)}>
+        {'⭐'.repeat(score)} ({score})
+      </Tag>
+    );
+  };
+
+  // 渲染热力图单元格
+  const renderHeatmapCell = (score: number | null) => {
+    if (score === null) return <div style={{ background: '#f5f5f5', padding: '4px 8px', textAlign: 'center' }}>-</div>;
+    return (
+      <div style={{ 
+        background: getScoreBgColor(score), 
+        padding: '4px 8px', 
+        textAlign: 'center',
+        color: score >= 4 ? '#fff' : score <= 2 ? '#fff' : '#000',
+        fontWeight: 'bold',
+        borderRadius: '4px'
+      }}>
+        {score}
+      </div>
+    );
+  };
+
+  // 加载 Trial 详情（包含对话历史）
+  const loadTrialDetail = async (trialId: string) => {
+    setLoadingTrial(true);
+    setTrialModalVisible(true);
+    setDiagnosisHistory([]); // 清空历史
+    try {
+      const response = await manasimEvalApi.trials.getById(trialId);
+      if (response.data.success) {
+        setSelectedTrial(response.data.data);
+        // 同时加载历史诊断报告
+        loadDiagnosisHistory(trialId);
+      }
+    } catch (error) {
+      message.error('加载 Trial 详情失败');
+      console.error(error);
+    } finally {
+      setLoadingTrial(false);
+    }
+  };
+
+  // Grader 汇总表格列
+  const graderColumns = [
+    { title: 'Grader', dataIndex: 'name', key: 'name' },
+    { 
+      title: '平均分', 
+      dataIndex: 'average', 
+      key: 'average',
+      render: (v: number) => <Text strong>{v.toFixed(1)}</Text>
+    },
+    { title: '最高分', dataIndex: 'max', key: 'max' },
+    { title: '最低分', dataIndex: 'min', key: 'min' },
+    { title: '评分次数', dataIndex: 'count', key: 'count' }
+  ];
+
+  const graderData = Object.entries(stats.graderStats).map(([name, s]) => ({
+    key: name,
+    name,
+    ...s
+  }));
+
+  // 根据该 Task 的 trials 生成动态 Grader 列
+  const getTrialColumns = (trials: ManasimEvalTrialWithGrades[]) => {
+    // 从该 Task 的 trials 中提取所有 Grader 名称
+    const graderNames = new Set<string>();
+    trials.forEach(trial => {
+      trial.grades.forEach(grade => {
+        if (grade.grader_name_snapshot) {
+          graderNames.add(grade.grader_name_snapshot);
+        }
+      });
+    });
+
+    return [
+      { 
+        title: 'Trial #', 
+        dataIndex: 'trial_number', 
+        key: 'trial_number',
+        width: 80
+      },
+      { 
+        title: '状态', 
+        dataIndex: 'status', 
+        key: 'status',
+        width: 100,
+        render: (status: string, record: ManasimEvalTrialWithGrades) => {
+          if (status === 'running') {
+            // 显示详细的执行进度
+            const maxTurns = record.max_turns || 10;
+            const currentTurn = record.current_turn || 0;
+            
+            if (record.grading_status === 'grading') {
+              return (
+                <Space direction="vertical" size={0}>
+                  <Tag color="processing">评分中...</Tag>
+                  <Text type="secondary" style={{ fontSize: '11px' }}>
+                    对话已完成 {currentTurn}/{maxTurns} 轮
+                  </Text>
+                </Space>
+              );
+            }
+            
+            return (
+              <Space direction="vertical" size={0}>
+                <Tag color="processing">对话中...</Tag>
+                <Text type="secondary" style={{ fontSize: '11px' }}>
+                  第 {currentTurn}/{maxTurns} 轮
+                </Text>
+              </Space>
+            );
+          }
+          
+          const config: Record<string, { color: string; text: string }> = {
+            completed: { color: 'success', text: '完成' },
+            failed: { color: 'error', text: '失败' },
+            pending: { color: 'default', text: '等待' }
+          };
+          const { color, text } = config[status] || { color: 'default', text: status };
+          return <Tag color={color}>{text}</Tag>;
+        }
+      },
+      // 只显示该 Task 对应的 Grader 列
+      ...Array.from(graderNames).map(graderName => ({
+        title: graderName,
+        key: graderName,
+        render: (_: any, record: ManasimEvalTrialWithGrades) => {
+          const grade = record.grades.find(g => g.grader_name_snapshot === graderName);
+          return renderScore(grade?.score ?? null);
+        }
+      })),
+      {
+        title: '操作',
+        key: 'actions',
+        width: 80,
+        render: (_: any, record: ManasimEvalTrialWithGrades) => (
+          <a onClick={() => loadTrialDetail(record.id)}>
+            详情
+          </a>
+        )
+      }
+    ];
+  };
+
+  // 热力图表格列
+  const heatmapColumns = [
+    { 
+      title: 'Trial', 
+      dataIndex: 'trialLabel', 
+      key: 'trialLabel',
+      width: 120,
+      fixed: 'left' as const,
+      render: (label: string, record: any) => (
+        <Tooltip title={`场景: ${record.scenario}\nSimulator: ${record.simulator}`}>
+          <Text style={{ cursor: 'pointer' }}>{label}</Text>
+        </Tooltip>
+      )
+    },
+    ...heatmapData.graderList.map(graderName => ({
+      title: <Tooltip title={graderName}><span style={{ fontSize: '11px' }}>{graderName.slice(0, 8)}{graderName.length > 8 ? '...' : ''}</span></Tooltip>,
+      dataIndex: graderName,
+      key: graderName,
+      width: 60,
+      render: (score: number | null) => renderHeatmapCell(score)
+    })),
+    { 
+      title: '均分', 
+      dataIndex: 'average', 
+      key: 'average',
+      width: 60,
+      render: (avg: number | null) => (
+        <Text strong style={{ color: avg !== null && avg >= 4 ? '#52c41a' : avg !== null && avg < 3 ? '#ff4d4f' : '#faad14' }}>
+          {avg?.toFixed(1) || '-'}
+        </Text>
+      )
+    },
+    { 
+      title: '状态', 
+      dataIndex: 'status', 
+      key: 'status',
+      width: 60,
+      render: (status: string, record: any) => {
+        const avg = record.average;
+        if (status !== 'completed') return <Tag color="default">{status}</Tag>;
+        if (avg !== null && avg >= 4) return <Tag color="success">✅</Tag>;
+        if (avg !== null && avg < 3) return <Tag color="error">🔴</Tag>;
+        return <Tag color="warning">⚠️</Tag>;
+      }
+    },
+    {
+      title: '',
+      key: 'action',
+      width: 50,
+      render: (_: any, record: any) => (
+        <a onClick={() => loadTrialDetail(record.trialId)}>
+          <EyeOutlined />
+        </a>
+      )
+    }
+  ];
+
+  return (
+    <div>
+      {/* 📊 概览指标 */}
+      <Row gutter={16} style={{ marginBottom: '24px' }}>
+        <Col span={5}>
+          <Card>
+            <Statistic
+              title="总体平均分"
+              value={stats.overallAverage}
+              precision={1}
+              prefix={<TrophyOutlined />}
+              valueStyle={{ color: stats.overallAverage >= 4 ? '#3f8600' : '#cf1322' }}
+            />
+          </Card>
+        </Col>
+        <Col span={5}>
+          <Card>
+            <Statistic
+              title="通过率 (≥4分)"
+              value={stats.passRate}
+              suffix="%"
+              prefix={<PercentageOutlined />}
+              valueStyle={{ color: stats.passRate >= 80 ? '#3f8600' : '#cf1322' }}
+            />
+          </Card>
+        </Col>
+        <Col span={5}>
+          <Card>
+            <Statistic
+              title={<span><WarningOutlined style={{ color: '#ff4d4f' }} /> 问题 Trial</span>}
+              value={stats.problemTrialCount}
+              suffix={`/ ${run.total_trials}`}
+              valueStyle={{ color: stats.problemTrialCount > 0 ? '#cf1322' : '#3f8600' }}
+            />
+          </Card>
+        </Col>
+        <Col span={5}>
+          <Card>
+            <Statistic
+              title="完成 Trials"
+              value={run.completed_trials}
+              suffix={`/ ${run.total_trials}`}
+              prefix={<CheckCircleOutlined />}
+            />
+          </Card>
+        </Col>
+        <Col span={4}>
+          <Card>
+            <Statistic
+              title="执行时长"
+              value={
+                run.started_at && run.completed_at
+                  ? Math.round((new Date(run.completed_at).getTime() - new Date(run.started_at).getTime()) / 60000)
+                  : '-'
+              }
+              suffix="分钟"
+              prefix={<ClockCircleOutlined />}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      {/* 🔥 问题热力图 */}
+      <Card 
+        title={<span><FireOutlined style={{ color: '#ff4d4f' }} /> 问题热力图</span>}
+        style={{ marginBottom: '24px' }}
+        extra={
+          <Space>
+            <Badge color="#52c41a" text="≥4 通过" />
+            <Badge color="#ffc53d" text="3 警告" />
+            <Badge color="#ff4d4f" text="≤2 问题" />
+          </Space>
+        }
+      >
+        <Tabs
+          defaultActiveKey="conversation"
+          items={[
+            {
+              key: 'conversation',
+              label: (
+                <span>
+                  📊 对话级评分
+                  <Tag color="blue" style={{ marginLeft: 8 }}>{run.trials.length} Trials</Tag>
+                </span>
+              ),
+              children: (
+                <Table
+                  dataSource={heatmapData.rows}
+                  columns={heatmapColumns}
+                  pagination={false}
+                  size="small"
+                  scroll={{ x: 'max-content' }}
+                  style={{ fontSize: '12px' }}
+                />
+              )
+            },
+            {
+              key: 'node',
+              label: (
+                <span>
+                  ⚠️ 节点级问题
+                  {nodeHeatmapData.problemCount > 0 ? (
+                    <Tag color="error" style={{ marginLeft: 8 }}>{nodeHeatmapData.problemCount} 个问题</Tag>
+                  ) : (
+                    <Tag color="success" style={{ marginLeft: 8 }}>无问题</Tag>
+                  )}
+                </span>
+              ),
+              children: nodeHeatmapData.hasData ? (
+                <>
+                  <div style={{ marginBottom: '12px', padding: '8px 12px', background: '#fff1f0', borderRadius: '4px' }}>
+                    <Text type="secondary" style={{ fontSize: '12px' }}>
+                      ⚠️ 以下为节点级评分中<Text strong style={{ color: '#ff4d4f' }}>低于 4 分</Text>的问题节点，按严重程度排序
+                    </Text>
+                  </div>
+                  <Table
+                    dataSource={nodeHeatmapData.rows}
+                    columns={[
+                      {
+                        title: '问题节点',
+                        dataIndex: 'nodeType',
+                        key: 'nodeType',
+                        width: 140,
+                        fixed: 'left',
+                        render: (text: string) => (
+                          <Tooltip title={text}>
+                            <Tag color="error" style={{ fontSize: '11px' }}>
+                              {text.length > 15 ? text.slice(0, 15) + '...' : text}
+                            </Tag>
+                          </Tooltip>
+                        )
+                      },
+                      {
+                        title: '评分',
+                        dataIndex: 'minScore',
+                        key: 'minScore',
+                        width: 70,
+                        render: (score: number) => (
+                          <Tag color={score <= 2 ? 'error' : 'warning'} style={{ fontWeight: 'bold' }}>
+                            ⭐{score}
+                          </Tag>
+                        )
+                      },
+                      {
+                        title: '所属 Trial',
+                        dataIndex: 'trialLabel',
+                        key: 'trialLabel',
+                        width: 120,
+                        render: (text: string) => <Text type="secondary" style={{ fontSize: '11px' }}>{text}</Text>
+                      },
+                      {
+                        title: '轮次',
+                        dataIndex: 'turnNumber',
+                        key: 'turnNumber',
+                        width: 60,
+                        render: (n: number) => <Tag color="blue" style={{ fontSize: '10px' }}>第{n}轮</Tag>
+                      },
+                      {
+                        title: '问题原因',
+                        dataIndex: 'reason',
+                        key: 'reason',
+                        render: (reason: string) => (
+                          <Tooltip title={reason || '无'}>
+                            <Text type="secondary" ellipsis style={{ maxWidth: 400, fontSize: '11px' }}>
+                              {reason || '-'}
+                            </Text>
+                          </Tooltip>
+                        )
+                      }
+                    ]}
+                    pagination={false}
+                    size="small"
+                    scroll={{ x: 'max-content' }}
+                    style={{ fontSize: '12px' }}
+                  />
+                </>
+              ) : (
+                <div style={{ padding: '40px', textAlign: 'center', color: '#52c41a' }}>
+                  <CheckCircleOutlined style={{ fontSize: '32px', marginBottom: '8px' }} />
+                  <div>🎉 所有节点级评分均达标（≥4分），无问题！</div>
+                </div>
+              )
+            }
+          ]}
+        />
+      </Card>
+
+      {/* 📈 问题分析 */}
+      <Row gutter={16} style={{ marginBottom: '24px' }}>
+        <Col span={12}>
+          <Card 
+            title={<span><ExclamationCircleOutlined style={{ color: '#faad14' }} /> 低分 Grader 排行</span>}
+            size="small"
+          >
+            {problemAnalysis.graderAverages.slice(0, 5).map((item, idx) => (
+              <div key={item.name} style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                padding: '8px 0',
+                borderBottom: idx < 4 ? '1px solid #f0f0f0' : 'none'
+              }}>
+                <Space>
+                  <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'}>
+                    #{idx + 1}
+                  </Text>
+                  <Text>{item.name}</Text>
+                </Space>
+                <Space>
+                  <Progress 
+                    percent={item.average * 20} 
+                    size="small" 
+                    style={{ width: 80 }}
+                    strokeColor={item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a'}
+                    showInfo={false}
+                  />
+                  <Text strong style={{ 
+                    color: item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a',
+                    minWidth: 40
+                  }}>
+                    {item.average.toFixed(1)}
+                  </Text>
+                </Space>
+              </div>
+            ))}
+          </Card>
+        </Col>
+        <Col span={12}>
+          <Card 
+            title={<span><ExclamationCircleOutlined style={{ color: '#faad14' }} /> 低分场景/Simulator 排行</span>}
+            size="small"
+          >
+            {problemAnalysis.taskAverages.slice(0, 5).map((item, idx) => (
+              <div key={`${item.scenario}-${item.simulator}`} style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                padding: '8px 0',
+                borderBottom: idx < 4 ? '1px solid #f0f0f0' : 'none'
+              }}>
+                <Space>
+                  <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'}>
+                    #{idx + 1}
+                  </Text>
+                  <Tooltip title={`场景: ${item.scenario}\nSimulator: ${item.simulator}`}>
+                    <Text ellipsis style={{ maxWidth: 200 }}>
+                      {item.scenario.slice(0, 10)}... × {item.simulator.slice(0, 8)}...
+                    </Text>
+                  </Tooltip>
+                </Space>
+                <Space>
+                  <Progress 
+                    percent={item.average * 20} 
+                    size="small" 
+                    style={{ width: 80 }}
+                    strokeColor={item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a'}
+                    showInfo={false}
+                  />
+                  <Text strong style={{ 
+                    color: item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a',
+                    minWidth: 40
+                  }}>
+                    {item.average.toFixed(1)}
+                  </Text>
+                </Space>
+              </div>
+            ))}
+          </Card>
+        </Col>
+      </Row>
+
+      {/* ⚠️ 问题 Trial 详情 */}
+      {problemTrials.length > 0 && (
+        <Card 
+          title={<span><WarningOutlined style={{ color: '#ff4d4f' }} /> 问题 Trial 详情（得分 &lt; 4，按严重程度排序）</span>}
+          style={{ marginBottom: '24px' }}
+        >
+          {problemTrials.map(({ trial, avg, lowScoreGrades }) => (
+            <Card 
+              key={trial.id}
+              size="small"
+              style={{ marginBottom: '12px', borderLeft: `4px solid ${avg < 3 ? '#ff4d4f' : '#faad14'}` }}
+            >
+              <Row justify="space-between" align="middle" style={{ marginBottom: '12px' }}>
+                <Col>
+                  <Space>
+                    <Tag color={avg < 3 ? 'error' : 'warning'}>均分: {avg.toFixed(1)}</Tag>
+                    <Text strong>{trial.scenario_title}</Text>
+                    <Tag>{trial.simulator_name}</Tag>
+                    <Text type="secondary">Trial #{trial.trial_number}</Text>
+                  </Space>
+                </Col>
+                <Col>
+                  <a onClick={() => loadTrialDetail(trial.id)}>📖 查看完整对话</a>
+                </Col>
+              </Row>
+              <div style={{ paddingLeft: '12px' }}>
+                {lowScoreGrades.map(grade => (
+                  <div key={grade.id} style={{ 
+                    padding: '8px 12px', 
+                    background: '#fff7e6', 
+                    borderRadius: '4px',
+                    marginBottom: '8px'
+                  }}>
+                    <Space>
+                      <Tag color={grade.score !== null && grade.score <= 2 ? 'error' : 'warning'}>
+                        {grade.grader_name_snapshot}: ⭐{grade.score}
+                      </Tag>
+                    </Space>
+                    <Paragraph 
+                      type="secondary" 
+                      style={{ margin: '4px 0 0 0', fontSize: '13px' }}
+                      ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
+                    >
+                      {grade.reason || '无评分理由'}
+                    </Paragraph>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </Card>
+      )}
+
+      {/* 📊 Grader 汇总（保留但折叠） */}
+      <Collapse style={{ marginBottom: '24px' }}>
+        <Collapse.Panel header="📊 Grader 汇总评分表" key="grader-summary">
+          <Table
+            dataSource={graderData}
+            columns={graderColumns}
+            pagination={false}
+            size="small"
+          />
+        </Collapse.Panel>
+      </Collapse>
+
+      {/* 📋 Task 详情 */}
+      <Card title="📋 全部 Task/Trial 详情">
+        <Collapse>
+          {Object.entries(taskGroups).map(([taskId, trials]) => {
+            const firstTrial = trials[0];
+            const taskTitle = firstTrial?.scenario_title || '未知场景';
+            const simulatorName = firstTrial?.simulator_name || '未知 Simulator';
+            
+            return (
+              <Collapse.Panel 
+                key={taskId}
+                header={
+                  <Space>
+                    <Text strong>{taskTitle}</Text>
+                    <Tag>{simulatorName}</Tag>
+                    <Text type="secondary">({trials.length} Trials)</Text>
+                  </Space>
+                }
+              >
+                <Table
+                  dataSource={trials}
+                  columns={getTrialColumns(trials)}
+                  rowKey="id"
+                  pagination={false}
+                  size="small"
+                />
+              </Collapse.Panel>
+            );
+          })}
+        </Collapse>
+      </Card>
+
+      {/* Trial 详情弹窗 */}
+      <Modal
+        title={`Trial #${selectedTrial?.trial_number} 详情`}
+        open={trialModalVisible}
+        onCancel={() => {
+          setTrialModalVisible(false);
+          setSelectedTrial(null);
+        }}
+        footer={null}
+        width={900}
+      >
+        <Spin spinning={loadingTrial}>
+          {selectedTrial && (
+            <div>
+              <Descriptions bordered size="small" column={2} style={{ marginBottom: '16px' }}>
+                <Descriptions.Item label="场景">{selectedTrial.scenario_title}</Descriptions.Item>
+                <Descriptions.Item label="Simulator">{selectedTrial.simulator_name}</Descriptions.Item>
+                <Descriptions.Item label="状态">
+                  <Tag color={selectedTrial.status === 'completed' ? 'success' : 'error'}>
+                    {selectedTrial.status}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="对话轮数">
+                  {selectedTrial.messages ? Math.floor(selectedTrial.messages.length / 2) : 0} / {selectedTrial.max_turns || '-'}
+                </Descriptions.Item>
+              </Descriptions>
+
+              {/* 评分详情 */}
+              <Card title="📊 评分详情" size="small" style={{ marginBottom: '16px' }}>
+                {selectedTrial.grades.map(grade => (
+                  <div key={grade.id} style={{ 
+                    padding: '12px', 
+                    borderBottom: '1px solid #f0f0f0',
+                    marginBottom: '8px',
+                    background: grade.score !== null && grade.score < 4 ? '#fff7e6' : 'transparent'
+                  }}>
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <Space>
+                          <Text strong>{grade.grader_name_snapshot}</Text>
+                          {renderScore(grade.score)}
+                        </Space>
+                        {/* 🔥 低分时显示诊断按钮 */}
+                        {grade.score !== null && grade.score < 4 && (
+                          <Button
+                            type="primary"
+                            size="small"
+                            icon={diagnosingGradeId === grade.id ? <LoadingOutlined /> : <BulbOutlined />}
+                            onClick={() => handleDiagnose(selectedTrial.id, grade.id)}
+                            loading={diagnosingGradeId === grade.id}
+                            style={{ background: '#722ed1', borderColor: '#722ed1' }}
+                          >
+                            智能诊断
+                          </Button>
+                        )}
+                      </Space>
+                      {grade.reason && (
+                        <Paragraph type="secondary" style={{ margin: 0 }}>
+                          {grade.reason}
+                        </Paragraph>
+                      )}
+                      <Text type="secondary" style={{ fontSize: '12px' }}>
+                        模型: {grade.model_used} | 耗时: {grade.duration_ms}ms
+                      </Text>
+                    </Space>
+                  </div>
+                ))}
+              </Card>
+
+              {/* 🔥 历史诊断报告 */}
+              {diagnosisHistory.length > 0 && (
+                <Card 
+                  title={
+                    <Space>
+                      <BulbOutlined style={{ color: '#722ed1' }} />
+                      <span>历史诊断报告</span>
+                      <Tag color="purple">{diagnosisHistory.length}</Tag>
+                    </Space>
+                  } 
+                  size="small" 
+                  style={{ marginBottom: '16px' }}
+                  loading={loadingHistory}
+                >
+                  {diagnosisHistory.map((report, index) => (
+                    <div 
+                      key={report.id} 
+                      style={{ 
+                        padding: '12px', 
+                        borderBottom: index < diagnosisHistory.length - 1 ? '1px solid #f0f0f0' : 'none',
+                        cursor: 'pointer',
+                        transition: 'background 0.2s'
+                      }}
+                      onClick={() => handleViewDiagnosis(report)}
+                      onMouseEnter={(e) => e.currentTarget.style.background = '#fafafa'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <Space direction="vertical" style={{ width: '100%' }} size={4}>
+                        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                          <Text strong style={{ color: '#722ed1' }}>
+                            {report.problem_summary}
+                          </Text>
+                          <Text type="secondary" style={{ fontSize: '11px' }}>
+                            {new Date(report.created_at || '').toLocaleString()}
+                          </Text>
+                        </Space>
+                        <Text type="secondary" ellipsis style={{ fontSize: '12px' }}>
+                          {report.root_cause?.slice(0, 100)}...
+                        </Text>
+                        <Space size={4}>
+                          {report.problematic_turns?.slice(0, 3).map(turn => (
+                            <Tag key={turn} color="red" style={{ fontSize: '10px' }}>轮次 {turn}</Tag>
+                          ))}
+                          {report.suggestions?.length > 0 && (
+                            <Tag color="blue" style={{ fontSize: '10px' }}>{report.suggestions.length} 条建议</Tag>
+                          )}
+                          <Tag style={{ fontSize: '10px' }}>{report.model_used}</Tag>
+                        </Space>
+                      </Space>
+                    </div>
+                  ))}
+                </Card>
+              )}
+
+              {/* 🔥 LLM 调用记录 + 节点级评分（合并为一张表） */}
+              {selectedTrial.llm_calls && selectedTrial.llm_calls.length > 0 && (
+                <Collapse style={{ marginBottom: '16px' }}>
+                  <Collapse.Panel 
+                    key="llm-calls" 
+                    header={
+                      <Space>
+                        <ThunderboltOutlined />
+                        <span>LLM 调用记录</span>
+                        <Tag>{selectedTrial.llm_calls.length} 次调用</Tag>
+                        <Text type="secondary" style={{ fontSize: '12px' }}>
+                          (总 tokens: {selectedTrial.llm_calls.reduce((sum, c) => sum + (c.total_tokens || 0), 0)})
+                        </Text>
+                        {selectedTrial.node_grades && selectedTrial.node_grades.length > 0 && (
+                          <Tag color="orange">{selectedTrial.node_grades.length} 个节点级评分</Tag>
+                        )}
+                      </Space>
+                    }
+                  >
+                    <Table
+                      dataSource={selectedTrial.llm_calls}
+                      rowKey="id"
+                      size="small"
+                      pagination={false}
+                      columns={[
+                        {
+                          title: '轮次',
+                          dataIndex: 'turn_number',
+                          key: 'turn_number',
+                          width: 60,
+                          render: (n: number) => <Tag color="blue">#{n}</Tag>
+                        },
+                        {
+                          title: '节点类型',
+                          dataIndex: 'node_type_display',
+                          key: 'node_type_display',
+                          width: 140,
+                          render: (text: string) => <Tag>{text}</Tag>
+                        },
+                        {
+                          title: '模型',
+                          dataIndex: 'model_used',
+                          key: 'model_used',
+                          width: 100,
+                          render: (text: string) => <Text type="secondary" style={{ fontSize: '11px' }}>{text?.split('/').pop() || text}</Text>
+                        },
+                        {
+                          title: 'Tokens',
+                          key: 'tokens',
+                          width: 70,
+                          render: (_: any, record: any) => (
+                            <Tooltip title={`输入: ${record.prompt_tokens || '-'} / 输出: ${record.completion_tokens || '-'}`}>
+                              <Text type="secondary" style={{ fontSize: '11px' }}>{record.total_tokens || '-'}</Text>
+                            </Tooltip>
+                          )
+                        },
+                        {
+                          title: '耗时',
+                          dataIndex: 'duration_ms',
+                          key: 'duration_ms',
+                          width: 60,
+                          render: (ms: number) => <Text type="secondary" style={{ fontSize: '11px' }}>{ms ? `${ms}ms` : '-'}</Text>
+                        },
+                        {
+                          title: '节点级评分',
+                          key: 'node_grade',
+                          width: 200,
+                          render: (_: any, record: any) => {
+                            // 通过 llm_call_id 查找对应的节点级评分
+                            const grades = selectedTrial.node_grades?.filter(
+                              (ng: any) => ng.llm_call_id === record.id
+                            ) || [];
+                            
+                            if (grades.length === 0) {
+                              return <Text type="secondary" style={{ fontSize: '11px' }}>-</Text>;
+                            }
+                            
+                            return (
+                              <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                                {grades.map((grade: any) => (
+                                  <Tooltip 
+                                    key={grade.id}
+                                    title={
+                                      <div>
+                                        <div><b>{grade.grader_name_snapshot}</b></div>
+                                        <div style={{ marginTop: '4px' }}>{grade.reason || '无评分理由'}</div>
+                                      </div>
+                                    }
+                                  >
+                                    <Tag 
+                                      color={getScoreColor(grade.score)} 
+                                      style={{ 
+                                        margin: 0, 
+                                        fontSize: '10px',
+                                        maxWidth: '180px',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                    >
+                                      ⭐{grade.score} {grade.grader_name_snapshot?.replace('节点评估-', '')}
+                                    </Tag>
+                                  </Tooltip>
+                                ))}
+                              </Space>
+                            );
+                          }
+                        },
+                        {
+                          title: '详情',
+                          key: 'action',
+                          width: 50,
+                          render: (_: any, record: any) => (
+                            <Popover
+                              title={record.node_type_display}
+                              trigger="click"
+                              placement="left"
+                              content={
+                                <div style={{ maxWidth: '500px', maxHeight: '400px', overflow: 'auto' }}>
+                                  <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>System Prompt</Divider>
+                                  <pre style={{ 
+                                    fontSize: '11px', 
+                                    background: '#f5f5f5', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    maxHeight: '150px',
+                                    overflow: 'auto',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word'
+                                  }}>
+                                    {record.system_prompt?.slice(0, 1000) || '-'}
+                                    {record.system_prompt?.length > 1000 ? '...(截断)' : ''}
+                                  </pre>
+                                  <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>User Message</Divider>
+                                  <pre style={{ 
+                                    fontSize: '11px', 
+                                    background: '#e6f7ff', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    maxHeight: '100px',
+                                    overflow: 'auto',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word'
+                                  }}>
+                                    {record.user_message?.slice(0, 500) || '-'}
+                                    {record.user_message?.length > 500 ? '...(截断)' : ''}
+                                  </pre>
+                                  <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>LLM Output</Divider>
+                                  <pre style={{ 
+                                    fontSize: '11px', 
+                                    background: '#f6ffed', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    maxHeight: '150px',
+                                    overflow: 'auto',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word'
+                                  }}>
+                                    {record.llm_output?.slice(0, 1000) || '-'}
+                                    {record.llm_output?.length > 1000 ? '...(截断)' : ''}
+                                  </pre>
+                                  {/* 🔥 显示该调用的节点级评分详情 */}
+                                  {(() => {
+                                    const grades = selectedTrial.node_grades?.filter(
+                                      (ng: any) => ng.llm_call_id === record.id
+                                    ) || [];
+                                    if (grades.length === 0) return null;
+                                    return (
+                                      <>
+                                        <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>节点级评分</Divider>
+                                        {grades.map((grade: any) => (
+                                          <div key={grade.id} style={{ 
+                                            padding: '8px', 
+                                            background: '#fffbe6', 
+                                            borderRadius: '4px',
+                                            marginBottom: '8px'
+                                          }}>
+                                            <Space>
+                                              <Text strong style={{ fontSize: '12px' }}>{grade.grader_name_snapshot}</Text>
+                                              <Tag color={getScoreColor(grade.score)}>⭐{grade.score}</Tag>
+                                            </Space>
+                                            <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
+                                              {grade.reason || '无评分理由'}
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </>
+                                    );
+                                  })()}
+                                </div>
+                              }
+                            >
+                              <a><EyeOutlined /></a>
+                            </Popover>
+                          )
+                        }
+                      ]}
+                    />
+                  </Collapse.Panel>
+                </Collapse>
+              )}
+
+              {/* 对话历史 */}
+              <Card title="💬 对话历史" size="small">
+                {selectedTrial.messages && selectedTrial.messages.length > 0 ? (
+                  <div style={{ maxHeight: '500px', overflow: 'auto' }}>
+                    {selectedTrial.messages.map((msg: TrialMessage, idx: number) => {
+                      const isAssistant = msg.role === 'assistant';
+                      const tmi = msg.cognitive_state;
+                      const facilitator = msg.facilitator_output;
+                      
+                      // 提取 TMI 分数
+                      const trustScore = tmi?.trust?.score ?? tmi?.trust?.level;
+                      const mindsetScore = tmi?.mindset?.score ?? tmi?.mindset?.level;
+                      const interestScore = tmi?.interest?.score ?? tmi?.interest?.level;
+                      
+                      // 从 facilitator_output 提取当轮的 TMI 更新原因（不是历史累积的）
+                      const tmiUpdate = facilitator?.tmi_behavior_driver?.tmi_update;
+                      const trustReason = tmiUpdate?.trust?.reason || '本轮无变化';
+                      const mindsetReason = tmiUpdate?.mindset?.reason || '本轮无变化';
+                      const interestReason = tmiUpdate?.interest?.reason || '本轮无变化';
+                      
+                      // 信息提取结果
+                      const newInfo = facilitator?.info_extractor?.new_info || [];
+                      
+                      // TMI 详情内容
+                      const tmiDetailContent = isAssistant && tmi ? (
+                        <div style={{ maxWidth: '350px', fontSize: '12px' }}>
+                          <div style={{ marginBottom: '8px' }}>
+                            <b>🔒 Trust（信任度）: {trustScore ?? '-'}/5</b>
+                            <div style={{ color: '#666', marginTop: '4px' }}>
+                              {trustReason}
+                            </div>
+                          </div>
+                          <Divider style={{ margin: '8px 0' }} />
+                          <div style={{ marginBottom: '8px' }}>
+                            <b>💭 Mindset（心态）: {mindsetScore ?? '-'}/5</b>
+                            <div style={{ color: '#666', marginTop: '4px' }}>
+                              {mindsetReason}
+                            </div>
+                          </div>
+                          <Divider style={{ margin: '8px 0' }} />
+                          <div style={{ marginBottom: '8px' }}>
+                            <b>⭐ Interest（意愿）: {interestScore ?? '-'}/5</b>
+                            <div style={{ color: '#666', marginTop: '4px' }}>
+                              {interestReason}
+                            </div>
+                          </div>
+                          {newInfo.length > 0 && (
+                            <>
+                              <Divider style={{ margin: '8px 0' }} />
+                              <div>
+                                <b>📝 本轮提取的新信息:</b>
+                                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                                  {newInfo.map((info: string, i: number) => (
+                                    <li key={i} style={{ color: '#666' }}>{info}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ) : null;
+
+                      return (
+                        <div 
+                          key={msg.id || idx} 
+                          style={{ 
+                            marginBottom: '16px',
+                            padding: '12px',
+                            background: isAssistant ? '#f6f8fa' : '#fff',
+                            borderRadius: '8px',
+                            border: '1px solid #e8e8e8',
+                            display: 'flex',
+                            gap: '12px'
+                          }}
+                        >
+                          {/* 消息主体 */}
+                          <div style={{ flex: 1 }}>
+                            <Space style={{ marginBottom: '8px' }}>
+                              {isAssistant ? (
+                                <Tag icon={<RobotOutlined />} color="blue">AI 下属</Tag>
+                              ) : msg.role === 'user' || msg.role === 'simulator' ? (
+                                <Tag icon={<UserOutlined />} color="green">领导 (Simulator)</Tag>
+                              ) : (
+                                <Tag color="default">{msg.role}</Tag>
+                              )}
+                            </Space>
+                            <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                              {msg.content}
+                            </Paragraph>
+                          </div>
+                          
+                          {/* TMI 状态侧边栏（仅 AI 下属消息） */}
+                          {isAssistant && tmi && (trustScore || mindsetScore || interestScore) && (
+                            <div style={{ 
+                              minWidth: '90px',
+                              borderLeft: '1px solid #e8e8e8',
+                              paddingLeft: '12px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px'
+                            }}>
+                              <Popover 
+                                content={tmiDetailContent} 
+                                title="📊 TMI 状态详情"
+                                trigger="click"
+                                placement="left"
+                              >
+                                <div style={{ cursor: 'pointer' }}>
+                                  <Tooltip title="Trust（信任度）">
+                                    <Tag 
+                                      color={trustScore && trustScore >= 4 ? 'success' : trustScore && trustScore <= 2 ? 'error' : 'default'}
+                                      style={{ marginBottom: '2px', fontSize: '11px' }}
+                                    >
+                                      🔒 T: {trustScore ?? '-'}
+                                    </Tag>
+                                  </Tooltip>
+                                  <Tooltip title="Mindset（心态）">
+                                    <Tag 
+                                      color={mindsetScore && mindsetScore >= 4 ? 'success' : mindsetScore && mindsetScore <= 2 ? 'error' : 'default'}
+                                      style={{ marginBottom: '2px', fontSize: '11px' }}
+                                    >
+                                      💭 M: {mindsetScore ?? '-'}
+                                    </Tag>
+                                  </Tooltip>
+                                  <Tooltip title="Interest（意愿）">
+                                    <Tag 
+                                      color={interestScore && interestScore >= 4 ? 'success' : interestScore && interestScore <= 2 ? 'error' : 'default'}
+                                      style={{ fontSize: '11px' }}
+                                    >
+                                      ⭐ I: {interestScore ?? '-'}
+                                    </Tag>
+                                  </Tooltip>
+                                  <div style={{ 
+                                    fontSize: '10px', 
+                                    color: '#1890ff', 
+                                    marginTop: '4px',
+                                    textAlign: 'center'
+                                  }}>
+                                    <InfoCircleOutlined /> 点击详情
+                                  </div>
+                                </div>
+                              </Popover>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Text type="secondary">暂无对话记录</Text>
+                )}
+              </Card>
+            </div>
+          )}
+        </Spin>
+      </Modal>
+
+      {/* 🔥 智能诊断结果弹窗 */}
+      <Modal
+        title={
+          <Space>
+            <BulbOutlined style={{ color: '#722ed1' }} />
+            <span>智能诊断报告</span>
+            <Tag color="purple">AI 分析</Tag>
+          </Space>
+        }
+        open={diagnosisModalVisible}
+        onCancel={() => {
+          setDiagnosisModalVisible(false);
+          setDiagnosisResult(null);
+        }}
+        footer={[
+          <Button key="close" onClick={() => setDiagnosisModalVisible(false)}>
+            关闭
+          </Button>
+        ]}
+        width={700}
+      >
+        {diagnosisResult && (
+          <div>
+            {/* 问题概要 */}
+            <Alert
+              message="问题概要"
+              description={diagnosisResult.problem_summary}
+              type="error"
+              showIcon
+              style={{ marginBottom: '16px' }}
+            />
+
+            {/* 根本原因 */}
+            <Card 
+              title="🔍 根本原因分析" 
+              size="small" 
+              style={{ marginBottom: '16px' }}
+            >
+              <Paragraph style={{ margin: 0 }}>
+                {diagnosisResult.root_cause}
+              </Paragraph>
+            </Card>
+
+            {/* 问题定位 */}
+            <Row gutter={16} style={{ marginBottom: '16px' }}>
+              <Col span={12}>
+                <Card title="📍 问题轮次" size="small">
+                  {diagnosisResult.problematic_turns.length > 0 ? (
+                    <Space wrap>
+                      {diagnosisResult.problematic_turns.map(turn => (
+                        <Tag key={turn} color="red">第 {turn} 轮</Tag>
+                      ))}
+                    </Space>
+                  ) : (
+                    <Text type="secondary">无法确定具体轮次</Text>
+                  )}
+                </Card>
+              </Col>
+              <Col span={12}>
+                <Card title="🔧 问题节点" size="small">
+                  {diagnosisResult.problematic_nodes.length > 0 ? (
+                    <Space wrap>
+                      {diagnosisResult.problematic_nodes.map(node => (
+                        <Tag key={node} color="orange">{node}</Tag>
+                      ))}
+                    </Space>
+                  ) : (
+                    <Text type="secondary">无法确定具体节点</Text>
+                  )}
+                </Card>
+              </Col>
+            </Row>
+
+            {/* 改进建议 */}
+            <Card 
+              title="💡 改进建议" 
+              size="small" 
+              style={{ marginBottom: '16px' }}
+            >
+              {diagnosisResult.suggestions.length > 0 ? (
+                <List
+                  size="small"
+                  dataSource={diagnosisResult.suggestions}
+                  renderItem={(item, index) => (
+                    <List.Item>
+                      <Space>
+                        <Tag color="blue">{index + 1}</Tag>
+                        <Text>{item}</Text>
+                      </Space>
+                    </List.Item>
+                  )}
+                />
+              ) : (
+                <Text type="secondary">暂无具体建议</Text>
+              )}
+            </Card>
+
+            {/* 证据依据 */}
+            {diagnosisResult.evidence && (
+              <Card title="📋 证据依据" size="small" style={{ marginBottom: '16px' }}>
+                <Paragraph 
+                  type="secondary" 
+                  style={{ margin: 0, fontSize: '12px' }}
+                  ellipsis={{ rows: 5, expandable: true, symbol: '展开' }}
+                >
+                  {diagnosisResult.evidence}
+                </Paragraph>
+              </Card>
+            )}
+
+            {/* 🔥 LLM 原始输入输出 */}
+            <Collapse ghost>
+              <Collapse.Panel 
+                header={
+                  <Space>
+                    <ThunderboltOutlined />
+                    <Text type="secondary">查看 LLM 原始调用</Text>
+                  </Space>
+                } 
+                key="llm-raw"
+              >
+                <Card title="System Prompt" size="small" style={{ marginBottom: '8px' }}>
+                  <pre style={{ 
+                    fontSize: '11px', 
+                    background: '#f5f5f5', 
+                    padding: '8px', 
+                    borderRadius: '4px',
+                    maxHeight: '200px',
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    margin: 0
+                  }}>
+                    {diagnosisResult.llm_input?.system_prompt || '-'}
+                  </pre>
+                </Card>
+                <Card title="User Message（诊断输入）" size="small" style={{ marginBottom: '8px' }}>
+                  <pre style={{ 
+                    fontSize: '11px', 
+                    background: '#e6f7ff', 
+                    padding: '8px', 
+                    borderRadius: '4px',
+                    maxHeight: '300px',
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    margin: 0
+                  }}>
+                    {diagnosisResult.llm_input?.user_message || '-'}
+                  </pre>
+                </Card>
+                <Card title="LLM Output（原始输出）" size="small">
+                  <pre style={{ 
+                    fontSize: '11px', 
+                    background: '#f6ffed', 
+                    padding: '8px', 
+                    borderRadius: '4px',
+                    maxHeight: '300px',
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    margin: 0
+                  }}>
+                    {diagnosisResult.llm_output || '-'}
+                  </pre>
+                </Card>
+              </Collapse.Panel>
+            </Collapse>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+export default RunDetail;

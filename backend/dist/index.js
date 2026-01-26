@@ -28,6 +28,8 @@ const maConversationRoutes_1 = require("./routes/maConversationRoutes");
 const maTestScenarioRoutes_1 = require("./routes/maTestScenarioRoutes");
 const manasimRoutes_1 = __importDefault(require("./routes/manasimRoutes"));
 const manasimCapabilityRoutes_1 = __importDefault(require("./routes/manasimCapabilityRoutes"));
+const manasimSimulatorRoutes_1 = __importDefault(require("./routes/manasimSimulatorRoutes"));
+const manasimEvalRoutes_1 = __importDefault(require("./routes/manasimEvalRoutes"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const PORT = Number(process.env['PORT']) || 3001;
@@ -67,6 +69,8 @@ app.use('/api/ma/conversations', maConversationRoutes_1.maConversationRoutes);
 app.use('/api/ma/scenarios', maTestScenarioRoutes_1.maTestScenarioRoutes);
 app.use('/api/manasim', manasimRoutes_1.default);
 app.use('/api/manasim/capabilities', manasimCapabilityRoutes_1.default);
+app.use('/api/manasim/simulators', manasimSimulatorRoutes_1.default);
+app.use('/api/manasim-eval', manasimEvalRoutes_1.default);
 app.use(errorHandler_1.errorHandler);
 app.use('*', (_req, res) => {
     res.status(404).json({

@@ -13,6 +13,7 @@ import { db } from '../models/database';
 import { manasimScenarioService } from './manasimScenarioService';
 import { manasimFacilitatorService } from './manasimFacilitatorService';
 import { manasimManagerService } from './manasimManagerService';
+import { manasimIntentService } from './manasimIntentService';
 import { systemSettingsService } from './systemSettingsService';
 import { auditService } from './auditService';
 import {
@@ -41,10 +42,14 @@ import {
 class ManasimConversationService {
   /**
    * 创建对话
+   * @param scenarioId 场景 ID
+   * @param name 对话名称
+   * @param isEval 是否为 Eval 产生的对话（不显示在主界面）
    */
   async createConversation(
     scenarioId: string,
-    name?: string
+    name?: string,
+    isEval: boolean = false
   ): Promise<{ conversationId: string; firstMessage: string }> {
     // 获取场景和陪练角色
     const { scenario, partner } = await manasimScenarioService.getScenarioById(scenarioId);
@@ -78,13 +83,14 @@ class ManasimConversationService {
 
     await db.run(
       `INSERT INTO manasim_conversations 
-       (id, name, scenario_id, cognitive_state, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       (id, name, scenario_id, cognitive_state, is_eval, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         conversationId,
         conversationName,
         scenarioId,
         JSON.stringify(initialState),
+        isEval ? 1 : 0,
         now,
         now
       ]
@@ -129,11 +135,11 @@ class ManasimConversationService {
   }
 
   /**
-   * 获取所有对话列表
+   * 获取所有对话列表（不包含 Eval 产生的对话）
    */
   async getAllConversations(): Promise<ManasimConversation[]> {
     const rows = await db.all<ManasimConversationRow>(
-      'SELECT * FROM manasim_conversations ORDER BY updated_at DESC'
+      'SELECT * FROM manasim_conversations WHERE is_eval = 0 OR is_eval IS NULL ORDER BY updated_at DESC'
     );
     return rows.map(this.mapRowToConversation);
   }
@@ -485,6 +491,7 @@ class ManasimConversationService {
       cognitive_state: cognitiveState,
       is_simulator_mode: row.is_simulator_mode === 1,
       simulator_id: row.simulator_id,
+      is_eval: row.is_eval === 1,
       created_at: new Date(row.created_at),
       updated_at: new Date(row.updated_at)
     };
@@ -1188,9 +1195,10 @@ class ManasimConversationService {
     userMessage: string,
     model: string | undefined,
     historyInfo: string[] = [],  // 前端传入的累积信息
-    skipSaveUserMessage: boolean = false  // Simulator 模式下跳过保存（已由 saveSimulatorMessage 保存）
+    skipSaveUserMessage: boolean = false,  // Simulator 模式下跳过保存（已由 saveSimulatorMessage 保存）
+    promptLanguage: string = 'zh'  // 提示词语言：zh | en
   ): AsyncGenerator<{
-    type: 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
+    type: 'intent_classified' | 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
     content?: string;
     facilitator_output?: any;
     updated_tmi_state?: any;
@@ -1198,6 +1206,9 @@ class ManasimConversationService {
     model_used?: string;
     message?: string;
     user_message_id?: string;  // 🔥 用于前端触发点评
+    // 意图分类相关
+    intent_classification?: 'normal' | 'abnormal' | 'ending';
+    intent_reason?: string;
   }> {
     console.log('🚀 [ManaSim V3 Stream] 开始流式处理回复');
 
@@ -1210,10 +1221,55 @@ class ManasimConversationService {
         throw new Error('场景没有配置陪练角色');
       }
 
+      // 🔍 1.5 意图分类：判定用户发言是否正常（Simulator 模式跳过）
+      if (!skipSaveUserMessage) {
+        const existingHistory = this.formatDialogHistory(messages);
+        const actualModel = model || await systemSettingsService.getDefaultModel();
+        
+        try {
+          const intentResult = await manasimIntentService.classifyIntent(
+            userMessage,
+            existingHistory,
+            scenario?.background || '',
+            actualModel,
+            conversationId
+          );
+          
+          console.log(`🔍 [ManaSim V3 Stream] 意图分类结果: ${intentResult.classification}`);
+          
+          // yield 意图分类事件（无论结果如何都发送，让前端知道判定结果）
+          yield {
+            type: 'intent_classified',
+            intent_classification: intentResult.classification,
+            intent_reason: intentResult.reason
+          };
+          
+          // 如果是 ending，终止对话
+          if (intentResult.classification === 'ending') {
+            console.log('🛑 [ManaSim V3 Stream] 检测到结束信号，终止对话');
+            yield {
+              type: 'done',
+              intent_classification: 'ending',
+              intent_reason: intentResult.reason,
+              message: '对话已结束'
+            };
+            return;
+          }
+          
+          // 如果是 abnormal，记录但继续（前端会显示警告）
+          if (intentResult.classification === 'abnormal') {
+            console.log('⚠️ [ManaSim V3 Stream] 检测到异常发言，继续处理但已标记');
+          }
+        } catch (intentError) {
+          console.error('[ManaSim V3 Stream] 意图分类失败，默认继续:', intentError);
+          // 意图分类失败不阻塞对话
+        }
+      }
+
       // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程
       if (scenario?.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
         console.log('📊 [ManaSim V3 Stream] 检测到数值式 TMI 模式，切换到数值式流程');
-        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner, skipSaveUserMessage);
+        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner, skipSaveUserMessage, promptLanguage);
         return;
       }
 
@@ -1476,9 +1532,10 @@ class ManasimConversationService {
     messages: ManasimMessage[],
     scenario: any,
     partner: any,
-    skipSaveUserMessage: boolean = false  // Simulator 模式下跳过保存
+    skipSaveUserMessage: boolean = false,  // Simulator 模式下跳过保存
+    _promptLanguage: string = 'zh'  // 提示词语言：zh | en（预留，后续用于多语言提示词）
   ): AsyncGenerator<{
-    type: 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
+    type: 'intent_classified' | 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
     content?: string;
     facilitator_output?: any;
     updated_tmi_state?: any;
@@ -1486,8 +1543,12 @@ class ManasimConversationService {
     model_used?: string;
     message?: string;
     user_message_id?: string;  // 🔥 用于前端触发点评
+    // 意图分类相关
+    intent_classification?: 'normal' | 'abnormal' | 'ending';
+    intent_reason?: string;
   }> {
     console.log('📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理');
+    // TODO: 后续使用 _promptLanguage 获取对应语言的提示词
 
     try {
       // 1. 保存用户消息（Simulator 模式下跳过）
@@ -1640,11 +1701,19 @@ class ManasimConversationService {
         tmi_mode: 'numeric' as const
       };
 
+      // 构建 facilitator_output 用于保存（包含当轮 TMI 更新信息）
+      const facilitatorOutputForSave = {
+        tmi_behavior_driver: numericFacilitatorResult.output,
+        info_extractor: { new_info: infoExtractorResult.new_info || [] },
+        timing: { total_ms: facilitatorMs }
+      };
+
       await this.saveMessage(
         conversationId,
         'assistant',
         fullContent,
-        newFormatState as any
+        newFormatState as any,
+        facilitatorOutputForSave  // 🔥 传递 facilitator_output
       );
 
       // 10. 更新对话状态

@@ -652,3 +652,20 @@ export interface ManasimMessageComment {
   created_at: string;
   updated_at: string;
 }
+
+// ============================================================================
+// 意图分类类型
+// ============================================================================
+
+/**
+ * 意图分类结果
+ */
+export type IntentClassification = 'normal' | 'abnormal' | 'ending';
+
+/**
+ * 意图分类结果详情
+ */
+export interface IntentClassificationResult {
+  classification: IntentClassification;
+  reason: string;
+}

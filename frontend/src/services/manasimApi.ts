@@ -33,6 +33,25 @@ import {
   // 消息点评类型
   ManasimMessageComment
 } from '../types/manasim';
+import type {
+  ManasimEvalGrader,
+  ManasimEvalDefinition,
+  ManasimEvalDefinitionWithTasks,
+  ManasimEvalTask,
+  ManasimEvalRun,
+  ManasimEvalRunWithTrials,
+  ManasimEvalTrialWithGrades,
+  ManasimEvalTrialDetail,
+  RunProgress,
+  CreateGraderRequest,
+  UpdateGraderRequest,
+  CreateEvalRequest,
+  UpdateEvalRequest,
+  DiagnosisResult,
+  CreateTaskRequest,
+  UpdateTaskRequest,
+  ImportEvalRequest
+} from '../types/manasimEval';
 
 // 动态获取 API 地址（每次调用时计算，确保使用当前 hostname）
 const getApiBase = () => {
@@ -240,11 +259,14 @@ export const conversationApi = {
     conversationId: string,
     data: { content: string; model?: string; history_info?: string[] }
   ): AsyncGenerator<{ 
-    type: 'facilitator_done' | 'chunk' | 'done' | 'error'; 
+    type: 'intent_classified' | 'facilitator_done' | 'chunk' | 'done' | 'error'; 
     content?: string; 
     facilitator_output?: any;
     updated_tmi_state?: any;
     message?: string;
+    // 意图分类相关
+    intent_classification?: 'normal' | 'abnormal' | 'ending';
+    intent_reason?: string;
     [key: string]: any 
   }> {
     const response = await fetch(
@@ -328,12 +350,15 @@ export const conversationApi = {
       };
     }
   ): AsyncGenerator<{ 
-    type: 'facilitator_done' | 'text' | 'chunk' | 'audio' | 'manasim_done' | 'error'; 
+    type: 'intent_classified' | 'facilitator_done' | 'text' | 'chunk' | 'audio' | 'manasim_done' | 'error'; 
     content?: string;
     data?: string; // base64 audio for 'audio' type
     facilitator_output?: any;
     updated_tmi_state?: any;
     message?: string;
+    // 意图分类相关
+    intent_classification?: 'normal' | 'abnormal' | 'ending';
+    intent_reason?: string;
     [key: string]: any 
   }> {
     const response = await fetch(
@@ -827,6 +852,219 @@ export const commentApi = {
     ),
 };
 
+// ============================================================================
+// ManaSim Eval API（评估系统）
+// ============================================================================
+
+// 创建独立的 eval API 实例
+const evalApi = axios.create({
+  headers: {
+    'Content-Type': 'application/json'
+  },
+  timeout: 60000 // Eval 执行可能需要更长时间
+});
+
+// 请求拦截器 - 动态设置 baseURL
+evalApi.interceptors.request.use(
+  (config) => {
+    const baseURL = `${getApiBase()}/api/manasim-eval`;
+    config.baseURL = baseURL;
+    console.log('[ManaSim Eval API] 请求:', config.method?.toUpperCase(), baseURL + config.url);
+    return config;
+  },
+  (error) => {
+    console.error('[ManaSim Eval API] 请求错误:', error);
+    return Promise.reject(error);
+  }
+);
+
+// 响应拦截器
+evalApi.interceptors.response.use(
+  (response) => {
+    console.log('[ManaSim Eval API] 响应:', response.status, response.config.url);
+    return response;
+  },
+  (error) => {
+    console.error('[ManaSim Eval API] 响应错误:', error.response?.status, error.message);
+    return Promise.reject(error);
+  }
+);
+
+export const manasimEvalApi = {
+  // ----- Grader API -----
+  graders: {
+    /** 获取所有 Grader */
+    getAll: () =>
+      evalApi.get<{ success: boolean; data: ManasimEvalGrader[] }>('/graders'),
+
+    /** 获取所有启用的 Grader */
+    getActive: () =>
+      evalApi.get<{ success: boolean; data: ManasimEvalGrader[] }>('/graders/active'),
+
+    /** 获取单个 Grader */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalGrader }>(`/graders/${id}`),
+
+    /** 创建 Grader */
+    create: (data: CreateGraderRequest) =>
+      evalApi.post<{ success: boolean; data: ManasimEvalGrader }>('/graders', data),
+
+    /** 更新 Grader */
+    update: (id: string, data: UpdateGraderRequest) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalGrader }>(`/graders/${id}`, data),
+
+    /** 删除 Grader */
+    delete: (id: string) =>
+      evalApi.delete<{ success: boolean; message: string }>(`/graders/${id}`),
+
+    /** 添加预置 Grader */
+    addPresets: () =>
+      evalApi.post<{ success: boolean; message: string; added_count: number }>('/graders/add-presets'),
+
+    /** 获取预置模板列表 */
+    getPresets: () =>
+      evalApi.get<{ success: boolean; data: Array<{ name: string; description: string; prompt_template: string }> }>('/graders/presets')
+  },
+
+  // ----- Eval 定义 API -----
+  definitions: {
+    /** 获取所有 Eval 定义 */
+    getAll: () =>
+      evalApi.get<{ success: boolean; data: ManasimEvalDefinition[] }>('/definitions'),
+
+    /** 获取单个 Eval 定义（含 Tasks） */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalDefinitionWithTasks }>(`/definitions/${id}`),
+
+    /** 创建 Eval 定义 */
+    create: (data: CreateEvalRequest) =>
+      evalApi.post<{ success: boolean; data: ManasimEvalDefinition }>('/definitions', data),
+
+    /** 更新 Eval 定义 */
+    update: (id: string, data: UpdateEvalRequest) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalDefinition }>(`/definitions/${id}`, data),
+
+    /** 删除 Eval 定义 */
+    delete: (id: string) =>
+      evalApi.delete<{ success: boolean; message: string }>(`/definitions/${id}`),
+
+    /** 执行 Eval */
+    run: (id: string) =>
+      evalApi.post<{ success: boolean; data: ManasimEvalRun; message: string }>(`/definitions/${id}/run`),
+
+    /** 导出 Eval 定义 */
+    export: (id: string) =>
+      evalApi.get<string>(`/definitions/${id}/export`, { responseType: 'text' }),
+
+    /** 导入 Eval 定义 */
+    import: (data: ImportEvalRequest) =>
+      evalApi.post<{ success: boolean; data: ManasimEvalDefinitionWithTasks; message: string }>('/definitions/import', data),
+
+    // ----- Eval 级 Grader (Phase 2) -----
+    
+    /** 获取 Eval 级 Grader 列表 */
+    getGraders: (evalId: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalGrader[] }>(`/definitions/${evalId}/graders`),
+
+    /** 设置 Eval 级 Grader（替换现有） */
+    setGraders: (evalId: string, graderIds: string[]) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalGrader[] }>(`/definitions/${evalId}/graders`, { grader_ids: graderIds }),
+
+    /** 添加单个 Grader 到 Eval */
+    addGrader: (evalId: string, graderId: string) =>
+      evalApi.post<{ success: boolean; message: string }>(`/definitions/${evalId}/graders/${graderId}`),
+
+    /** 从 Eval 移除 Grader */
+    removeGrader: (evalId: string, graderId: string) =>
+      evalApi.delete<{ success: boolean; message: string }>(`/definitions/${evalId}/graders/${graderId}`)
+  },
+
+  // ----- Task API -----
+  tasks: {
+    /** 获取单个 Task（含 Graders） */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalTask }>(`/tasks/${id}`),
+
+    /** 创建 Task */
+    create: (evalId: string, data: CreateTaskRequest) =>
+      evalApi.post<{ success: boolean; data: ManasimEvalTask }>(`/definitions/${evalId}/tasks`, data),
+
+    /** 更新 Task */
+    update: (id: string, data: UpdateTaskRequest) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalTask }>(`/tasks/${id}`, data),
+
+    /** 删除 Task */
+    delete: (id: string) =>
+      evalApi.delete<{ success: boolean; message: string }>(`/tasks/${id}`),
+
+    /** 更新 Task 的 Graders */
+    setGraders: (taskId: string, graderIds: string[]) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalTask }>(`/tasks/${taskId}/graders`, { grader_ids: graderIds }),
+
+    // Phase 3: 节点级 Grader
+    /** 获取 Task 的节点级 Grader 配置 */
+    getNodeGraders: (taskId: string) =>
+      evalApi.get<{ success: boolean; data: Array<{ grader: ManasimEvalGrader; node_type: string }> }>(`/tasks/${taskId}/node-graders`),
+
+    /** 设置 Task 的节点级 Grader */
+    setNodeGraders: (taskId: string, nodeGraders: Array<{ grader_id: string; node_type: string }>) =>
+      evalApi.put<{ success: boolean; data: Array<{ grader: ManasimEvalGrader; node_type: string }> }>(`/tasks/${taskId}/node-graders`, { node_graders: nodeGraders })
+  },
+
+  // ----- Run API -----
+  runs: {
+    /** 获取所有执行记录 */
+    getAll: () =>
+      evalApi.get<{ success: boolean; data: ManasimEvalRun[] }>('/runs'),
+
+    /** 获取执行详情（含 Trials 和 Grades） */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalRunWithTrials }>(`/runs/${id}`),
+
+    /** 获取执行进度（轮询用） */
+    getProgress: (id: string) =>
+      evalApi.get<{ success: boolean; data: RunProgress }>(`/runs/${id}/progress`),
+
+    /** 导出执行报告（JSON） */
+    exportJSON: (id: string) =>
+      evalApi.get<string>(`/runs/${id}/export?format=json`, { responseType: 'text' }),
+
+    /** 导出执行报告（CSV） */
+    exportCSV: (id: string) =>
+      evalApi.get<string>(`/runs/${id}/export?format=csv`, { responseType: 'text' }),
+
+    /** 🔥 删除执行记录 */
+    delete: (id: string) =>
+      evalApi.delete<{ success: boolean; message: string }>(`/runs/${id}`),
+
+    /** 🔥 停止执行 */
+    stop: (id: string) =>
+      evalApi.post<{ success: boolean; message: string }>(`/runs/${id}/stop`)
+  },
+
+  // ----- Trial API -----
+  trials: {
+    /** 获取 Trial 详情（含对话历史和评分） */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalTrialDetail }>(`/trials/${id}`)
+  },
+
+  // ----- 🔥 智能诊断 API -----
+  diagnosis: {
+    /** 对 Trial 进行智能诊断 */
+    diagnose: (trialId: string, gradeId?: string) =>
+      evalApi.post<{ success: boolean; data: DiagnosisResult }>('/diagnose', { trial_id: trialId, grade_id: gradeId }),
+    
+    /** 获取 Trial 的所有历史诊断报告 */
+    getByTrialId: (trialId: string) =>
+      evalApi.get<{ success: boolean; data: DiagnosisResult[] }>(`/diagnose/trial/${trialId}`),
+    
+    /** 获取单个诊断报告 */
+    getById: (id: string) =>
+      evalApi.get<{ success: boolean; data: DiagnosisResult }>(`/diagnose/${id}`)
+  }
+};
+
 // 导出统一的 API 对象
 export const manasimApi = {
   scenarios: scenarioApi,
@@ -837,6 +1075,7 @@ export const manasimApi = {
   simulators: simulatorApi,
   scenarioEvals: scenarioEvalApi,
   comments: commentApi,
+  eval: manasimEvalApi
 };
 
 

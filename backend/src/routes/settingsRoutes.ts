@@ -22,6 +22,7 @@ router.get('/', async (_req, res) => {
       process_overview_model: row.process_overview_model,
       active_ma_variant: (row.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row.active_ma_language || 'zh') as 'zh' | 'en',
+      active_manasim_language: (row.active_manasim_language || 'zh') as 'zh' | 'en',
       updated_at: new Date(row.updated_at)
     };
 
@@ -79,6 +80,11 @@ router.put('/', async (req, res) => {
       values.push(updates.active_ma_language);
     }
 
+    if (updates.active_manasim_language !== undefined) {
+      updateFields.push('active_manasim_language = ?');
+      values.push(updates.active_manasim_language);
+    }
+
     if (updateFields.length === 0) {
       return res.status(400).json({ message: '没有需要更新的字段' });
     }
@@ -102,6 +108,7 @@ router.put('/', async (req, res) => {
       process_overview_model: row!.process_overview_model,
       active_ma_variant: (row!.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row!.active_ma_language || 'zh') as 'zh' | 'en',
+      active_manasim_language: (row!.active_manasim_language || 'zh') as 'zh' | 'en',
       updated_at: new Date(row!.updated_at)
     };
 

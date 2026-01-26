@@ -2469,6 +2469,10 @@ const PromptManagement: React.FC = () => {
   const textAreaRef = useRef<any>(null);
   const cursorPosRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });  // 记住光标位置
   const scrollPosRef = useRef<number>(0);  // 记住滚动位置
+  
+  // 语言切换相关状态
+  const [activeLanguage, setActiveLanguage] = useState<'zh' | 'en'>('zh');
+  const [languageLoading, setLanguageLoading] = useState(false);
 
   // 从模板内容中提取已使用的变量
   const getUsedVariables = (template: string): Set<string> => {
@@ -2484,11 +2488,30 @@ const PromptManagement: React.FC = () => {
   // 当前模板中已使用的变量
   const usedVariables = getUsedVariables(templateContent);
 
+  // 加载系统设置（获取当前语言）
+  const loadSettings = async () => {
+    try {
+      const hostname = window.location.hostname;
+      const response = await fetch(`http://${hostname}:3001/api/settings`);
+      const result = await response.json();
+      if (result.data?.active_manasim_language) {
+        setActiveLanguage(result.data.active_manasim_language);
+      }
+    } catch (error) {
+      console.error('加载语言设置失败:', error);
+    }
+  };
+
   const loadPrompts = async () => {
     try {
       setLoading(true);
       const response = await manasimApi.prompts.getAll();
-      setPrompts(response.data?.data || []);
+      const allPrompts = response.data?.data || [];
+      // 根据当前语言过滤提示词
+      const filteredPrompts = allPrompts.filter((p: any) => 
+        (p.language || 'zh') === activeLanguage
+      );
+      setPrompts(filteredPrompts);
     } catch (error) {
       message.error('加载提示词列表失败');
     } finally {
@@ -2496,9 +2519,33 @@ const PromptManagement: React.FC = () => {
     }
   };
 
+  // 切换语言
+  const handleLanguageChange = async (checked: boolean) => {
+    const newLanguage = checked ? 'en' : 'zh';
+    setLanguageLoading(true);
+    try {
+      const hostname = window.location.hostname;
+      await fetch(`http://${hostname}:3001/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active_manasim_language: newLanguage })
+      });
+      setActiveLanguage(newLanguage);
+      message.success(`已切换到${newLanguage === 'zh' ? '中文' : 'English'}提示词`);
+    } catch (error) {
+      message.error('切换语言失败');
+    } finally {
+      setLanguageLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
   useEffect(() => {
     loadPrompts();
-  }, []);
+  }, [activeLanguage]);
 
   // 导出所有提示词
   const handleExportPrompts = async () => {
@@ -2748,9 +2795,29 @@ const PromptManagement: React.FC = () => {
   return (
     <>
       <Card 
-        title="提示词管理"
-        extra={
+        title={
           <Space>
+            <span>提示词管理</span>
+            <Tag color={activeLanguage === 'zh' ? 'blue' : 'green'}>
+              {activeLanguage === 'zh' ? '中文' : 'English'}
+            </Tag>
+          </Space>
+        }
+        extra={
+          <Space size="middle">
+            {/* 语言切换 Toggle */}
+            <Space>
+              <span style={{ color: activeLanguage === 'zh' ? '#1890ff' : '#999' }}>中文</span>
+              <Switch
+                checked={activeLanguage === 'en'}
+                onChange={handleLanguageChange}
+                loading={languageLoading}
+                checkedChildren="EN"
+                unCheckedChildren="中"
+              />
+              <span style={{ color: activeLanguage === 'en' ? '#52c41a' : '#999' }}>English</span>
+            </Space>
+            <div style={{ width: 1, height: 24, background: '#e8e8e8' }} />
             <Button icon={<DownloadOutlined />} onClick={handleExportPrompts}>
               导出
             </Button>
@@ -2764,6 +2831,17 @@ const PromptManagement: React.FC = () => {
           </Space>
         }
       >
+        {prompts.length === 0 && !loading && (
+          <Alert 
+            message={activeLanguage === 'en' 
+              ? "No English prompts found. Please add English versions of the prompts." 
+              : "暂无提示词数据"
+            }
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+          />
+        )}
         <Table
           dataSource={prompts}
           columns={columns}

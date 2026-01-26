@@ -1,0 +1,503 @@
+/**
+ * ManaSim Eval 智能诊断服务
+ * 
+ * 功能：
+ * - 对低分 Trial 进行自动化问题诊断
+ * - 分析 TMI 状态更新和下属回复节点的问题
+ * - 给出改进建议
+ */
+
+import { db } from '../models/database';
+import { openaiService } from './openaiService';
+import { manasimEvalRunnerService } from './manasimEvalRunnerService';
+import { v4 as uuidv4 } from 'uuid';
+
+// 诊断结果结构
+export interface DiagnosisResult {
+  id?: string;                  // 诊断报告 ID
+  trial_id?: string;            // 关联的 Trial ID
+  grade_id?: string;            // 关联的 Grade ID
+  problem_summary: string;      // 问题概要
+  root_cause: string;           // 根本原因分析
+  problematic_turns: number[];  // 问题轮次
+  problematic_nodes: string[];  // 问题节点类型
+  suggestions: string[];        // 改进建议
+  evidence: string;             // 证据/依据
+  raw_analysis?: string;        // 原始分析文本
+  // 🔥 LLM 调用原始输入输出
+  llm_input: {
+    system_prompt: string;
+    user_message: string;
+  };
+  llm_output: string;
+  model_used?: string;          // 使用的模型
+  created_at?: string;          // 创建时间
+}
+
+class ManasimEvalDiagnosisService {
+  
+  /**
+   * 对 Trial 进行智能诊断
+   */
+  async diagnose(trialId: string, gradeId?: string): Promise<DiagnosisResult> {
+    console.log(`[Diagnosis] 开始诊断 Trial: ${trialId}, Grade: ${gradeId || '全部'}`);
+    
+    // 1. 获取 Trial 完整信息
+    const trialData = await manasimEvalRunnerService.getTrialWithConversation(trialId);
+    if (!trialData) {
+      throw new Error(`Trial ${trialId} 不存在`);
+    }
+
+    // 2. 获取 Task 和场景信息
+    const task = await this.getTaskInfo(trialData.task_id);
+    if (!task) {
+      throw new Error(`Task ${trialData.task_id} 不存在`);
+    }
+
+    // 3. 获取特定 Grade 的扣分信息（如果指定）
+    let gradeInfo = null;
+    if (gradeId) {
+      gradeInfo = trialData.grades?.find((g: any) => g.id === gradeId);
+    } else {
+      // 找到分数最低的 Grade
+      gradeInfo = trialData.grades?.reduce((lowest: any, g: any) => 
+        (!lowest || g.score < lowest.score) ? g : lowest, null);
+    }
+
+    // 4. 提取 TMI 状态轨迹
+    const tmiTrajectory = this.extractTMITrajectory(trialData.messages);
+
+    // 5. 提取关键 LLM 节点输出
+    const keyNodeOutputs = this.extractKeyNodeOutputs(trialData.llm_calls);
+
+    // 6. 从数据库获取诊断提示词
+    const systemPrompt = await this.getDiagnosisSystemPromptFromDB();
+
+    // 7. 构造诊断用户消息
+    const userMessage = this.buildDiagnosisPrompt({
+      scenario: task.scenario,
+      simulator: task.simulator,
+      gradeInfo,
+      messages: trialData.messages,
+      tmiTrajectory,
+      keyNodeOutputs,
+      nodeGrades: trialData.node_grades
+    });
+
+    // 8. 调用 LLM 进行诊断
+    console.log('[Diagnosis] 调用 LLM 进行分析...');
+    const model = 'gpt-4o';  // 使用较强的模型进行诊断
+    const client = openaiService.getClient(model);
+    const completion = await client.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage }
+      ],
+      temperature: 0.3  // 降低随机性
+    });
+    const llmResponse = completion.choices[0]?.message?.content || '';
+
+    // 9. 解析诊断结果
+    const diagnosis = this.parseDiagnosisResponse(llmResponse);
+    
+    // 10. 附加原始输入输出和元信息
+    diagnosis.llm_input = {
+      system_prompt: systemPrompt,
+      user_message: userMessage
+    };
+    diagnosis.llm_output = llmResponse;
+    diagnosis.trial_id = trialId;
+    if (gradeId) diagnosis.grade_id = gradeId;
+    diagnosis.model_used = model;
+    
+    // 11. 保存诊断报告到数据库
+    const reportId = await this.saveDiagnosisReport(diagnosis);
+    diagnosis.id = reportId;
+    diagnosis.created_at = new Date().toISOString();
+    
+    console.log('[Diagnosis] 诊断完成，已保存报告:', reportId);
+    return diagnosis;
+  }
+
+  /**
+   * 获取 Task 详细信息（含场景和 Simulator）
+   */
+  private async getTaskInfo(taskId: string): Promise<any> {
+    const task = await db.get<any>(
+      `SELECT t.*, 
+              s.task_title as scenario_title,
+              s.background as scenario_background,
+              s.learner_goal as scenario_goal,
+              s.key_points as scenario_key_points,
+              s.ai_partner_intro as partner_bio,
+              s.tmi_mode,
+              sim.name as simulator_name,
+              sim.system_prompt as simulator_prompt
+       FROM manasim_eval_tasks t
+       LEFT JOIN manasim_scenarios s ON t.scenario_id = s.id
+       LEFT JOIN manasim_simulators sim ON t.simulator_id = sim.id
+       WHERE t.id = ?`,
+      [taskId]
+    );
+
+    if (!task) return null;
+
+    return {
+      ...task,
+      scenario: {
+        title: task.scenario_title,
+        background: task.scenario_background,
+        goal: task.scenario_goal,
+        key_points: task.scenario_key_points,
+        partner_bio: task.partner_bio,
+        tmi_mode: task.tmi_mode
+      },
+      simulator: {
+        name: task.simulator_name,
+        prompt: task.simulator_prompt
+      }
+    };
+  }
+
+  /**
+   * 提取 TMI 状态轨迹
+   */
+  private extractTMITrajectory(messages: any[]): string {
+    const trajectory: string[] = [];
+    
+    messages?.forEach((msg, index) => {
+      if (msg.role === 'assistant' && msg.facilitator_output) {
+        const fo = typeof msg.facilitator_output === 'string' 
+          ? JSON.parse(msg.facilitator_output) 
+          : msg.facilitator_output;
+        
+        const tmi = fo.tmi_behavior_driver;
+        if (tmi) {
+          const update = tmi.tmi_update || {};
+          trajectory.push(
+            `【轮次 ${Math.floor(index/2) + 1}】\n` +
+            `  T(信任): ${update.T?.value ?? tmi.T ?? '?'} - ${update.T?.reason || '无变化'}\n` +
+            `  M(心态): ${update.M?.value ?? tmi.M ?? '?'} - ${update.M?.reason || '无变化'}\n` +
+            `  I(兴趣): ${update.I?.value ?? tmi.I ?? '?'} - ${update.I?.reason || '无变化'}`
+          );
+        }
+      }
+    });
+
+    return trajectory.length > 0 
+      ? trajectory.join('\n\n') 
+      : '无 TMI 状态数据';
+  }
+
+  /**
+   * 提取关键 LLM 节点输出（TMI 更新和下属回复）
+   */
+  private extractKeyNodeOutputs(llmCalls: any[]): string {
+    const keyNodes = ['prompt-numeric-tmi-behavior', 'prompt-numeric-manager'];
+    const outputs: string[] = [];
+
+    llmCalls?.forEach(call => {
+      const nodeType = call.node_type || '';
+      if (keyNodes.some(key => nodeType.includes(key))) {
+        outputs.push(
+          `【${call.node_type_display || nodeType} - 轮次 ${call.turn_number}】\n` +
+          `输入: ${(call.user_message || '').slice(0, 500)}${call.user_message?.length > 500 ? '...' : ''}\n` +
+          `输出: ${(call.llm_output || '').slice(0, 800)}${call.llm_output?.length > 800 ? '...' : ''}`
+        );
+      }
+    });
+
+    return outputs.length > 0 
+      ? outputs.join('\n\n---\n\n') 
+      : '无关键节点数据';
+  }
+
+  /**
+   * 从数据库获取诊断系统提示词
+   */
+  private async getDiagnosisSystemPromptFromDB(): Promise<string> {
+    const prompt = await db.get<{ template: string }>(
+      `SELECT template FROM manasim_prompts 
+       WHERE prompt_type = 'diagnosis' AND language = 'zh' AND is_active = 1
+       LIMIT 1`
+    );
+    
+    if (prompt?.template) {
+      return prompt.template;
+    }
+    
+    // 降级：使用硬编码的默认提示词
+    console.warn('[Diagnosis] 未找到诊断提示词，使用默认值');
+    return this.getDefaultDiagnosisPrompt();
+  }
+
+  /**
+   * 默认诊断提示词（降级用）
+   */
+  private getDefaultDiagnosisPrompt(): string {
+    return `你是一位资深的 AI 对话系统专家，专门诊断 AI 下属对话系统的问题。
+
+你的任务是分析一个对话任务的执行结果，找出问题的根本原因，并给出改进建议。
+
+## 你需要关注的核心节点：
+
+1. **TMI 状态更新节点**（prompt-numeric-tmi-behavior）
+   - 负责根据领导的话更新 T(信任)、M(心态)、I(兴趣) 的数值
+   - 可能的问题：状态更新不合理、对领导意图理解错误、更新幅度不当
+
+2. **下属回复生成节点**（prompt-numeric-manager）
+   - 负责根据 TMI 状态生成合适的回复
+   - 可能的问题：回复与 TMI 状态不符、语气不当、没有遵循角色设定
+
+## 输出格式要求：
+
+请用 JSON 格式输出诊断结果，包含以下字段：
+{
+  "problem_summary": "一句话概括问题",
+  "root_cause": "详细的根本原因分析（100-200字）",
+  "problematic_turns": [问题最严重的轮次编号数组],
+  "problematic_nodes": ["问题节点类型数组"],
+  "suggestions": ["具体的改进建议数组，每条建议都要可操作"],
+  "evidence": "支持你诊断结论的关键证据"
+}`;
+  }
+
+  /**
+   * 构造诊断提示词
+   */
+  private buildDiagnosisPrompt(data: {
+    scenario: any;
+    simulator: any;
+    gradeInfo: any;
+    messages: any[];
+    tmiTrajectory: string;
+    keyNodeOutputs: string;
+    nodeGrades: any[];
+  }): string {
+    const { scenario, simulator, gradeInfo, messages, tmiTrajectory, keyNodeOutputs, nodeGrades } = data;
+
+    // 格式化对话历史
+    const dialogHistory = messages?.map((msg) => {
+      const role = msg.role === 'user' ? '【领导】' : '【AI下属】';
+      return `${role}: ${msg.content}`;
+    }).join('\n') || '无对话记录';
+
+    // 格式化节点级评分（如果有问题的话）
+    const nodeGradeInfo = nodeGrades?.filter((ng: any) => ng.score < 4)
+      .map((ng: any) => `- ${ng.grader_name_snapshot}: ${ng.score}分 - ${ng.reason || '无理由'}`)
+      .join('\n') || '无节点级低分';
+
+    return `## 场景信息
+- 标题：${scenario?.title || '未知'}
+- 背景：${scenario?.background || '未知'}
+- 学员目标：${scenario?.goal || '未知'}
+- 考点：${scenario?.key_points || '未知'}
+- AI 下属角色：${scenario?.partner_bio || '未知'}
+- 模式：${scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式'}
+
+## Simulator（领导模拟器）
+- 类型：${simulator?.name || '未知'}
+
+## Grader 评分结果
+${gradeInfo ? `
+- Grader: ${gradeInfo.grader_name_snapshot || '未知'}
+- 评分: ${gradeInfo.score}/5
+- 扣分理由: ${gradeInfo.reason || '无'}
+` : '无评分信息'}
+
+## 节点级低分情况
+${nodeGradeInfo}
+
+## 完整对话历史
+${dialogHistory}
+
+## TMI 状态变化轨迹
+${tmiTrajectory}
+
+## 关键 LLM 节点输出
+${keyNodeOutputs}
+
+---
+
+请基于以上信息，诊断这个对话任务中的问题。重点分析：
+1. TMI 状态更新是否合理？
+2. AI 下属的回复是否符合角色设定和 TMI 状态？
+3. 哪些轮次出现了明显问题？
+4. 问题的根本原因是什么？
+5. 如何改进相关的提示词？
+
+请用 JSON 格式输出诊断结果。`;
+  }
+
+  /**
+   * 解析 LLM 诊断响应
+   */
+  private parseDiagnosisResponse(response: string): DiagnosisResult {
+    // 创建基础结果（llm_input 和 llm_output 会在调用处赋值）
+    const baseResult: DiagnosisResult = {
+      problem_summary: '诊断完成，请查看详细分析',
+      root_cause: response,
+      problematic_turns: [],
+      problematic_nodes: [],
+      suggestions: [],
+      evidence: '',
+      raw_analysis: response,
+      llm_input: { system_prompt: '', user_message: '' },
+      llm_output: response
+    };
+
+    try {
+      // 尝试提取 JSON
+      const jsonMatch = response.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        return {
+          ...baseResult,
+          problem_summary: parsed.problem_summary || '无法识别问题',
+          root_cause: parsed.root_cause || '无法确定根本原因',
+          problematic_turns: Array.isArray(parsed.problematic_turns) ? parsed.problematic_turns : [],
+          problematic_nodes: Array.isArray(parsed.problematic_nodes) ? parsed.problematic_nodes : [],
+          suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+          evidence: parsed.evidence || ''
+        };
+      }
+    } catch (e) {
+      console.error('[Diagnosis] 解析响应失败:', e);
+    }
+
+    // 解析失败，返回原始文本
+    return baseResult;
+  }
+
+  /**
+   * 保存诊断报告到数据库
+   */
+  private async saveDiagnosisReport(diagnosis: DiagnosisResult): Promise<string> {
+    const id = uuidv4();
+    
+    await db.run(
+      `INSERT INTO manasim_eval_diagnosis_reports 
+       (id, trial_id, grade_id, problem_summary, root_cause, problematic_turns, 
+        problematic_nodes, suggestions, evidence, llm_system_prompt, 
+        llm_user_message, llm_output, model_used)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        diagnosis.trial_id,
+        diagnosis.grade_id || null,
+        diagnosis.problem_summary,
+        diagnosis.root_cause,
+        JSON.stringify(diagnosis.problematic_turns),
+        JSON.stringify(diagnosis.problematic_nodes),
+        JSON.stringify(diagnosis.suggestions),
+        diagnosis.evidence,
+        diagnosis.llm_input.system_prompt,
+        diagnosis.llm_input.user_message,
+        diagnosis.llm_output,
+        diagnosis.model_used || 'gpt-4o'
+      ]
+    );
+    
+    return id;
+  }
+
+  /**
+   * 获取 Trial 的所有诊断报告
+   */
+  async getDiagnosisReportsByTrialId(trialId: string): Promise<DiagnosisResult[]> {
+    const rows = await db.all<{
+      id: string;
+      trial_id: string;
+      grade_id: string | null;
+      problem_summary: string;
+      root_cause: string;
+      problematic_turns: string;
+      problematic_nodes: string;
+      suggestions: string;
+      evidence: string;
+      llm_system_prompt: string;
+      llm_user_message: string;
+      llm_output: string;
+      model_used: string;
+      created_at: string;
+    }>(
+      `SELECT * FROM manasim_eval_diagnosis_reports 
+       WHERE trial_id = ? 
+       ORDER BY created_at DESC`,
+      [trialId]
+    );
+
+    return rows.map(row => {
+      const result: DiagnosisResult = {
+        id: row.id,
+        trial_id: row.trial_id,
+        problem_summary: row.problem_summary,
+        root_cause: row.root_cause,
+        problematic_turns: JSON.parse(row.problematic_turns || '[]'),
+        problematic_nodes: JSON.parse(row.problematic_nodes || '[]'),
+        suggestions: JSON.parse(row.suggestions || '[]'),
+        evidence: row.evidence,
+        llm_input: {
+          system_prompt: row.llm_system_prompt,
+          user_message: row.llm_user_message
+        },
+        llm_output: row.llm_output,
+        model_used: row.model_used,
+        created_at: row.created_at
+      };
+      if (row.grade_id) result.grade_id = row.grade_id;
+      return result;
+    });
+  }
+
+  /**
+   * 获取单个诊断报告
+   */
+  async getDiagnosisReportById(id: string): Promise<DiagnosisResult | null> {
+    const row = await db.get<{
+      id: string;
+      trial_id: string;
+      grade_id: string | null;
+      problem_summary: string;
+      root_cause: string;
+      problematic_turns: string;
+      problematic_nodes: string;
+      suggestions: string;
+      evidence: string;
+      llm_system_prompt: string;
+      llm_user_message: string;
+      llm_output: string;
+      model_used: string;
+      created_at: string;
+    }>(
+      `SELECT * FROM manasim_eval_diagnosis_reports WHERE id = ?`,
+      [id]
+    );
+
+    if (!row) return null;
+
+    const result: DiagnosisResult = {
+      id: row.id,
+      trial_id: row.trial_id,
+      problem_summary: row.problem_summary,
+      root_cause: row.root_cause,
+      problematic_turns: JSON.parse(row.problematic_turns || '[]'),
+      problematic_nodes: JSON.parse(row.problematic_nodes || '[]'),
+      suggestions: JSON.parse(row.suggestions || '[]'),
+      evidence: row.evidence,
+      llm_input: {
+        system_prompt: row.llm_system_prompt,
+        user_message: row.llm_user_message
+      },
+      llm_output: row.llm_output,
+      model_used: row.model_used,
+      created_at: row.created_at
+    };
+    if (row.grade_id) result.grade_id = row.grade_id;
+    return result;
+  }
+}
+
+export const manasimEvalDiagnosisService = new ManasimEvalDiagnosisService();
+

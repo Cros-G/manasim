@@ -27,3 +27,5 @@ CREATE INDEX IF NOT EXISTS idx_manasim_messages_timestamp ON manasim_messages(ti
 -- sqlite3 chatbot.db ".schema manasim_messages"
 -- 应该看到: cognitive_state, facilitator_output, timestamp
 
+
+

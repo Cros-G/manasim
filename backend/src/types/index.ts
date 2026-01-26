@@ -449,6 +449,7 @@ export interface SystemSettings {
   process_overview_model: string;
   active_ma_variant: 'classic' | 'h';
   active_ma_language: 'zh' | 'en';
+  active_manasim_language: 'zh' | 'en';
   updated_at: Date;
 }
 
@@ -546,6 +547,7 @@ export interface SystemSettingsUpdateRequest {
   process_overview_model?: string;
   active_ma_variant?: 'classic' | 'h';
   active_ma_language?: 'zh' | 'en';
+  active_manasim_language?: 'zh' | 'en';
 }
 
 // API响应类型
@@ -707,6 +709,7 @@ export interface SystemSettingsRow {
   process_overview_model: string;
   active_ma_variant: string;
   active_ma_language: string;
+  active_manasim_language: string;
   updated_at: string;
 }
 

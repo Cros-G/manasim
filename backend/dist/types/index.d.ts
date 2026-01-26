@@ -15,6 +15,7 @@ export interface Scene {
     created_at: Date;
     updated_at: Date;
     roleInfo?: string;
+    roleName?: string;
     visitGoal?: string;
     time?: string;
     keyMessages?: string[] | KeyMessage[];
@@ -341,6 +342,7 @@ export interface SceneCreateRequest {
     description: string;
     variant?: 'classic' | 'h';
     roleInfo?: string;
+    roleName?: string;
     keyMessages?: string[];
     objectionQA?: ObjectionQAPair[];
     visitGoal?: string;
@@ -428,6 +430,7 @@ export interface SceneRow {
     description: string;
     variant?: string;
     role_info?: string;
+    role_name?: string;
     key_messages?: string;
     objection_qa?: string;
     visit_goal?: string;

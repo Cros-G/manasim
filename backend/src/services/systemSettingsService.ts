@@ -19,6 +19,7 @@ class SystemSettingsService {
         process_overview_model: 'chatbot-faq-azure-gpt-4o',
         active_ma_variant: 'classic',
         active_ma_language: 'zh',
+        active_manasim_language: 'zh',
         updated_at: new Date()
       };
       
@@ -35,6 +36,7 @@ class SystemSettingsService {
       process_overview_model: row.process_overview_model,
       active_ma_variant: (row.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row.active_ma_language || 'zh') as 'zh' | 'en',
+      active_manasim_language: (row.active_manasim_language || 'zh') as 'zh' | 'en',
       updated_at: new Date(row.updated_at)
     };
   }
@@ -60,6 +62,7 @@ class SystemSettingsService {
          process_overview_model = COALESCE(?, process_overview_model),
          active_ma_variant = COALESCE(?, active_ma_variant),
          active_ma_language = COALESCE(?, active_ma_language),
+         active_manasim_language = COALESCE(?, active_manasim_language),
          updated_at = ?`,
         [
           settings.memory_window_size,
@@ -70,14 +73,15 @@ class SystemSettingsService {
           settings.process_overview_model,
           settings.active_ma_variant,
           settings.active_ma_language,
+          settings.active_manasim_language,
           now
         ]
       );
     } else {
       // 创建新记录
       await db.run(
-        `INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, active_manasim_language, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           settings.memory_window_size || 10,
           settings.default_model || 'chatbot-faq-azure-gpt-4o',
@@ -87,6 +91,7 @@ class SystemSettingsService {
           settings.process_overview_model || 'chatbot-faq-azure-gpt-4o',
           settings.active_ma_variant || 'classic',
           settings.active_ma_language || 'zh',
+          settings.active_manasim_language || 'zh',
           now
         ]
       );
@@ -171,6 +176,21 @@ class SystemSettingsService {
    */
   async setActiveMALanguage(language: 'zh' | 'en'): Promise<void> {
     await this.updateSettings({ active_ma_language: language });
+  }
+
+  /**
+   * 获取当前激活的 ManaSim 提示词语言
+   */
+  async getActiveManasimLanguage(): Promise<'zh' | 'en'> {
+    const settings = await this.getSettings();
+    return settings.active_manasim_language;
+  }
+
+  /**
+   * 设置激活的 ManaSim 提示词语言
+   */
+  async setActiveManasimLanguage(language: 'zh' | 'en'): Promise<void> {
+    await this.updateSettings({ active_manasim_language: language });
   }
 
 }

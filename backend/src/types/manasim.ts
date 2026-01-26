@@ -214,6 +214,7 @@ export interface ManasimConversation {
   cognitive_state: ManasimCognitiveState;
   is_simulator_mode?: boolean;  // 是否为 Simulator 模式
   simulator_id?: string | null; // 使用的 Simulator ID
+  is_eval?: boolean;            // 是否为 Eval 产生的对话
   created_at: Date;
   updated_at: Date;
 }
@@ -340,7 +341,9 @@ export type ManasimPromptType =
   | 'message_comment'     // 消息点评（逐句点评学员发言）
   // 评估类
   | 'evaluation_outcome'  // 评估-谈话可能结果
-  | 'evaluation_analysis';// 评估-能力分析
+  | 'evaluation_analysis' // 评估-能力分析
+  // 意图分类
+  | 'manager_intent_classifier';  // 经理发言意图分类器（normal/abnormal/ending）
 
 /**
  * ManaSim 提示词
@@ -351,8 +354,10 @@ export interface ManasimPrompt {
   prompt_type: ManasimPromptType;
   template: string;
   variables: string[];
+  language: 'zh' | 'en';
   is_active: boolean;
   version: number;
+  sort_order: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -406,6 +411,7 @@ export interface ManasimConversationRow {
   cognitive_state: string;  // JSON
   is_simulator_mode: number;  // 0 或 1
   simulator_id: string | null;
+  is_eval: number;            // 0 或 1，是否为 Eval 产生的对话
   created_at: string;
   updated_at: string;
 }
@@ -426,8 +432,10 @@ export interface ManasimPromptRow {
   prompt_type: string;
   template: string;
   variables: string;  // JSON
+  language: string;   // 'zh' | 'en'
   is_active: number;
   version: number;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }

@@ -9,6 +9,7 @@ import OpenAI from 'openai';
 import { db } from '../models/database';
 import { manasimScenarioService } from './manasimScenarioService';
 import { manasimConversationService } from './manasimConversationService';
+import { auditService } from './auditService';
 
 // 创建 OpenAI 客户端（兼容阿里云通义千问）
 const openai = new OpenAI({
@@ -275,15 +276,31 @@ class ManasimSimulatorService {
   async *runSimulatorTurn(
     conversationId: string,
     simulatorId: string,
-    historyInfo: string[] = []
+    historyInfo: string[] = [],
+    overrideModel?: string,
+    promptLanguage?: string
   ): AsyncGenerator<{
-    type: 'simulator_start' | 'simulator_chunk' | 'simulator_done' | 'assistant_start' | 'chunk' | 'facilitator_done' | 'info_extracted' | 'done' | 'error';
+    type: 'simulator_start' | 'simulator_chunk' | 'simulator_done' | 'assistant_start' | 'chunk' | 'facilitator_done' | 'info_extracted' | 'done' | 'error' | 'intent_classified' | 'llm_call';
     content?: string;
     facilitator_output?: any;
     updated_tmi_state?: any;
     new_info?: string[];
     model_used?: string;
     message?: string;
+    // 意图分类相关
+    intent_classification?: 'normal' | 'abnormal' | 'ending';
+    intent_reason?: string;
+    // Phase 3: LLM 调用信息
+    llm_call?: {
+      node_type: 'simulator' | 'intent_classifier' | 'info_extractor' | 'behavior_driver' | 'subordinate_response';
+      system_prompt: string;
+      user_message: string;
+      llm_output: string;
+      model_used: string;
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      duration_ms?: number;
+    };
   }> {
     console.log('🤖 [Simulator] 开始一轮对话');
 
@@ -320,14 +337,19 @@ class ManasimSimulatorService {
       console.log('📝 [Simulator] 生成 Simulator 回复...');
       yield { type: 'simulator_start' };
 
+      const startTime = Date.now();
       let simulatorReply = '';
+      let promptTokens = 0;
+      let completionTokens = 0;
+      
       const simulatorStream = await openai.chat.completions.create({
         model: simulator.model,
         messages: [
           { role: 'system', content: renderedPrompt },
           { role: 'user', content: '请生成你的下一句回复。' }
         ],
-        stream: true
+        stream: true,
+        stream_options: { include_usage: true }  // 请求 token 统计
       });
 
       for await (const chunk of simulatorStream) {
@@ -336,10 +358,49 @@ class ManasimSimulatorService {
           simulatorReply += content;
           yield { type: 'simulator_chunk', content };
         }
+        // 获取 token 统计（在最后一个 chunk 中）
+        if (chunk.usage) {
+          promptTokens = chunk.usage.prompt_tokens || 0;
+          completionTokens = chunk.usage.completion_tokens || 0;
+        }
       }
 
+      const durationMs = Date.now() - startTime;
       console.log('✅ [Simulator] Simulator 回复生成完成:', simulatorReply.substring(0, 50));
       yield { type: 'simulator_done', content: simulatorReply };
+
+      // 🔥 记录 Simulator 审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: '请生成你的下一句回复。',
+        aiRawOutput: simulatorReply,
+        aiParsedOutput: simulatorReply,
+        modelUsed: simulator.model,
+        isParsingSuccessful: true,
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+        responseTimeMs: durationMs,
+        callType: 'eval_simulator',  // 🔥 Simulator 调用类型
+        promptId: simulator.id,
+        promptName: simulator.name
+      });
+
+      // 🔥 Phase 3: yield LLM 调用信息
+      yield {
+        type: 'llm_call',
+        llm_call: {
+          node_type: 'simulator',
+          system_prompt: renderedPrompt,
+          user_message: '请生成你的下一句回复。',
+          llm_output: simulatorReply,
+          model_used: simulator.model,
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          duration_ms: durationMs
+        }
+      };
 
       // 6. 保存 Simulator 消息（role = 'simulator'）
       await this.saveSimulatorMessage(conversationId, simulatorReply);
@@ -353,9 +414,10 @@ class ManasimSimulatorService {
       const aiStream = manasimConversationService.streamMessageV3(
         conversationId,
         simulatorReply,  // Simulator 的回复作为用户输入
-        undefined,       // 使用默认模型
+        overrideModel,   // 使用指定的模型（或默认模型）
         historyInfo,
-        true             // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
+        true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
+        promptLanguage   // 提示词语言
       );
 
       for await (const event of aiStream) {

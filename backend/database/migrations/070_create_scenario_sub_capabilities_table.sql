@@ -23,3 +23,5 @@ CREATE TABLE IF NOT EXISTS manasim_scenario_sub_capabilities (
 CREATE INDEX IF NOT EXISTS idx_scenario_sub_caps_scenario ON manasim_scenario_sub_capabilities(scenario_id);
 CREATE INDEX IF NOT EXISTS idx_scenario_sub_caps_sub_cap ON manasim_scenario_sub_capabilities(sub_capability_id);
 
+
+

@@ -112,6 +112,40 @@ class OpenAIService {
             }
         }
     }
+    chatStreamWithUsage(model, systemPrompt, userMessage) {
+        const client = this.getClient(model);
+        const temperature = model.includes('gpt-5') ? 1 : 0.3;
+        let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+        async function* streamGenerator() {
+            const stream = await client.chat.completions.create({
+                model,
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: userMessage }
+                ],
+                temperature,
+                stream: true,
+                stream_options: { include_usage: true }
+            });
+            for await (const chunk of stream) {
+                if (chunk.usage) {
+                    usage = {
+                        promptTokens: chunk.usage.prompt_tokens || 0,
+                        completionTokens: chunk.usage.completion_tokens || 0,
+                        totalTokens: chunk.usage.total_tokens || 0
+                    };
+                }
+                const content = chunk.choices[0]?.delta?.content;
+                if (content) {
+                    yield content;
+                }
+            }
+        }
+        return {
+            stream: streamGenerator(),
+            getUsage: () => usage
+        };
+    }
 }
 exports.openaiService = new OpenAIService();
 //# sourceMappingURL=openaiService.js.map

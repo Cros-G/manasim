@@ -310,6 +310,26 @@ else
     echo "   ⏭️ 已有关联数据，跳过"
 fi
 
+# 执行迁移 074: ManaSim 提示词多语言支持
+echo "📦 执行迁移 074: ManaSim 提示词多语言支持..."
+has_language_column=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_prompts);" 2>/dev/null | grep -c "language")
+if [ "$has_language_column" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/074_add_manasim_language_support.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 075: 插入 ManaSim 英文提示词
+echo "📦 执行迁移 075: 插入 ManaSim 英文提示词..."
+has_en_prompts=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language = 'en';" 2>/dev/null || echo "0")
+if [ "$has_en_prompts" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/075_insert_manasim_english_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已有英文提示词，跳过"
+fi
+
 # 验证
 echo ""
 echo "🔍 验证迁移结果..."
@@ -384,6 +404,190 @@ if [ "$result9" -gt 0 ]; then
     echo "   ✅ manasim_scenario_sub_capabilities 表存在"
 else
     echo "   ❌ manasim_scenario_sub_capabilities 表不存在"
+fi
+
+# 检查 manasim_prompts.language 字段
+result10=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_prompts);" 2>/dev/null | grep -c "language")
+if [ "$result10" -gt 0 ]; then
+    echo "   ✅ manasim_prompts.language 字段存在"
+else
+    echo "   ❌ manasim_prompts.language 字段不存在"
+fi
+
+# 执行迁移 086: 添加 info_extractor 英文版提示词
+echo "📦 执行迁移 086: info_extractor 英文版提示词..."
+has_info_extractor_en=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'info_extractor' AND language = 'en';" 2>/dev/null || echo "0")
+if [ "$has_info_extractor_en" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/086_insert_info_extractor_english.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 检查英文提示词数量
+en_prompts_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language = 'en';" 2>/dev/null || echo "0")
+echo "   📊 英文提示词数量: $en_prompts_count"
+
+# ============================================================================
+# 🔥 ManaSim Eval 系统迁移 (072-095)
+# ============================================================================
+
+echo ""
+echo "🚀 执行 ManaSim Eval 系统迁移..."
+
+# 执行迁移 072: Eval 核心表
+echo "📦 执行迁移 072: Eval 核心表..."
+has_eval_defs=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definitions';" 2>/dev/null)
+if [ "$has_eval_defs" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/072_create_eval_tables.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 073: Trial 当前轮次
+echo "📦 执行迁移 073: Trial 当前轮次字段..."
+has_current_turn=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "current_turn")
+if [ "$has_current_turn" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/073_add_trial_current_turn.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 084: 对话 is_eval 标记
+echo "📦 执行迁移 084: 对话 is_eval 标记..."
+has_is_eval=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_conversations);" 2>/dev/null | grep -c "is_eval")
+if [ "$has_is_eval" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/084_add_is_eval_to_conversations.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 085: Task 模型和语言配置
+echo "📦 执行迁移 085: Task 模型和语言配置..."
+has_task_model=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "model")
+if [ "$has_task_model" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/085_add_task_model_and_language.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 087: 意图分类器英文版
+echo "📦 执行迁移 087: 意图分类器英文版..."
+has_intent_en=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'manager_intent_classifier' AND language = 'en';" 2>/dev/null || echo "0")
+if [ "$has_intent_en" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/087_insert_intent_classifier_english.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 089: Eval 级 Grader 关联表
+echo "📦 执行迁移 089: Eval 级 Grader 关联表..."
+has_eval_graders=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definition_graders';" 2>/dev/null)
+if [ "$has_eval_graders" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/089_add_eval_definition_graders.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 090: LLM 节点级 Grading 表
+echo "📦 执行迁移 090: LLM 节点级 Grading 表..."
+has_llm_calls=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trial_llm_calls';" 2>/dev/null)
+if [ "$has_llm_calls" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/090_add_llm_node_grading_tables.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 091: Grader 类型字段
+echo "📦 执行迁移 091: Grader 类型字段..."
+has_grader_type=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_graders);" 2>/dev/null | grep -c "grader_type")
+if [ "$has_grader_type" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/091_add_grader_type.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 092: 诊断提示词
+echo "📦 执行迁移 092: 诊断提示词..."
+has_diag_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'diagnosis';" 2>/dev/null || echo "0")
+if [ "$has_diag_prompt" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/092_insert_diagnosis_prompt.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 093: 诊断报告表
+echo "📦 执行迁移 093: 诊断报告表..."
+has_diag_reports=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosis_reports';" 2>/dev/null)
+if [ "$has_diag_reports" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/093_create_diagnosis_reports_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 094: Task 结束模式
+echo "📦 执行迁移 094: Task 结束模式..."
+has_ending_mode=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_tasks);" 2>/dev/null | grep -c "ending_mode")
+if [ "$has_ending_mode" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/094_add_task_ending_mode.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 095: Simulator 自然结束倾向
+echo "📦 执行迁移 095: Simulator 自然结束倾向..."
+has_natural_ending=$(sqlite3 chatbot.db "SELECT system_prompt FROM manasim_simulators WHERE id='sim_professional' LIMIT 1;" 2>/dev/null | grep -c "自然结束" || echo "0")
+if [ "$has_natural_ending" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/095_update_simulators_natural_ending.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# ============================================================================
+# 验证 Eval 系统迁移
+# ============================================================================
+
+echo ""
+echo "🔍 验证 Eval 系统迁移..."
+
+# 检查 Eval 核心表
+for tbl in manasim_eval_definitions manasim_eval_tasks manasim_eval_graders manasim_eval_runs manasim_eval_trials manasim_eval_trial_grades; do
+    cnt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='$tbl';" 2>/dev/null)
+    if [ "$cnt" -gt 0 ]; then
+        echo "   ✅ $tbl 表存在"
+    else
+        echo "   ❌ $tbl 表不存在"
+    fi
+done
+
+# 检查节点级 Grading 表
+for tbl in manasim_eval_trial_llm_calls manasim_eval_trial_node_grades manasim_eval_task_node_graders; do
+    cnt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='$tbl';" 2>/dev/null)
+    if [ "$cnt" -gt 0 ]; then
+        echo "   ✅ $tbl 表存在"
+    else
+        echo "   ❌ $tbl 表不存在"
+    fi
+done
+
+# 检查诊断报告表
+diag_tbl=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_diagnosis_reports';" 2>/dev/null)
+if [ "$diag_tbl" -gt 0 ]; then
+    echo "   ✅ manasim_eval_diagnosis_reports 表存在"
+else
+    echo "   ❌ manasim_eval_diagnosis_reports 表不存在"
 fi
 
 echo ""

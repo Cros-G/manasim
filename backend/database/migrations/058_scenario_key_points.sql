@@ -5,3 +5,5 @@ ALTER TABLE manasim_scenarios ADD COLUMN key_points TEXT DEFAULT '';
 
 
 
+
+

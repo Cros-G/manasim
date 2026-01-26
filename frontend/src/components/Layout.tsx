@@ -7,7 +7,8 @@ import {
   ControlOutlined,
   ThunderboltOutlined,
   BranchesOutlined,
-  TrophyOutlined
+  TrophyOutlined,
+  ExperimentOutlined
 } from '@ant-design/icons';
 
 const { Header, Content, Sider } = AntLayout;
@@ -40,6 +41,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       key: '/manasim-admin',
       icon: <SettingOutlined />,
       label: 'ManaSim 管理',
+    },
+    {
+      key: '/manasim-evaluation',
+      icon: <ExperimentOutlined />,
+      label: 'ManaSim Eval',
     },
     {
       key: '/settings',

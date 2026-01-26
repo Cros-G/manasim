@@ -27,7 +27,7 @@ import ReactMarkdown from 'react-markdown';
 import ManasimSimulatorModal from './ManasimSimulatorModal';
 import ManasimMessageCommentComponent from './ManasimMessageComment';
 import { simulatorApi, ManasimSimulator } from '../services/manasimApi';
-import type { ManasimEvaluation, ManasimMessageComment } from '../types/manasim';
+import type { ManasimEvaluation, ManasimMessageComment, IntentClassification } from '../types/manasim';
 import { manasimApi } from '../services/manasimApi';
 import ManasimTMIPanel from './ManasimTMIPanel';
 import ManasimNumericTMIPanel from './ManasimNumericTMIPanel';
@@ -135,6 +135,13 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioQueueRef = useRef<ArrayBuffer[]>([]);
   const isPlayingRef = useRef<boolean>(false);
+
+  // 🔍 意图分类状态
+  const [isConversationEnded, setIsConversationEnded] = useState(false);  // 对话是否已结束
+  const [lastIntentResult, setLastIntentResult] = useState<{
+    classification: IntentClassification;
+    reason: string;
+  } | null>(null);  // 最近一次意图判定结果
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -808,6 +815,42 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
           
           for await (const event of stream) {
             console.log('[V3 Stream] 收到事件:', event.type, event.content?.substring(0, 20));
+            
+            // 🔍 处理意图分类事件
+            if (event.type === 'intent_classified') {
+              const intentClassification = (event as any).intent_classification as IntentClassification;
+              const intentReason = (event as any).intent_reason as string;
+              console.log('[V3 Stream] 意图分类结果:', intentClassification, intentReason);
+              
+              setLastIntentResult({
+                classification: intentClassification,
+                reason: intentReason
+              });
+              
+              // 如果是 ending，标记对话结束
+              if (intentClassification === 'ending') {
+                setIsConversationEnded(true);
+                message.warning({
+                  content: `对话已结束：${intentReason}`,
+                  duration: 5
+                });
+                // 移除等待消息
+                setMessages(prev => prev.filter(m => m.id !== 'waiting'));
+                stopTimer();
+                setSending(false);
+                return;  // 终止处理
+              }
+              
+              // 如果是 abnormal，显示警告但继续
+              if (intentClassification === 'abnormal') {
+                message.warning({
+                  content: `⚠️ 非正常发言：${intentReason}`,
+                  duration: 4
+                });
+              }
+              
+              continue;  // 继续处理下一个事件
+            }
             
             if (event.type === 'facilitator_done') {
               // 记录 Facilitator 耗时
@@ -2287,9 +2330,50 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   </Space>
                 )}
               </div>
+            ) : isConversationEnded ? (
+              // 🛑 对话结束状态：禁止继续输入
+              <div style={{ 
+                padding: 16, 
+                background: '#fff1f0', 
+                borderRadius: 8, 
+                textAlign: 'center',
+                border: '1px solid #ffccc7'
+              }}>
+                <Space direction="vertical" size={8}>
+                  <Text strong style={{ color: '#cf1322', fontSize: 16 }}>
+                    🛑 对话已结束
+                  </Text>
+                  {lastIntentResult && (
+                    <Text type="secondary">
+                      {lastIntentResult.reason}
+                    </Text>
+                  )}
+                  <Button 
+                    type="primary"
+                    onClick={onBack}
+                    style={{ marginTop: 8 }}
+                  >
+                    返回对话列表
+                  </Button>
+                </Space>
+              </div>
             ) : (
               // 正常模式：显示输入框
               <>
+                {/* 异常发言警告提示 */}
+                {lastIntentResult?.classification === 'abnormal' && (
+                  <div style={{ 
+                    marginBottom: 8, 
+                    padding: '8px 12px', 
+                    background: '#fffbe6', 
+                    borderRadius: 6,
+                    border: '1px solid #ffe58f'
+                  }}>
+                    <Text type="warning" style={{ fontSize: 12 }}>
+                      ⚠️ 上一条发言被判定为异常：{lastIntentResult.reason}
+                    </Text>
+                  </div>
+                )}
                 <Space.Compact style={{ width: '100%' }}>
                   <TextArea
                     value={inputValue}

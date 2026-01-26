@@ -27,3 +27,5 @@ CREATE TABLE IF NOT EXISTS manasim_message_comments (
 CREATE INDEX IF NOT EXISTS idx_message_comments_message ON manasim_message_comments(message_id);
 CREATE INDEX IF NOT EXISTS idx_message_comments_conversation ON manasim_message_comments(conversation_id);
 
+
+
