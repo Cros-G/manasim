@@ -196,8 +196,8 @@ class ManasimEvalDiagnosisService {
       user_message: userMessage
     };
     diagnosis.llm_output = llmResponse;
-    diagnosis.trial_id = context.trialId || undefined;
-    diagnosis.grade_id = context.gradeId || undefined;
+    if (context.trialId) diagnosis.trial_id = context.trialId;
+    if (context.gradeId) diagnosis.grade_id = context.gradeId;
     diagnosis.diagnoser_id = diagnoserId;
     diagnosis.diagnoser_type = diagnoser.diagnoser_type;
     diagnosis.model_used = model;
