@@ -547,12 +547,26 @@ fi
 
 # 执行迁移 095: Simulator 自然结束倾向
 echo "📦 执行迁移 095: Simulator 自然结束倾向..."
-has_natural_ending=$(sqlite3 chatbot.db "SELECT system_prompt FROM manasim_simulators WHERE id='sim_professional' LIMIT 1;" 2>/dev/null | grep -c "自然结束" || echo "0")
+has_natural_ending=$(sqlite3 chatbot.db "SELECT system_prompt FROM manasim_simulators WHERE id='sim_professional' LIMIT 1;" 2>/dev/null | grep -c "自然结束")
+has_natural_ending=${has_natural_ending:-0}
 if [ "$has_natural_ending" -eq 0 ]; then
     sqlite3 chatbot.db < migrations/095_update_simulators_natural_ending.sql 2>&1 || true
     echo "   ✅ 完成"
 else
     echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 096: 插入所有 Simulator 和 Grader 预置数据
+echo "📦 执行迁移 096: 插入 Simulator 和 Grader 预置数据..."
+sim_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE id='sim_professional';" 2>/dev/null)
+grader_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE name='对话自然度';" 2>/dev/null)
+if [ "${sim_count:-0}" -eq 0 ] || [ "${grader_count:-0}" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/096_insert_all_simulators_graders.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    # 即使已存在，也更新一次以确保数据最新
+    sqlite3 chatbot.db < migrations/096_insert_all_simulators_graders.sql 2>&1 || true
+    echo "   🔄 已更新到最新版本"
 fi
 
 # ============================================================================
