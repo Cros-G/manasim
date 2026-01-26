@@ -293,13 +293,11 @@ const GraderManagement: React.FC = () => {
             icon={<DownloadOutlined />}
             onClick={() => handleExportSingle(record)}
           />
-          {!record.is_preset && (
-            <Button 
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => handleEdit(record)}
-            />
-          )}
+          <Button 
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => handleEdit(record)}
+          />
           <Popconfirm
             title={record.is_preset 
               ? "这是预置 Grader，确定要删除吗？删除后需要重新添加预置模板才能恢复。" 
