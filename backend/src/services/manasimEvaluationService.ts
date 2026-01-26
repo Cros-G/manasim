@@ -144,6 +144,175 @@ class ManasimEvaluationService {
   }
 
   /**
+   * 🆕 为 Eval 系统生成评估（返回原始输出和变量，供 Grader 使用）
+   * 不保存到 manasim_evaluations 表，由调用方决定如何处理
+   */
+  async generateEvaluationForEval(
+    conversationId: string,
+    model?: string
+  ): Promise<{
+    analysisOutput: string;       // 能力分析原始 JSON 输出
+    outcomeOutput: string;        // 可能结果原始文本输出
+    variables: Record<string, string>;  // 评估变量（供 Grader 使用）
+    canEvaluate: boolean;         // 是否可评估
+    skipReason?: string;          // 跳过原因
+  }> {
+    // 1. 获取对话信息
+    const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
+    if (!conversation) {
+      return { analysisOutput: '', outcomeOutput: '', variables: {}, canEvaluate: false, skipReason: '对话不存在' };
+    }
+
+    // 2. 检查对话轮数（Eval 场景可能轮数不足，降低阈值）
+    if (messages.length < 4) {  // 至少 2 轮对话
+      return { analysisOutput: '', outcomeOutput: '', variables: {}, canEvaluate: false, skipReason: '对话轮数不足' };
+    }
+
+    // 3. 获取场景和 AI 陪练
+    const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+
+    // 4. 检查场景是否关联了 5 个子能力
+    const canEvaluateResult = await manasimCapabilityService.canEvaluate(scenario.id);
+    if (!canEvaluateResult.canEvaluate) {
+      return { 
+        analysisOutput: '', outcomeOutput: '', variables: {}, 
+        canEvaluate: false, 
+        skipReason: canEvaluateResult.reason || '场景未关联 5 个子能力' 
+      };
+    }
+
+    // 5. 获取场景关联的子能力
+    const scenarioSubCapabilities = await manasimCapabilityService.getScenarioSubCapabilities(scenario.id);
+
+    // 6. 准备提示词变量
+    const dialogHistory = messages
+      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? '学员' : 'AI扮演的下属'}：${m.content}`)
+      .join('\n\n');
+
+    const subCapabilitiesSnapshot: SubCapabilitySnapshot[] = scenarioSubCapabilities.map(sub => ({
+      id: sub.id,
+      name: sub.name,
+      definition: sub.definition,
+      level_1_criteria: sub.level_1_criteria,
+      level_2_criteria: sub.level_2_criteria,
+      level_3_criteria: sub.level_3_criteria,
+      level_4_criteria: sub.level_4_criteria,
+      level_5_criteria: sub.level_5_criteria,
+      weight: sub.link_weight
+    }));
+
+    const subCapabilitiesWithCriteria = subCapabilitiesSnapshot
+      .map((sub, i) => `
+### 子能力${i + 1}: ${sub.name}（ID: ${sub.id}）
+**定义**：${sub.definition}
+
+**评分标准**：
+- 等级1（最低）：${sub.level_1_criteria}
+- 等级2：${sub.level_2_criteria}
+- 等级3（中等）：${sub.level_3_criteria}
+- 等级4：${sub.level_4_criteria}
+- 等级5（最高）：${sub.level_5_criteria}
+`).join('\n');
+
+    const variables: Record<string, string> = {
+      scenario_background: scenario.background,
+      background_thirdperson: scenario.background_thirdperson,
+      learner_goal: scenario.learner_goal,
+      key_strategies: scenario.key_strategies,
+      key_points: scenario.key_points || '',
+      ai_partner_intro: scenario.ai_partner_intro,
+      dialog_history: dialogHistory,
+      sub_capabilities_with_criteria: subCapabilitiesWithCriteria,
+      partner_name: partner?.name || '',
+      partner_bio: partner?.bio || '',
+      hidden_info: partner?.hidden_info || '',
+      name: partner?.name || '',
+      age: partner?.age?.toString() || '',
+      position: partner?.position || '',
+      career_length: partner?.career_length || '',
+      tenure: partner?.tenure || ''
+    };
+
+    // 7. 调用评估模型
+    const actualModel = model || await systemSettingsService.getEvaluationDefaultModel();
+
+    // 8. 执行能力分析
+    const analysisPrompt = await manasimPromptService.getPromptByType('evaluation_analysis');
+    const renderedAnalysisPrompt = manasimPromptService.renderPrompt(analysisPrompt.template, variables);
+    
+    const client = openaiService.getClient(actualModel);
+    const analysisCompletion = await client.chat.completions.create({
+      model: actualModel,
+      messages: [{ role: 'system', content: renderedAnalysisPrompt }],
+      temperature: 0.3
+    });
+    const analysisOutput = analysisCompletion.choices[0]?.message?.content?.trim() || '';
+
+    // 记录审计
+    await auditService.logAIInteraction({
+      conversationId,
+      systemPrompt: renderedAnalysisPrompt,
+      userInput: '[Eval-评估-能力分析]',
+      aiRawOutput: analysisOutput,
+      aiParsedOutput: analysisOutput,
+      modelUsed: actualModel,
+      isParsingSuccessful: true,
+      promptTokens: analysisCompletion.usage?.prompt_tokens || 0,
+      completionTokens: analysisCompletion.usage?.completion_tokens || 0,
+      totalTokens: analysisCompletion.usage?.total_tokens || 0,
+      responseTimeMs: 0,
+      callType: 'eval_manasim_analysis',
+      promptId: analysisPrompt.id,
+      promptName: analysisPrompt.name
+    });
+
+    // 9. 解析能力分析结果并格式化
+    const parsedAnalysis = this.parseAnalysisOutput(analysisOutput, subCapabilitiesSnapshot);
+    const analysisForOutcome = this.formatAnalysisForOutcome(parsedAnalysis, subCapabilitiesSnapshot);
+
+    // 10. 执行可能结果
+    const outcomePrompt = await manasimPromptService.getPromptByType('evaluation_outcome');
+    const outcomeVariables = { ...variables, analysis_summaries: analysisForOutcome };
+    const renderedOutcomePrompt = manasimPromptService.renderPrompt(outcomePrompt.template, outcomeVariables);
+
+    const outcomeCompletion = await client.chat.completions.create({
+      model: actualModel,
+      messages: [{ role: 'system', content: renderedOutcomePrompt }],
+      temperature: 0.7
+    });
+    const outcomeOutput = outcomeCompletion.choices[0]?.message?.content?.trim() || '';
+
+    // 记录审计
+    await auditService.logAIInteraction({
+      conversationId,
+      systemPrompt: renderedOutcomePrompt,
+      userInput: '[Eval-评估-可能结果]',
+      aiRawOutput: outcomeOutput,
+      aiParsedOutput: outcomeOutput,
+      modelUsed: actualModel,
+      isParsingSuccessful: true,
+      promptTokens: outcomeCompletion.usage?.prompt_tokens || 0,
+      completionTokens: outcomeCompletion.usage?.completion_tokens || 0,
+      totalTokens: outcomeCompletion.usage?.total_tokens || 0,
+      responseTimeMs: 0,
+      callType: 'eval_manasim_outcome',
+      promptId: outcomePrompt.id,
+      promptName: outcomePrompt.name
+    });
+
+    return {
+      analysisOutput,
+      outcomeOutput,
+      variables: {
+        ...variables,
+        evaluation_analysis_output: analysisOutput,
+        evaluation_outcome_output: outcomeOutput
+      },
+      canEvaluate: true
+    };
+  }
+
+  /**
    * 获取已保存的评估
    */
   async getEvaluation(conversationId: string): Promise<ManasimEvaluation | null> {

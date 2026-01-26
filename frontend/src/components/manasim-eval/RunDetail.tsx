@@ -1037,6 +1037,72 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               </Descriptions>
 
               {/* 评分详情 */}
+              {/* 🆕 ManaSim 评估结果（如果有） */}
+              {(selectedTrial.evaluation_analysis_result || selectedTrial.evaluation_outcome_result) && (
+                <Card 
+                  title={
+                    <Space>
+                      <span>🎯 ManaSim 评估结果</span>
+                      {selectedTrial.evaluation_status === 'completed' && <Tag color="green">已完成</Tag>}
+                      {selectedTrial.evaluation_status === 'failed' && <Tag color="red">失败</Tag>}
+                      {selectedTrial.evaluation_status === 'skipped' && <Tag color="orange">已跳过</Tag>}
+                    </Space>
+                  }
+                  size="small" 
+                  style={{ marginBottom: '16px' }}
+                >
+                  <Collapse size="small" ghost defaultActiveKey={[]}>
+                    <Collapse.Panel 
+                      header={<Text strong>📈 能力分析结果</Text>} 
+                      key="analysis"
+                    >
+                      {selectedTrial.evaluation_analysis_result ? (
+                        <pre style={{ 
+                          fontSize: '12px', 
+                          background: '#f5f5f5', 
+                          padding: '12px', 
+                          borderRadius: '4px',
+                          maxHeight: '300px',
+                          overflow: 'auto',
+                          whiteSpace: 'pre-wrap',
+                          margin: 0
+                        }}>
+                          {selectedTrial.evaluation_analysis_result}
+                        </pre>
+                      ) : (
+                        <Text type="secondary">无能力分析结果</Text>
+                      )}
+                    </Collapse.Panel>
+                    <Collapse.Panel 
+                      header={<Text strong>💼 可能业务结果</Text>} 
+                      key="outcome"
+                    >
+                      {selectedTrial.evaluation_outcome_result ? (
+                        <Paragraph style={{ 
+                          background: '#f5f5f5', 
+                          padding: '12px', 
+                          borderRadius: '4px',
+                          margin: 0
+                        }}>
+                          {selectedTrial.evaluation_outcome_result}
+                        </Paragraph>
+                      ) : (
+                        <Text type="secondary">无可能业务结果</Text>
+                      )}
+                    </Collapse.Panel>
+                  </Collapse>
+                  {selectedTrial.evaluation_error && (
+                    <Alert 
+                      message="评估错误" 
+                      description={selectedTrial.evaluation_error}
+                      type="error"
+                      showIcon
+                      style={{ marginTop: '8px' }}
+                    />
+                  )}
+                </Card>
+              )}
+
               <Card title="📊 评分详情" size="small" style={{ marginBottom: '16px' }}>
                 {selectedTrial.grades.map(grade => (
                   <div key={grade.id} style={{ 

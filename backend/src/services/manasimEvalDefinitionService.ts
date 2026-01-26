@@ -451,6 +451,54 @@ class ManasimEvalDefinitionService {
     }
   }
 
+  // ============================================================================
+  // 🆕 评估级 Grader 管理（用于 ManaSim 评估输出质量评分）
+  // ============================================================================
+
+  /**
+   * 获取 Eval 的评估级 Grader IDs
+   */
+  async getEvaluationGraderIds(evalId: string): Promise<string[]> {
+    const row = await db.get<{ evaluation_grader_ids: string | null }>(
+      'SELECT evaluation_grader_ids FROM manasim_eval_definitions WHERE id = ?',
+      [evalId]
+    );
+    if (!row?.evaluation_grader_ids) return [];
+    try {
+      return JSON.parse(row.evaluation_grader_ids);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * 获取 Eval 的评估级 Grader 完整信息
+   */
+  async getEvaluationGraders(evalId: string): Promise<ManasimEvalGrader[]> {
+    const graderIds = await this.getEvaluationGraderIds(evalId);
+    if (graderIds.length === 0) return [];
+
+    const rows = await db.all<ManasimEvalGraderRow>(
+      `SELECT * FROM manasim_eval_graders 
+       WHERE id IN (${graderIds.map(() => '?').join(',')}) AND grader_type = 'evaluation'`,
+      graderIds
+    );
+    return rows.map(row => this.mapGraderRow(row));
+  }
+
+  /**
+   * 设置 Eval 的评估级 Grader IDs
+   */
+  async setEvaluationGraderIds(evalId: string, graderIds: string[]): Promise<void> {
+    const now = new Date().toISOString();
+    await db.run(
+      `UPDATE manasim_eval_definitions 
+       SET evaluation_grader_ids = ?, updated_at = ?
+       WHERE id = ?`,
+      [JSON.stringify(graderIds), now, evalId]
+    );
+  }
+
   /**
    * 添加 Grader 到 Eval
    */

@@ -567,6 +567,26 @@ else
     echo "   ⏭️ 数据已存在，跳过"
 fi
 
+# 执行迁移 097: 评估级 Grader 类型
+echo "📦 执行迁移 097: 评估级 Grader 类型..."
+has_eval_analysis_col=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "evaluation_analysis_result" || echo "0")
+if [ "$has_eval_analysis_col" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/097_add_evaluation_grader_type.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 098: 插入评估级 Grader
+echo "📦 执行迁移 098: 插入评估级 Grader..."
+eval_grader_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE id='grader-eval-analysis';" 2>/dev/null || echo "0")
+if [ "$eval_grader_count" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/098_insert_evaluation_graders.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================

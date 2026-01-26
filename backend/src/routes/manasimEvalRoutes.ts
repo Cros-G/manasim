@@ -430,6 +430,72 @@ router.delete('/definitions/:evalId/graders/:graderId', async (req: Request, res
 });
 
 // ============================================================================
+// 🆕 评估级 Grader 路由（用于 ManaSim 评估输出质量评分）
+// ============================================================================
+
+/**
+ * GET /definitions/:evalId/evaluation-graders - 获取 Eval 的评估级 Grader
+ */
+router.get('/definitions/:evalId/evaluation-graders', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const evalId = req.params['evalId'];
+    if (!evalId) {
+      res.status(400).json({ 
+        success: false, 
+        error: { code: 'VALIDATION_ERROR', message: '缺少 Eval ID' }
+      });
+      return;
+    }
+
+    const graders = await manasimEvalDefinitionService.getEvaluationGraders(evalId);
+    res.json({ success: true, data: graders });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /definitions/:evalId/evaluation-graders - 设置 Eval 的评估级 Grader
+ */
+router.put('/definitions/:evalId/evaluation-graders', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const evalId = req.params['evalId'];
+    if (!evalId) {
+      res.status(400).json({ 
+        success: false, 
+        error: { code: 'VALIDATION_ERROR', message: '缺少 Eval ID' }
+      });
+      return;
+    }
+
+    const eval_ = await manasimEvalDefinitionService.getEvalById(evalId);
+    if (!eval_) {
+      res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Eval 不存在' }
+      });
+      return;
+    }
+
+    const { grader_ids } = req.body;
+    if (!Array.isArray(grader_ids)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'grader_ids 必须是数组' }
+      });
+      return;
+    }
+
+    await manasimEvalDefinitionService.setEvaluationGraderIds(evalId, grader_ids);
+    
+    const updatedGraders = await manasimEvalDefinitionService.getEvaluationGraders(evalId);
+    res.json({ success: true, data: updatedGraders });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================================
 // Task 相关路由
 // ============================================================================
 

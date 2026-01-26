@@ -207,6 +207,11 @@ export interface ManasimEvalTrial {
   created_at: string;
   current_turn?: number;
   grading_status?: 'grading' | 'done' | null;
+  // 🆕 评估结果字段
+  evaluation_analysis_result?: string | null;
+  evaluation_outcome_result?: string | null;
+  evaluation_status?: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | null;
+  evaluation_error?: string | null;
 }
 
 export interface ManasimEvalTrialWithGrades extends ManasimEvalTrial {

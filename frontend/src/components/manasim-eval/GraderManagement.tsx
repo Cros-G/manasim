@@ -226,15 +226,18 @@ const GraderManagement: React.FC = () => {
     event.target.value = '';
   };
 
-  // 🔥 按类型分离 Grader：对话级 vs 节点级
+  // 🔥 按类型分离 Grader：对话级 vs 节点级 vs 评估级
   const conversationGraders = graders.filter(g => g.grader_type === 'conversation' || !g.grader_type);
   const nodeGraders = graders.filter(g => g.grader_type === 'llm_node');
+  const evaluationGraders = graders.filter(g => g.grader_type === 'evaluation');
   
   // 再按预置/自定义分离
   const presetConversationGraders = conversationGraders.filter(g => g.is_preset);
   const customConversationGraders = conversationGraders.filter(g => !g.is_preset);
   const presetNodeGraders = nodeGraders.filter(g => g.is_preset);
   const customNodeGraders = nodeGraders.filter(g => !g.is_preset);
+  const presetEvaluationGraders = evaluationGraders.filter(g => g.is_preset);
+  const customEvaluationGraders = evaluationGraders.filter(g => !g.is_preset);
 
   const columns = [
     {
@@ -513,6 +516,90 @@ const GraderManagement: React.FC = () => {
           )}
         </Spin>
       </Card>
+              </>
+            )
+          },
+          {
+            key: 'evaluation',
+            label: (
+              <Space>
+                评估级 Grader
+                <Tag color="purple">{evaluationGraders.length}</Tag>
+              </Space>
+            ),
+            children: (
+              <>
+                {/* 导入导出工具栏 */}
+                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <Button
+                    icon={<DownloadOutlined />}
+                    onClick={() => handleExportAll(evaluationGraders, 'graders_evaluation.json')}
+                    disabled={evaluationGraders.length === 0}
+                  >
+                    导出全部
+                  </Button>
+                  <Button icon={<UploadOutlined />}>
+                    <label style={{ cursor: 'pointer' }}>
+                      导入
+                      <input
+                        type="file"
+                        accept=".json"
+                        style={{ display: 'none' }}
+                        onChange={handleImport}
+                      />
+                    </label>
+                  </Button>
+                </div>
+
+                {/* 评估级 - 预置 */}
+                <Card 
+                  title={
+                    <Space>
+                      <span>预置 Grader</span>
+                      <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量">
+                        <Tag color="purple">评估级</Tag>
+                      </Tooltip>
+                    </Space>
+                  }
+                  style={{ marginBottom: '16px' }}
+                >
+                  <Spin spinning={loading}>
+                    {presetEvaluationGraders.length === 0 ? (
+                      <Empty description="暂无评估级预置 Grader" />
+                    ) : renderGraderCards(presetEvaluationGraders)}
+                  </Spin>
+                </Card>
+
+                {/* 评估级 - 自定义 */}
+                <Card 
+                  title="自定义 Grader"
+                  extra={
+                    <Button 
+                      type="primary" 
+                      icon={<PlusOutlined />}
+                      onClick={() => {
+                        setEditingGrader(null);
+                        form.resetFields();
+                        setModalVisible(true);
+                      }}
+                    >
+                      新建评估级 Grader
+                    </Button>
+                  }
+                >
+                  <Spin spinning={loading}>
+                    {customEvaluationGraders.length === 0 ? (
+                      <Empty description="暂无自定义评估级 Grader" />
+                    ) : (
+                      <Table 
+                        dataSource={customEvaluationGraders}
+                        columns={columns}
+                        rowKey="id"
+                        pagination={false}
+                      />
+                    )}
+                  </Spin>
+                </Card>
               </>
             )
           }

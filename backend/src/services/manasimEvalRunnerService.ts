@@ -15,6 +15,7 @@ import { manasimConversationService } from './manasimConversationService';
 import { manasimScenarioService } from './manasimScenarioService';
 import { manasimSimulatorService } from './manasimSimulatorService';
 import { manasimIntentService } from './manasimIntentService';  // 🔥 意图分类服务
+import { manasimEvaluationService } from './manasimEvaluationService';  // 🆕 ManaSim 评估服务
 import { openaiService } from './openaiService';
 import { systemSettingsService } from './systemSettingsService';
 import { auditService } from './auditService';
@@ -503,7 +504,7 @@ class ManasimEvalRunnerService {
   }
 
   /**
-   * 执行所有 Grader 评分（包括对话级和节点级）
+   * 执行所有 Grader 评分（包括对话级、节点级、评估级）
    */
   private async runGraders(trialId: string, conversationId: string, task: any): Promise<void> {
     console.log(`[EvalRunner] 开始评分 Trial ${trialId}`);
@@ -529,6 +530,185 @@ class ManasimEvalRunnerService {
 
     // Phase 3: 执行节点级 Grader
     await this.runNodeGraders(trialId, task, model);
+
+    // 🆕 Phase 4: 执行 ManaSim 评估 + 评估级 Grader
+    await this.runManasimEvaluation(trialId, conversationId, task, model);
+  }
+
+  /**
+   * 🆕 执行 ManaSim 评估（能力分析 + 可能结果）并运行评估级 Grader
+   */
+  private async runManasimEvaluation(
+    trialId: string, 
+    conversationId: string, 
+    task: any, 
+    model: string
+  ): Promise<void> {
+    // 1. 获取 Eval 定义的评估级 Grader 配置
+    const evalDefinition = await db.get<{ evaluation_grader_ids: string | null }>(
+      `SELECT ed.evaluation_grader_ids 
+       FROM manasim_eval_definitions ed
+       JOIN manasim_eval_tasks t ON t.eval_id = ed.id
+       WHERE t.id = ?`,
+      [task.id]
+    );
+
+    // 如果没有配置评估级 Grader，跳过
+    if (!evalDefinition?.evaluation_grader_ids) {
+      console.log(`[EvalRunner] Trial ${trialId} - 未配置评估级 Grader，跳过 ManaSim 评估`);
+      return;
+    }
+
+    const evaluationGraderIds: string[] = JSON.parse(evalDefinition.evaluation_grader_ids || '[]');
+    if (evaluationGraderIds.length === 0) {
+      console.log(`[EvalRunner] Trial ${trialId} - 评估级 Grader 列表为空，跳过`);
+      return;
+    }
+
+    console.log(`[EvalRunner] Trial ${trialId} - 开始执行 ManaSim 评估...`);
+
+    // 2. 更新评估状态
+    await db.run(
+      `UPDATE manasim_eval_trials SET evaluation_status = 'running' WHERE id = ?`,
+      [trialId]
+    );
+
+    try {
+      // 3. 执行 ManaSim 评估（能力分析 + 可能结果）
+      const evalResult = await manasimEvaluationService.generateEvaluationForEval(conversationId, model);
+
+      if (!evalResult.canEvaluate) {
+        console.log(`[EvalRunner] Trial ${trialId} - 跳过评估: ${evalResult.skipReason}`);
+        await db.run(
+          `UPDATE manasim_eval_trials 
+           SET evaluation_status = 'skipped', evaluation_error = ? 
+           WHERE id = ?`,
+          [evalResult.skipReason, trialId]
+        );
+        return;
+      }
+
+      // 4. 保存评估原始输出
+      await db.run(
+        `UPDATE manasim_eval_trials 
+         SET evaluation_analysis_result = ?, evaluation_outcome_result = ?, evaluation_status = 'completed'
+         WHERE id = ?`,
+        [evalResult.analysisOutput, evalResult.outcomeOutput, trialId]
+      );
+
+      console.log(`[EvalRunner] Trial ${trialId} - ManaSim 评估完成，开始评估级 Grader 评分`);
+
+      // 5. 执行评估级 Grader
+      for (const graderId of evaluationGraderIds) {
+        await this.runEvaluationGrader(trialId, graderId, evalResult.variables, model);
+      }
+
+      console.log(`[EvalRunner] Trial ${trialId} - 评估级 Grader 评分完成`);
+    } catch (error: any) {
+      console.error(`[EvalRunner] Trial ${trialId} - ManaSim 评估失败:`, error);
+      await db.run(
+        `UPDATE manasim_eval_trials SET evaluation_status = 'failed', evaluation_error = ? WHERE id = ?`,
+        [error.message, trialId]
+      );
+    }
+  }
+
+  /**
+   * 🆕 执行单个评估级 Grader
+   */
+  private async runEvaluationGrader(
+    trialId: string,
+    graderId: string,
+    variables: Record<string, string>,
+    model: string
+  ): Promise<void> {
+    const gradeId = uuidv4();
+    const now = new Date().toISOString();
+
+    try {
+      // 获取 Grader 信息
+      const grader = await db.get<ManasimEvalGrader>(
+        `SELECT * FROM manasim_eval_graders WHERE id = ? AND grader_type = 'evaluation'`,
+        [graderId]
+      );
+
+      if (!grader) {
+        console.error(`[EvalRunner] 评估级 Grader ${graderId} 不存在或类型不匹配`);
+        return;
+      }
+
+      // 创建评分记录（复用 trial_grades 表，通过 grader_type 区分）
+      await db.run(
+        `INSERT INTO manasim_eval_trial_grades 
+         (id, trial_id, grader_id, grader_name_snapshot, status, created_at)
+         VALUES (?, ?, ?, ?, 'running', ?)`,
+        [gradeId, trialId, graderId, grader.name, now]
+      );
+
+      // 渲染模板
+      const prompt = this.renderTemplate(grader.prompt_template, variables);
+
+      // 调用 LLM
+      const startTime = Date.now();
+      const client = openaiService.getClient(model);
+      const completion = await client.chat.completions.create({
+        model,
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content: '请评估并输出评分结果。' }
+        ],
+        temperature: 0.3
+      });
+
+      const durationMs = Date.now() - startTime;
+      const rawOutput = completion.choices[0]?.message?.content || '';
+
+      // 解析输出
+      const output = this.parseGraderOutput(rawOutput);
+
+      // 更新评分记录
+      await db.run(
+        `UPDATE manasim_eval_trial_grades 
+         SET status = 'completed', score = ?, reason = ?, model_used = ?,
+             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?
+         WHERE id = ?`,
+        [
+          output.score,
+          output.reason,
+          model,
+          completion.usage?.prompt_tokens || 0,
+          completion.usage?.completion_tokens || 0,
+          durationMs,
+          gradeId
+        ]
+      );
+
+      // 记录审计日志
+      await auditService.logAIInteraction({
+        conversationId: trialId,
+        systemPrompt: prompt,
+        userInput: '请评估并输出评分结果。',
+        aiRawOutput: rawOutput,
+        aiParsedOutput: JSON.stringify(output),
+        modelUsed: model,
+        isParsingSuccessful: true,
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'eval_grader_evaluation',
+        promptId: graderId,
+        promptName: grader.name
+      });
+
+      console.log(`[EvalRunner] 评估级 Grader ${grader.name}: ${output.score}分`);
+    } catch (error: any) {
+      console.error(`[EvalRunner] 评估级 Grader ${graderId} 失败:`, error);
+      await db.run(
+        `UPDATE manasim_eval_trial_grades SET status = 'failed', error_message = ? WHERE id = ?`,
+        [error.message, gradeId]
+      );
+    }
   }
 
   /**
@@ -1253,7 +1433,12 @@ class ManasimEvalRunnerService {
       completed_at: row.completed_at ? new Date(row.completed_at) : null,
       created_at: new Date(row.created_at),
       current_turn: row.current_turn || 0,
-      grading_status: row.grading_status as any
+      grading_status: row.grading_status as any,
+      // 🆕 评估结果字段
+      evaluation_analysis_result: row.evaluation_analysis_result,
+      evaluation_outcome_result: row.evaluation_outcome_result,
+      evaluation_status: row.evaluation_status as any,
+      evaluation_error: row.evaluation_error
     };
   }
 

@@ -976,7 +976,17 @@ export const manasimEvalApi = {
 
     /** 从 Eval 移除 Grader */
     removeGrader: (evalId: string, graderId: string) =>
-      evalApi.delete<{ success: boolean; message: string }>(`/definitions/${evalId}/graders/${graderId}`)
+      evalApi.delete<{ success: boolean; message: string }>(`/definitions/${evalId}/graders/${graderId}`),
+
+    // ----- 🆕 评估级 Grader API -----
+    
+    /** 获取评估级 Grader 列表（用于 ManaSim 评估输出质量评分） */
+    getEvaluationGraders: (evalId: string) =>
+      evalApi.get<{ success: boolean; data: ManasimEvalGrader[] }>(`/definitions/${evalId}/evaluation-graders`),
+
+    /** 设置评估级 Grader（替换现有） */
+    setEvaluationGraders: (evalId: string, graderIds: string[]) =>
+      evalApi.put<{ success: boolean; data: ManasimEvalGrader[] }>(`/definitions/${evalId}/evaluation-graders`, { grader_ids: graderIds })
   },
 
   // ----- Task API -----

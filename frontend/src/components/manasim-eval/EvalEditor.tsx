@@ -107,6 +107,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
   const [simulators, setSimulators] = useState<ManasimSimulator[]>([]);
   const [graders, setGraders] = useState<ManasimEvalGrader[]>([]);
   const [evalGraders, setEvalGraders] = useState<ManasimEvalGrader[]>([]); // 🔥 Eval 级 Grader
+  const [evaluationGraders, setEvaluationGraders] = useState<ManasimEvalGrader[]>([]); // 🆕 评估级 Grader
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -139,13 +140,14 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
   const loadData = async () => {
     setLoading(true);
     try {
-      // 并行加载所有数据（包括 Eval 级 Grader）
-      const [evalRes, scenariosRes, simulatorsRes, gradersRes, evalGradersRes] = await Promise.all([
+      // 并行加载所有数据（包括 Eval 级 Grader 和评估级 Grader）
+      const [evalRes, scenariosRes, simulatorsRes, gradersRes, evalGradersRes, evaluationGradersRes] = await Promise.all([
         manasimEvalApi.definitions.getById(eval_.id),
         scenarioApi.getAll(),
         simulatorApi.getActive(),
         manasimEvalApi.graders.getActive(),
-        manasimEvalApi.definitions.getGraders(eval_.id)  // 🔥 加载 Eval 级 Grader
+        manasimEvalApi.definitions.getGraders(eval_.id),  // 🔥 加载 Eval 级 Grader
+        manasimEvalApi.definitions.getEvaluationGraders(eval_.id)  // 🆕 加载评估级 Grader
       ]);
 
       if (evalRes.data.success) {
@@ -166,6 +168,9 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
       }
       if (evalGradersRes.data.success) {
         setEvalGraders(evalGradersRes.data.data);  // 🔥 设置 Eval 级 Grader
+      }
+      if (evaluationGradersRes.data.success) {
+        setEvaluationGraders(evaluationGradersRes.data.data);  // 🆕 设置评估级 Grader
       }
     } catch (error) {
       message.error('加载数据失败');
@@ -250,6 +255,18 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
     try {
       await manasimEvalApi.definitions.setGraders(eval_.id, graderIds);
       message.success('Eval 级 Grader 更新成功');
+      loadData();
+    } catch (error) {
+      message.error('更新失败');
+      console.error(error);
+    }
+  };
+
+  // 🆕 更新评估级 Graders（用于 ManaSim 评估输出质量评分）
+  const handleUpdateEvaluationGraders = async (graderIds: string[]) => {
+    try {
+      await manasimEvalApi.definitions.setEvaluationGraders(eval_.id, graderIds);
+      message.success('评估级 Grader 更新成功');
       loadData();
     } catch (error) {
       message.error('更新失败');
@@ -669,6 +686,58 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             ))}
           </div>
         )}
+      </Card>
+
+      {/* 🆕 评估级 Grader 配置（用于评估 ManaSim 评估输出质量） */}
+      <Card 
+        title={
+          <Space>
+            <span>评估级 Grader</span>
+            <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量。需要场景关联 5 个子能力才会执行。">
+              <Tag color="purple">全局</Tag>
+            </Tooltip>
+          </Space>
+        }
+        style={{ marginBottom: '16px' }}
+        extra={
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            已选 {evaluationGraders.length} 个
+          </Text>
+        }
+      >
+        <Select
+          mode="multiple"
+          placeholder="选择评估级 Grader（对 ManaSim 评估输出进行质量评分）"
+          style={{ width: '100%' }}
+          value={evaluationGraders.map(g => g.id)}
+          onChange={handleUpdateEvaluationGraders}
+          options={graders
+            .filter(g => g.grader_type === 'evaluation')
+            .map(g => ({ 
+              label: g.name, 
+              value: g.id,
+              description: g.description 
+            }))
+          }
+          optionRender={(option) => (
+            <Space direction="vertical" size={0}>
+              <Text>{option.data.label}</Text>
+              {option.data.description && (
+                <Text type="secondary" style={{ fontSize: 12 }}>{option.data.description}</Text>
+              )}
+            </Space>
+          )}
+        />
+        {evaluationGraders.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            {evaluationGraders.map(g => (
+              <Tag key={g.id} color="purple" style={{ marginBottom: 4 }}>{g.name}</Tag>
+            ))}
+          </div>
+        )}
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+          ⚠️ 注意：评估级 Grader 需要场景关联 5 个子能力才会执行。对话结束后会先执行「能力分析」和「可能结果」，再对输出进行评分。
+        </Text>
       </Card>
 
       {/* Task 列表 */}
