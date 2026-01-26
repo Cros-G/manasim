@@ -1729,7 +1729,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                     label: '🔍 对话诊断（默认）',
                     onClick: () => {
                       setDiagnosisModalVisible(false);
-                      handleDiagnose(diagnosisResult.trial_id!, diagnosisResult.grade_id);
+                      if (diagnosisResult.grade_id) {
+                        handleDiagnose(diagnosisResult.trial_id!, diagnosisResult.grade_id);
+                      }
                     }
                   },
                   { type: 'divider' },
