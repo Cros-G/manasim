@@ -3706,7 +3706,12 @@ const CapabilityFramework: React.FC = () => {
         dataSource={subCapabilities}
         rowKey="id"
         loading={loading}
-        pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
+        pagination={{
+          defaultPageSize: 10,
+          showSizeChanger: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
+          showTotal: (total, range) => `第 ${range[0]}-${range[1]} 条，共 ${total} 条`
+        }}
         size="small"
       />
 
