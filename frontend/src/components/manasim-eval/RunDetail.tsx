@@ -1207,42 +1207,64 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                         <Text strong>{grade.grader_name_snapshot}</Text>
                         {renderScore(grade.score)}
                         </Space>
-                        {/* 🔥 低分时显示诊断器下拉菜单 */}
-                        {grade.score !== null && grade.score < 4 && (
-                          <Dropdown
-                            menu={{
-                              items: [
-                                // 默认对话诊断器（快捷入口）
-                                {
-                                  key: 'quick-conversation',
-                                  label: '🔍 对话诊断（默认）',
-                                  onClick: () => handleDiagnose(selectedTrial.id, grade.id)
-                                },
-                                { type: 'divider' },
-                                // 其他诊断器
-                                ...getApplicableDiagnosers(
-                                  !!selectedTrial.evaluation_analysis_result,
-                                  !!selectedTrial.evaluation_outcome_result
-                                ).map(d => ({
-                                  key: d.id,
-                                  label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
-                                  onClick: () => handleDiagnoseWithDiagnoser(d.id, selectedTrial.id, grade.id)
-                                }))
-                              ]
-                            }}
-                            trigger={['click']}
-                          >
-                            <Button
-                              type="primary"
-                              size="small"
-                              icon={diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id) ? <LoadingOutlined /> : <BulbOutlined />}
-                              loading={diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id)}
-                              style={{ background: '#722ed1', borderColor: '#722ed1' }}
-                            >
-                              智能诊断 ▾
-                            </Button>
-                          </Dropdown>
-                        )}
+                        {/* 🔥 低分时显示诊断/查看报告按钮 */}
+                        {grade.score !== null && grade.score < 4 && (() => {
+                          // 检查该 Grade 是否已有诊断报告
+                          const existingReport = diagnosisHistory.find(r => r.grade_id === grade.id);
+                          const isLoading = diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id);
+                          
+                          if (existingReport && !isLoading) {
+                            // 已有报告 → 显示「查看报告」按钮
+                            return (
+                              <Button
+                                type="default"
+                                size="small"
+                                icon={<EyeOutlined />}
+                                onClick={() => handleViewDiagnosis(existingReport)}
+                                style={{ borderColor: '#722ed1', color: '#722ed1' }}
+                              >
+                                查看报告
+                              </Button>
+                            );
+                          } else {
+                            // 未诊断或正在诊断 → 显示诊断下拉菜单
+                            return (
+                              <Dropdown
+                                menu={{
+                                  items: [
+                                    // 默认对话诊断器（快捷入口）
+                                    {
+                                      key: 'quick-conversation',
+                                      label: '🔍 对话诊断（默认）',
+                                      onClick: () => handleDiagnose(selectedTrial.id, grade.id)
+                                    },
+                                    { type: 'divider' },
+                                    // 其他诊断器
+                                    ...getApplicableDiagnosers(
+                                      !!selectedTrial.evaluation_analysis_result,
+                                      !!selectedTrial.evaluation_outcome_result
+                                    ).map(d => ({
+                                      key: d.id,
+                                      label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
+                                      onClick: () => handleDiagnoseWithDiagnoser(d.id, selectedTrial.id, grade.id)
+                                    }))
+                                  ]
+                                }}
+                                trigger={['click']}
+                              >
+                                <Button
+                                  type="primary"
+                                  size="small"
+                                  icon={isLoading ? <LoadingOutlined /> : <BulbOutlined />}
+                                  loading={isLoading}
+                                  style={{ background: '#722ed1', borderColor: '#722ed1' }}
+                                >
+                                  智能诊断 ▾
+                                </Button>
+                              </Dropdown>
+                            );
+                          }
+                        })()}
                       </Space>
                       {grade.reason && (
                         <Paragraph type="secondary" style={{ margin: 0 }}>
@@ -1696,6 +1718,38 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
           setDiagnosisResult(null);
         }}
         footer={[
+          // 重新诊断按钮（下拉菜单）
+          diagnosisResult?.trial_id && (
+            <Dropdown
+              key="rediagnose"
+              menu={{
+                items: [
+                  {
+                    key: 'quick-conversation',
+                    label: '🔍 对话诊断（默认）',
+                    onClick: () => {
+                      setDiagnosisModalVisible(false);
+                      handleDiagnose(diagnosisResult.trial_id!, diagnosisResult.grade_id);
+                    }
+                  },
+                  { type: 'divider' },
+                  ...diagnosers.map(d => ({
+                    key: d.id,
+                    label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
+                    onClick: () => {
+                      setDiagnosisModalVisible(false);
+                      handleDiagnoseWithDiagnoser(d.id, diagnosisResult.trial_id!, diagnosisResult.grade_id);
+                    }
+                  }))
+                ]
+              }}
+              trigger={['click']}
+            >
+              <Button icon={<BulbOutlined />}>
+                重新诊断 ▾
+              </Button>
+            </Dropdown>
+          ),
           <Button key="close" onClick={() => setDiagnosisModalVisible(false)}>
             关闭
           </Button>
