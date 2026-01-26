@@ -294,22 +294,23 @@ const GraderManagement: React.FC = () => {
             onClick={() => handleExportSingle(record)}
           />
           {!record.is_preset && (
-            <>
-              <Button 
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => handleEdit(record)}
-              />
-              <Popconfirm
-                title="确定要删除这个 Grader 吗？"
-                onConfirm={() => handleDelete(record.id)}
-                okText="确定"
-                cancelText="取消"
-              >
-                <Button size="small" danger icon={<DeleteOutlined />} />
-              </Popconfirm>
-            </>
+            <Button 
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => handleEdit(record)}
+            />
           )}
+          <Popconfirm
+            title={record.is_preset 
+              ? "这是预置 Grader，确定要删除吗？删除后需要重新添加预置模板才能恢复。" 
+              : "确定要删除这个 Grader 吗？"}
+            onConfirm={() => handleDelete(record.id)}
+            okText="确定删除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+          >
+            <Button size="small" danger icon={<DeleteOutlined />} />
+          </Popconfirm>
         </Space>
       )
     }
