@@ -2597,6 +2597,7 @@ const PromptManagement: React.FC = () => {
     cursorPosRef.current = { start: template.length, end: template.length };
     form.setFieldsValue({
       template: prompt.template,
+      user_message_template: prompt.user_message_template || '',  // 🆕 加载 User Message 模板
       variables: prompt.variables?.join(', ')
     });
     setEditModalVisible(true);
@@ -2608,10 +2609,18 @@ const PromptManagement: React.FC = () => {
         ? values.variables.split(',').map((v: string) => v.trim()).filter(Boolean)
         : editingPrompt.variables;
 
-      await manasimApi.prompts.update(editingPrompt.id, {
+      // 🆕 构建更新数据，包含 user_message_template
+      const updateData: any = {
         template: values.template,
         variables
-      });
+      };
+      
+      // 仅对 diagnosis 类型保存 user_message_template
+      if (editingPrompt.prompt_type === 'diagnosis' && values.user_message_template !== undefined) {
+        updateData.user_message_template = values.user_message_template || null;
+      }
+
+      await manasimApi.prompts.update(editingPrompt.id, updateData);
       message.success('提示词更新成功');
       setEditModalVisible(false);
       loadPrompts();
@@ -2909,6 +2918,30 @@ const PromptManagement: React.FC = () => {
                   }}
                 />
               </Form.Item>
+
+              {/* 🆕 仅对 diagnosis 类型显示 User Message 模板编辑器 */}
+              {editingPrompt?.prompt_type === 'diagnosis' && (
+                <Form.Item
+                  name="user_message_template"
+                  label={
+                    <Space>
+                      <span>User Message 模板</span>
+                      <Tag color="blue">诊断专用</Tag>
+                    </Space>
+                  }
+                  extra="用于构建诊断请求的用户消息。支持变量替换：{{scenario_title}}, {{dialog_history}} 等"
+                >
+                  <TextArea 
+                    rows={16} 
+                    style={{ 
+                      fontFamily: '"SF Mono", "Monaco", "Inconsolata", monospace',
+                      fontSize: 13,
+                      lineHeight: 1.6,
+                    }}
+                    placeholder="输入 User Message 模板..."
+                  />
+                </Form.Item>
+              )}
 
               <Form.Item
                 name="variables"

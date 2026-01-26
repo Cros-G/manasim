@@ -73,19 +73,30 @@ class ManasimEvalDiagnosisService {
     // 5. 提取关键 LLM 节点输出
     const keyNodeOutputs = this.extractKeyNodeOutputs(trialData.llm_calls);
 
-    // 6. 从数据库获取诊断提示词
-    const systemPrompt = await this.getDiagnosisSystemPromptFromDB();
+    // 6. 从数据库获取诊断提示词（System Prompt + User Message Template）
+    const diagnosisPrompts = await this.getDiagnosisPromptsFromDB();
+    const systemPrompt = diagnosisPrompts.systemPrompt;
 
-    // 7. 构造诊断用户消息
-    const userMessage = this.buildDiagnosisPrompt({
-      scenario: task.scenario,
-      simulator: task.simulator,
-      gradeInfo,
-      messages: trialData.messages,
-      tmiTrajectory,
-      keyNodeOutputs,
-      nodeGrades: trialData.node_grades
-    });
+    // 7. 构造诊断用户消息（优先使用数据库模板，否则使用硬编码模板）
+    const userMessage = diagnosisPrompts.userMessageTemplate 
+      ? this.buildDiagnosisPromptFromTemplate(diagnosisPrompts.userMessageTemplate, {
+          scenario: task.scenario,
+          simulator: task.simulator,
+          gradeInfo,
+          messages: trialData.messages,
+          tmiTrajectory,
+          keyNodeOutputs,
+          nodeGrades: trialData.node_grades
+        })
+      : this.buildDiagnosisPrompt({
+          scenario: task.scenario,
+          simulator: task.simulator,
+          gradeInfo,
+          messages: trialData.messages,
+          tmiTrajectory,
+          keyNodeOutputs,
+          nodeGrades: trialData.node_grades
+        });
 
     // 8. 调用 LLM 进行诊断
     console.log('[Diagnosis] 调用 LLM 进行分析...');
@@ -251,22 +262,36 @@ class ManasimEvalDiagnosisService {
   }
 
   /**
-   * 从数据库获取诊断系统提示词
+   * 从数据库获取诊断提示词（System Prompt + User Message Template）
    */
-  private async getDiagnosisSystemPromptFromDB(): Promise<string> {
-    const prompt = await db.get<{ template: string }>(
-      `SELECT template FROM manasim_prompts 
+  private async getDiagnosisPromptsFromDB(): Promise<{ systemPrompt: string; userMessageTemplate: string | null }> {
+    const prompt = await db.get<{ template: string; user_message_template: string | null }>(
+      `SELECT template, user_message_template FROM manasim_prompts 
        WHERE prompt_type = 'diagnosis' AND language = 'zh' AND is_active = 1
        LIMIT 1`
     );
     
     if (prompt?.template) {
-      return prompt.template;
+      return {
+        systemPrompt: prompt.template,
+        userMessageTemplate: prompt.user_message_template
+      };
     }
     
     // 降级：使用硬编码的默认提示词
     console.warn('[Diagnosis] 未找到诊断提示词，使用默认值');
-    return this.getDefaultDiagnosisPrompt();
+    return {
+      systemPrompt: this.getDefaultDiagnosisPrompt(),
+      userMessageTemplate: null
+    };
+  }
+
+  /**
+   * 从数据库获取诊断系统提示词（兼容旧接口）
+   */
+  private async getDiagnosisSystemPromptFromDB(): Promise<string> {
+    const prompts = await this.getDiagnosisPromptsFromDB();
+    return prompts.systemPrompt;
   }
 
   /**
@@ -301,7 +326,53 @@ class ManasimEvalDiagnosisService {
   }
 
   /**
-   * 构造诊断提示词
+   * 从数据库模板构造诊断用户消息
+   */
+  private buildDiagnosisPromptFromTemplate(template: string, data: {
+    scenario: any;
+    simulator: any;
+    gradeInfo: any;
+    messages: any[];
+    tmiTrajectory: string;
+    keyNodeOutputs: string;
+    nodeGrades: any[];
+  }): string {
+    const { scenario, simulator, gradeInfo, messages, tmiTrajectory, keyNodeOutputs, nodeGrades } = data;
+
+    // 格式化对话历史
+    const dialogHistory = messages?.map((msg) => {
+      const role = (msg.role === 'user' || msg.role === 'simulator') ? '【领导】' : '【AI下属】';
+      return `${role}: ${msg.content}`;
+    }).join('\n') || '无对话记录';
+
+    // 格式化节点级评分
+    const nodeGradeInfo = nodeGrades?.filter((ng: any) => ng.score < 4)
+      .map((ng: any) => `- ${ng.grader_name_snapshot}: ${ng.score}分 - ${ng.reason || '无理由'}`)
+      .join('\n') || '无节点级低分';
+
+    // 格式化 Grader 信息
+    const graderInfoStr = gradeInfo 
+      ? `- Grader: ${gradeInfo.grader_name_snapshot || '未知'}\n- 评分: ${gradeInfo.score}/5\n- 扣分理由: ${gradeInfo.reason || '无'}`
+      : '无评分信息';
+
+    // 替换模板中的变量
+    return template
+      .replace(/\{\{scenario_title\}\}/g, scenario?.title || '未知')
+      .replace(/\{\{scenario_background\}\}/g, scenario?.background || '未知')
+      .replace(/\{\{scenario_goal\}\}/g, scenario?.goal || '未知')
+      .replace(/\{\{scenario_key_points\}\}/g, scenario?.key_points || '未知')
+      .replace(/\{\{partner_bio\}\}/g, scenario?.partner_bio || '未知')
+      .replace(/\{\{tmi_mode\}\}/g, scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式')
+      .replace(/\{\{simulator_name\}\}/g, simulator?.name || '未知')
+      .replace(/\{\{grader_info\}\}/g, graderInfoStr)
+      .replace(/\{\{node_grade_info\}\}/g, nodeGradeInfo)
+      .replace(/\{\{dialog_history\}\}/g, dialogHistory)
+      .replace(/\{\{tmi_trajectory\}\}/g, tmiTrajectory)
+      .replace(/\{\{key_node_outputs\}\}/g, keyNodeOutputs);
+  }
+
+  /**
+   * 构造诊断提示词（硬编码版本，作为降级）
    */
   private buildDiagnosisPrompt(data: {
     scenario: any;

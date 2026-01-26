@@ -587,6 +587,17 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 执行迁移 099: 为提示词表添加 user_message_template 字段
+echo "📦 执行迁移 099: 提示词 user_message_template 字段..."
+has_user_msg_tpl=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_prompts);" 2>/dev/null | grep -c "user_message_template")
+has_user_msg_tpl=${has_user_msg_tpl:-0}
+if [ "$has_user_msg_tpl" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/099_add_user_message_template_to_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================

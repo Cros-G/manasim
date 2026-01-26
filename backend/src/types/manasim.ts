@@ -353,6 +353,7 @@ export interface ManasimPrompt {
   name: string;
   prompt_type: ManasimPromptType;
   template: string;
+  user_message_template?: string | null;  // 🆕 User Message 模板（用于诊断等类型）
   variables: string[];
   language: 'zh' | 'en';
   is_active: boolean;
@@ -431,6 +432,7 @@ export interface ManasimPromptRow {
   name: string;
   prompt_type: string;
   template: string;
+  user_message_template?: string | null;  // 🆕 User Message 模板
   variables: string;  // JSON
   language: string;   // 'zh' | 'en'
   is_active: number;

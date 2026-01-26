@@ -116,6 +116,11 @@ class ManasimPromptService {
       updates.push('template = ?');
       values.push(data.template);
     }
+    // 🆕 支持更新 User Message 模板
+    if (data.user_message_template !== undefined) {
+      updates.push('user_message_template = ?');
+      values.push(data.user_message_template);
+    }
     if (data.variables !== undefined) {
       updates.push('variables = ?');
       values.push(JSON.stringify(data.variables));
@@ -218,6 +223,7 @@ class ManasimPromptService {
       name: row.name,
       prompt_type: row.prompt_type as ManasimPromptType,
       template: row.template,
+      user_message_template: row.user_message_template || null,  // 🆕 User Message 模板
       variables,
       language: (row.language || 'zh') as 'zh' | 'en',
       is_active: Boolean(row.is_active),
