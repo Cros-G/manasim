@@ -21,8 +21,9 @@ import {
   UserOutlined, RobotOutlined, InfoCircleOutlined,
   WarningOutlined, FireOutlined, ExclamationCircleOutlined,
   EyeOutlined, ClockCircleOutlined, ThunderboltOutlined,
-  BulbOutlined, LoadingOutlined, SettingOutlined
+  BulbOutlined, LoadingOutlined
 } from '@ant-design/icons';
+import { SettingOutlined } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { 
   ManasimEvalRunWithTrials, 
