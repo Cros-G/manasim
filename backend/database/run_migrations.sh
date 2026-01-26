@@ -590,12 +590,29 @@ fi
 # 执行迁移 097: 评估级 Grader 类型
 echo "📦 执行迁移 097: 评估级 Grader 类型..."
 
-# 🔥 首先确保核心表存在（直接内联创建，不依赖外部文件）
-table_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_definitions';" 2>/dev/null || echo "0")
-table_exists=${table_exists:-0}
-if [ "$table_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_definitions 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_definitions (
+# 🔥🔥🔥 不管表存不存在，直接强制添加 evaluation_grader_ids 字段 🔥🔥🔥
+echo "   强制添加 evaluation_grader_ids 字段到 manasim_eval_definitions..."
+sqlite3 chatbot.db "ALTER TABLE manasim_eval_definitions ADD COLUMN evaluation_grader_ids TEXT DEFAULT NULL;" 2>&1 || echo "   (字段可能已存在)"
+
+echo "   强制添加评估字段到 manasim_eval_trials..."
+sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_analysis_result TEXT DEFAULT NULL;" 2>&1 || echo "   (字段可能已存在)"
+sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_outcome_result TEXT DEFAULT NULL;" 2>&1 || echo "   (字段可能已存在)"
+sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_status TEXT DEFAULT NULL;" 2>&1 || echo "   (字段可能已存在)"
+sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_error TEXT DEFAULT NULL;" 2>&1 || echo "   (字段可能已存在)"
+
+# 验证
+echo "   验证 evaluation_grader_ids 字段..."
+check_result=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep "evaluation_grader_ids")
+if [ -n "$check_result" ]; then
+    echo "   ✅ evaluation_grader_ids 字段存在: $check_result"
+else
+    echo "   ❌ 字段仍不存在，尝试创建完整表..."
+    # 备份数据
+    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_definitions_backup AS SELECT * FROM manasim_eval_definitions;" 2>&1 || true
+    # 删除旧表
+    sqlite3 chatbot.db "DROP TABLE IF EXISTS manasim_eval_definitions;" 2>&1 || true
+    # 创建新表
+    sqlite3 chatbot.db "CREATE TABLE manasim_eval_definitions (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT,
@@ -604,138 +621,13 @@ if [ "$table_exists" -eq 0 ]; then
         updated_at TEXT DEFAULT (datetime('now')),
         evaluation_grader_ids TEXT DEFAULT NULL
     );"
-    echo "   ✅ manasim_eval_definitions 表已创建"
+    # 恢复数据
+    sqlite3 chatbot.db "INSERT INTO manasim_eval_definitions (id, name, description, is_active, created_at, updated_at) SELECT id, name, description, is_active, created_at, updated_at FROM manasim_eval_definitions_backup;" 2>&1 || true
+    sqlite3 chatbot.db "DROP TABLE IF EXISTS manasim_eval_definitions_backup;" 2>&1 || true
+    echo "   ✅ 表已重建"
 fi
 
-trials_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trials';" 2>/dev/null || echo "0")
-trials_exists=${trials_exists:-0}
-if [ "$trials_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_trials 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_trials (
-        id TEXT PRIMARY KEY,
-        run_id TEXT NOT NULL,
-        task_id TEXT NOT NULL,
-        trial_number INTEGER NOT NULL,
-        conversation_id TEXT,
-        status TEXT DEFAULT 'pending',
-        error_message TEXT,
-        started_at TEXT,
-        completed_at TEXT,
-        current_turn INTEGER DEFAULT 0,
-        evaluation_analysis_result TEXT DEFAULT NULL,
-        evaluation_outcome_result TEXT DEFAULT NULL,
-        evaluation_status TEXT DEFAULT NULL,
-        evaluation_error TEXT DEFAULT NULL
-    );"
-    echo "   ✅ manasim_eval_trials 表已创建"
-fi
-
-# 确保其他核心表也存在
-tasks_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_tasks';" 2>/dev/null || echo "0")
-tasks_exists=${tasks_exists:-0}
-if [ "$tasks_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_tasks 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_tasks (
-        id TEXT PRIMARY KEY,
-        eval_id TEXT NOT NULL,
-        scenario_id TEXT NOT NULL,
-        trials_count INTEGER DEFAULT 3,
-        max_turns INTEGER DEFAULT 10,
-        prompt_language TEXT DEFAULT 'zh',
-        model TEXT DEFAULT 'qwen-plus',
-        ending_mode TEXT DEFAULT 'turns_limit',
-        created_at TEXT DEFAULT (datetime('now'))
-    );"
-    echo "   ✅ manasim_eval_tasks 表已创建"
-fi
-
-graders_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_graders';" 2>/dev/null || echo "0")
-graders_exists=${graders_exists:-0}
-if [ "$graders_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_graders 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_graders (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        description TEXT,
-        prompt_template TEXT NOT NULL,
-        is_preset INTEGER DEFAULT 0,
-        is_active INTEGER DEFAULT 1,
-        grader_type TEXT DEFAULT 'conversation',
-        node_type TEXT,
-        created_at TEXT DEFAULT (datetime('now')),
-        updated_at TEXT DEFAULT (datetime('now'))
-    );"
-    echo "   ✅ manasim_eval_graders 表已创建"
-fi
-
-runs_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_runs';" 2>/dev/null || echo "0")
-runs_exists=${runs_exists:-0}
-if [ "$runs_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_runs 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_runs (
-        id TEXT PRIMARY KEY,
-        eval_id TEXT NOT NULL,
-        status TEXT DEFAULT 'pending',
-        started_at TEXT,
-        completed_at TEXT,
-        total_trials INTEGER DEFAULT 0,
-        completed_trials INTEGER DEFAULT 0,
-        error_message TEXT
-    );"
-    echo "   ✅ manasim_eval_runs 表已创建"
-fi
-
-grades_exists=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='manasim_eval_trial_grades';" 2>/dev/null || echo "0")
-grades_exists=${grades_exists:-0}
-if [ "$grades_exists" -eq 0 ]; then
-    echo "   ⚠️ manasim_eval_trial_grades 表不存在，直接创建..."
-    sqlite3 chatbot.db "CREATE TABLE IF NOT EXISTS manasim_eval_trial_grades (
-        id TEXT PRIMARY KEY,
-        trial_id TEXT NOT NULL,
-        grader_id TEXT NOT NULL,
-        grader_name_snapshot TEXT,
-        score INTEGER,
-        reason TEXT,
-        raw_output TEXT,
-        created_at TEXT DEFAULT (datetime('now'))
-    );"
-    echo "   ✅ manasim_eval_trial_grades 表已创建"
-fi
-
-# 现在检查并添加字段
-has_eval_analysis_col=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trials);" 2>/dev/null | grep -c "evaluation_analysis_result" || echo "0")
-has_eval_analysis_col=${has_eval_analysis_col:-0}
-has_eval_grader_ids=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep -c "evaluation_grader_ids" || echo "0")
-has_eval_grader_ids=${has_eval_grader_ids:-0}
-
-echo "   调试: has_eval_analysis_col=$has_eval_analysis_col, has_eval_grader_ids=$has_eval_grader_ids"
-
-# 检查两个字段是否都存在
-if [ "$has_eval_analysis_col" -eq 0 ] || [ "$has_eval_grader_ids" -eq 0 ]; then
-    # 分别添加缺失的字段
-    if [ "$has_eval_analysis_col" -eq 0 ]; then
-        echo "   添加 evaluation_analysis_result 等字段..."
-        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_analysis_result TEXT DEFAULT NULL;" 2>&1 || true
-        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_outcome_result TEXT DEFAULT NULL;" 2>&1 || true
-        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_status TEXT DEFAULT NULL;" 2>&1 || true
-        sqlite3 chatbot.db "ALTER TABLE manasim_eval_trials ADD COLUMN evaluation_error TEXT DEFAULT NULL;" 2>&1 || true
-    fi
-    if [ "$has_eval_grader_ids" -eq 0 ]; then
-        echo "   添加 evaluation_grader_ids 字段..."
-        sqlite3 chatbot.db "ALTER TABLE manasim_eval_definitions ADD COLUMN evaluation_grader_ids TEXT DEFAULT NULL;" 2>&1 || true
-    fi
-    echo "   ✅ 完成"
-else
-    echo "   ⏭️ 已执行过，跳过"
-fi
-
-# 🔥 最终验证
-final_check=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep -c "evaluation_grader_ids" || echo "0")
-if [ "$final_check" -eq 0 ]; then
-    echo "   ❌ 警告: evaluation_grader_ids 字段仍然不存在！强制添加..."
-    sqlite3 chatbot.db "ALTER TABLE manasim_eval_definitions ADD COLUMN evaluation_grader_ids TEXT DEFAULT NULL;" 2>&1
-    echo "   结果: $(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_definitions);" 2>/dev/null | grep evaluation_grader_ids)"
-fi
+echo "   ✅ 迁移 097 完成"
 
 # 执行迁移 098: 插入评估级 Grader
 echo "📦 执行迁移 098: 插入评估级 Grader..."
