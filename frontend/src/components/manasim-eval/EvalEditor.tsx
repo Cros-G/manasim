@@ -13,7 +13,8 @@ import {
   Select, InputNumber, message, Popconfirm, Tag, Typography, Empty, Tooltip, Modal
 } from 'antd';
 import { 
-  PlusOutlined, DeleteOutlined, SaveOutlined, ThunderboltOutlined, SettingOutlined
+  PlusOutlined, DeleteOutlined, SaveOutlined, ThunderboltOutlined, SettingOutlined,
+  AppstoreAddOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi, scenarioApi, simulatorApi, ManasimSimulator } from '../../services/manasimApi';
 import type { 
@@ -112,6 +113,15 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
   // 新增 Task 表单
   const [addTaskVisible, setAddTaskVisible] = useState(false);
   const [taskForm] = Form.useForm();
+
+  // 🔥 批量创建 Task
+  const [batchCreateVisible, setBatchCreateVisible] = useState(false);
+  const [batchCreateLoading, setBatchCreateLoading] = useState(false);
+  const [batchScenarioId, setBatchScenarioId] = useState<string | null>(null);
+  const [batchSimulatorConfigs, setBatchSimulatorConfigs] = useState<Array<{
+    simulatorId: string;
+    graderIds: string[];
+  }>>([]);
 
   // 🔥 节点级 Grader 配置（扩展 1）
   const [nodeGraderModalVisible, setNodeGraderModalVisible] = useState(false);
@@ -245,6 +255,73 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
       message.error('更新失败');
       console.error(error);
     }
+  };
+
+  // ========== 批量创建 Task ==========
+  const handleOpenBatchCreate = () => {
+    setBatchScenarioId(null);
+    setBatchSimulatorConfigs([]);
+    setBatchCreateVisible(true);
+  };
+
+  const handleAddSimulatorConfig = (simulatorId: string) => {
+    if (batchSimulatorConfigs.find(c => c.simulatorId === simulatorId)) {
+      message.warning('该 Simulator 已添加');
+      return;
+    }
+    setBatchSimulatorConfigs([...batchSimulatorConfigs, { simulatorId, graderIds: [] }]);
+  };
+
+  const handleRemoveSimulatorConfig = (simulatorId: string) => {
+    setBatchSimulatorConfigs(batchSimulatorConfigs.filter(c => c.simulatorId !== simulatorId));
+  };
+
+  const handleUpdateSimulatorGraders = (simulatorId: string, graderIds: string[]) => {
+    setBatchSimulatorConfigs(batchSimulatorConfigs.map(c => 
+      c.simulatorId === simulatorId ? { ...c, graderIds } : c
+    ));
+  };
+
+  const handleBatchCreate = async () => {
+    if (!batchScenarioId) {
+      message.error('请选择场景');
+      return;
+    }
+    if (batchSimulatorConfigs.length === 0) {
+      message.error('请至少添加一个 Simulator');
+      return;
+    }
+
+    setBatchCreateLoading(true);
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const config of batchSimulatorConfigs) {
+      try {
+        const response = await manasimEvalApi.tasks.create(eval_.id, {
+          scenario_id: batchScenarioId,
+          simulator_id: config.simulatorId,
+          max_turns: 10,
+          trial_count: 1,
+          model: 'qwen-plus',
+          prompt_language: 'zh',
+          ending_mode: 'turns',
+          grader_ids: config.graderIds
+        });
+        if (response.data.success) {
+          successCount++;
+        } else {
+          failCount++;
+        }
+      } catch {
+        failCount++;
+      }
+    }
+
+    setBatchCreateLoading(false);
+    message.success(`批量创建完成：成功 ${successCount} 个，失败 ${failCount} 个`);
+    setBatchCreateVisible(false);
+    loadData();
   };
 
   // 更新 Task 配置（使用乐观更新）
@@ -598,13 +675,21 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
       <Card 
         title={`Tasks (${tasks.length})`}
         extra={
-          <Button 
-            type="primary" 
-            icon={<PlusOutlined />}
-            onClick={() => setAddTaskVisible(true)}
-          >
-            添加 Task
-          </Button>
+          <Space>
+            <Button 
+              icon={<AppstoreAddOutlined />}
+              onClick={handleOpenBatchCreate}
+            >
+              批量创建
+            </Button>
+            <Button 
+              type="primary" 
+              icon={<PlusOutlined />}
+              onClick={() => setAddTaskVisible(true)}
+            >
+              添加 Task
+            </Button>
+          </Space>
         }
       >
         {tasks.length === 0 ? (
@@ -844,6 +929,124 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             手动添加
           </Button>
         </Space>
+      </Modal>
+
+      {/* 🔥 批量创建 Task 弹窗 */}
+      <Modal
+        title={<Space><AppstoreAddOutlined /> 批量创建 Task</Space>}
+        open={batchCreateVisible}
+        onCancel={() => setBatchCreateVisible(false)}
+        width={700}
+        footer={[
+          <Button key="cancel" onClick={() => setBatchCreateVisible(false)}>
+            取消
+          </Button>,
+          <Button 
+            key="create" 
+            type="primary" 
+            loading={batchCreateLoading}
+            onClick={handleBatchCreate}
+            disabled={!batchScenarioId || batchSimulatorConfigs.length === 0}
+          >
+            创建 {batchSimulatorConfigs.length} 个 Task
+          </Button>
+        ]}
+      >
+        {/* 1. 选择场景 */}
+        <div style={{ marginBottom: 24 }}>
+          <Text strong>1. 选择场景</Text>
+          <Select
+            placeholder="选择场景"
+            value={batchScenarioId}
+            onChange={setBatchScenarioId}
+            showSearch
+            optionFilterProp="children"
+            style={{ width: '100%', marginTop: 8 }}
+            options={scenarios.map(s => ({ 
+              label: s.task_title, 
+              value: s.id 
+            }))}
+          />
+        </div>
+
+        {/* 2. 选择 Simulator 并配置 Grader */}
+        <div style={{ marginBottom: 16 }}>
+          <Text strong>2. 添加 Simulator 并配置 Grader</Text>
+          <Select
+            placeholder="点击添加 Simulator"
+            style={{ width: '100%', marginTop: 8 }}
+            value={undefined}
+            onChange={(v) => handleAddSimulatorConfig(v)}
+            options={simulators
+              .filter(s => !batchSimulatorConfigs.find(c => c.simulatorId === s.id))
+              .map(s => ({ 
+                label: s.name, 
+                value: s.id,
+                disabled: batchSimulatorConfigs.some(c => c.simulatorId === s.id)
+              }))
+            }
+          />
+        </div>
+
+        {/* 已选择的 Simulator 列表 */}
+        {batchSimulatorConfigs.length > 0 && (
+          <div style={{ 
+            border: '1px solid #f0f0f0', 
+            borderRadius: 8, 
+            padding: 16,
+            maxHeight: 300,
+            overflow: 'auto'
+          }}>
+            {batchSimulatorConfigs.map((config, index) => {
+              const simulator = simulators.find(s => s.id === config.simulatorId);
+              return (
+                <Card
+                  key={config.simulatorId}
+                  size="small"
+                  style={{ marginBottom: index < batchSimulatorConfigs.length - 1 ? 12 : 0 }}
+                  title={
+                    <Space>
+                      <Tag color="purple">{simulator?.name || '未知'}</Tag>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {simulator?.description}
+                      </Text>
+                    </Space>
+                  }
+                  extra={
+                    <Button 
+                      danger 
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      onClick={() => handleRemoveSimulatorConfig(config.simulatorId)}
+                    />
+                  }
+                >
+                  <Select
+                    mode="multiple"
+                    placeholder="选择 Grader（可多选）"
+                    value={config.graderIds}
+                    onChange={(ids) => handleUpdateSimulatorGraders(config.simulatorId, ids)}
+                    style={{ width: '100%' }}
+                    options={graders
+                      .filter(g => g.grader_type === 'conversation' || !g.grader_type)
+                      .map(g => ({ 
+                        label: g.name, 
+                        value: g.id 
+                      }))
+                    }
+                  />
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {batchSimulatorConfigs.length === 0 && (
+          <Empty 
+            description="请在上方选择 Simulator" 
+            style={{ padding: 40 }}
+          />
+        )}
       </Modal>
     </Drawer>
   );

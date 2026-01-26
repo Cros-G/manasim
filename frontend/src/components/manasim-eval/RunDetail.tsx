@@ -163,45 +163,75 @@ const getProblemTrials = (trials: ManasimEvalTrialWithGrades[]) => {
     .sort((a, b) => a.avg - b.avg);
 };
 
-// 生成热力图数据
-const generateHeatmapData = (trials: ManasimEvalTrialWithGrades[]) => {
-  // 获取所有 Grader 名称
-  const allGraders = new Set<string>();
-  trials.forEach(t => t.grades.forEach(g => {
-    if (g.grader_name_snapshot) allGraders.add(g.grader_name_snapshot);
-  }));
-  const graderList = Array.from(allGraders);
+// 🔥 生成按 Task 分组的热力图数据
+const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 按 task_id 分组
+  const taskMap = new Map<string, {
+    taskId: string;
+    taskName: string;
+    scenario: string;
+    simulator: string;
+    trials: ManasimEvalTrialWithGrades[];
+  }>();
 
-  // 构建热力图行数据
-  const rows = trials.map(trial => {
-    const scores: Record<string, number | null> = {};
-    graderList.forEach(g => { scores[g] = null; });
-    
-    trial.grades.forEach(grade => {
-      if (grade.grader_name_snapshot) {
-        scores[grade.grader_name_snapshot] = grade.score;
-      }
+  for (const trial of trials) {
+    const taskId = trial.task_id || 'unknown';
+    if (!taskMap.has(taskId)) {
+      taskMap.set(taskId, {
+        taskId,
+        taskName: `${trial.scenario_title || '未知场景'} × ${trial.simulator_name || '未知Simulator'}`,
+        scenario: trial.scenario_title || '未知场景',
+        simulator: trial.simulator_name || '未知Simulator',
+        trials: []
+      });
+    }
+    taskMap.get(taskId)!.trials.push(trial);
+  }
+
+  // 为每个 Task 生成热力图数据
+  const taskGroups = Array.from(taskMap.values()).map(taskData => {
+    // 获取该 Task 的所有 Grader 名称
+    const taskGraders = new Set<string>();
+    taskData.trials.forEach(t => t.grades.forEach(g => {
+      if (g.grader_name_snapshot) taskGraders.add(g.grader_name_snapshot);
+    }));
+    const graderList = Array.from(taskGraders);
+
+    // 构建热力图行数据
+    const rows = taskData.trials.map(trial => {
+      const scores: Record<string, number | null> = {};
+      graderList.forEach(g => { scores[g] = null; });
+      
+      trial.grades.forEach(grade => {
+        if (grade.grader_name_snapshot) {
+          scores[grade.grader_name_snapshot] = grade.score;
+        }
+      });
+      
+      // 计算该 Trial 的平均分
+      const validScores = Object.values(scores).filter(s => s !== null) as number[];
+      const avg = validScores.length > 0 
+        ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
+        : null;
+      
+      return {
+        key: trial.id,
+        trialId: trial.id,
+        trialLabel: `Trial #${trial.trial_number}`,
+        status: trial.status,
+        ...scores,
+        average: avg
+      };
     });
-    
-    // 计算该 Trial 的平均分
-    const validScores = Object.values(scores).filter(s => s !== null) as number[];
-    const avg = validScores.length > 0 
-      ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
-      : null;
-    
+
     return {
-      key: trial.id,
-      trialId: trial.id,
-      trialLabel: `${trial.scenario_title?.slice(0, 8) || 'Task'}-T${trial.trial_number}`,
-      scenario: trial.scenario_title || '未知',
-      simulator: trial.simulator_name || '未知',
-      status: trial.status,
-      ...scores,
-      average: avg
+      ...taskData,
+      graderList,
+      rows
     };
   });
 
-  return { graderList, rows };
+  return { taskGroups };
 };
 
 // 🔥 生成节点级问题热力图数据（只展示有问题的：分数 < 4）
@@ -369,7 +399,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const taskGroups = useMemo(() => groupTrialsByTask(run.trials), [run.trials]);
   const problemAnalysis = useMemo(() => calculateProblemAnalysis(run.trials), [run.trials]);
   const problemTrials = useMemo(() => getProblemTrials(run.trials), [run.trials]);
-  const heatmapData = useMemo(() => generateHeatmapData(run.trials), [run.trials]);
+  const heatmapDataByTask = useMemo(() => generateHeatmapDataByTask(run.trials), [run.trials]);
   const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);  // 🔥 节点级热力图
 
   // 获取分数颜色
@@ -539,25 +569,20 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     ];
   };
 
-  // 热力图表格列
-  const heatmapColumns = [
+  // 🔥 生成热力图表格列（根据 Task 的 graderList 动态生成）
+  const getHeatmapColumns = (graderList: string[]) => [
     { 
       title: 'Trial', 
       dataIndex: 'trialLabel', 
       key: 'trialLabel',
-      width: 120,
-      fixed: 'left' as const,
-      render: (label: string, record: any) => (
-        <Tooltip title={`场景: ${record.scenario}\nSimulator: ${record.simulator}`}>
-          <Text style={{ cursor: 'pointer' }}>{label}</Text>
-        </Tooltip>
-      )
+      width: 100,
+      fixed: 'left' as const
     },
-    ...heatmapData.graderList.map(graderName => ({
+    ...graderList.map(graderName => ({
       title: <Tooltip title={graderName}><span style={{ fontSize: '11px' }}>{graderName.slice(0, 8)}{graderName.length > 8 ? '...' : ''}</span></Tooltip>,
       dataIndex: graderName,
       key: graderName,
-      width: 60,
+      width: 70,
       render: (score: number | null) => renderHeatmapCell(score)
     })),
     { 
@@ -678,18 +703,40 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               label: (
                 <span>
                   📊 对话级评分
-                  <Tag color="blue" style={{ marginLeft: 8 }}>{run.trials.length} Trials</Tag>
+                  <Tag color="blue" style={{ marginLeft: 8 }}>{run.trials.length} Trials / {heatmapDataByTask.taskGroups.length} Tasks</Tag>
                 </span>
               ),
               children: (
-                <Table
-                  dataSource={heatmapData.rows}
-                  columns={heatmapColumns}
-                  pagination={false}
-                  size="small"
-                  scroll={{ x: 'max-content' }}
-                  style={{ fontSize: '12px' }}
-                />
+                <div>
+                  {heatmapDataByTask.taskGroups.map((taskGroup, index) => (
+                    <Card
+                      key={taskGroup.taskId}
+                      size="small"
+                      style={{ marginBottom: index < heatmapDataByTask.taskGroups.length - 1 ? 12 : 0 }}
+                      title={
+                        <Space>
+                          <Tag color="purple">{taskGroup.scenario}</Tag>
+                          <Tag color="blue">{taskGroup.simulator}</Tag>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {taskGroup.trials.length} Trials × {taskGroup.graderList.length} Graders
+                          </Text>
+                        </Space>
+                      }
+                    >
+                      <Table
+                        dataSource={taskGroup.rows}
+                        columns={getHeatmapColumns(taskGroup.graderList)}
+                        pagination={false}
+                        size="small"
+                        scroll={{ x: 'max-content' }}
+                        style={{ fontSize: '12px' }}
+                      />
+                    </Card>
+                  ))}
+                  {heatmapDataByTask.taskGroups.length === 0 && (
+                    <Empty description="暂无评分数据" />
+                  )}
+                </div>
               )
             },
             {
