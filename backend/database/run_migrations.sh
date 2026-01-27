@@ -686,6 +686,22 @@ else
     echo "   ⏭️ 能力框架已是最新，跳过"
 fi
 
+# 执行迁移 103: 补全缺失的 Grader 和 Simulator
+echo "📦 执行迁移 103: 补全缺失的 Grader 和 Simulator..."
+has_prompt_security=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE id='grader-prompt-security';" 2>/dev/null || echo "0")
+has_prompt_security=${has_prompt_security:-0}
+has_prompt_hunter=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE id='sim_prompt_hunter';" 2>/dev/null || echo "0")
+has_prompt_hunter=${has_prompt_hunter:-0}
+if [ "$has_prompt_security" -eq 0 ] || [ "$has_prompt_hunter" -eq 0 ]; then
+    echo "   添加缺失的 Grader 和 Simulator..."
+    sqlite3 chatbot.db < migrations/103_add_missing_graders_simulators.sql 2>&1 || true
+    new_grader_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders;" 2>/dev/null || echo "0")
+    new_sim_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators;" 2>/dev/null || echo "0")
+    echo "   ✅ 完成 (Grader: $new_grader_count, Simulator: $new_sim_count)"
+else
+    echo "   ⏭️ 已是最新，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
