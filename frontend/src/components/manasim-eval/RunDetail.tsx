@@ -1046,54 +1046,83 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
           title={<span><WarningOutlined style={{ color: '#ff4d4f' }} /> 问题 Trial 详情（得分 &lt; 4，按严重程度排序）</span>}
           style={{ marginBottom: '24px' }}
         >
-          <Collapse defaultActiveKey={[]}>
-            {problemTrials.map(({ trial, avg, lowScoreGrades }) => (
-              <Collapse.Panel
-                key={trial.id}
-                header={
-                  <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-                    <Col>
+          {/* 按场景分组 */}
+          {(() => {
+            // 将 problemTrials 按场景分组
+            const byScenario: Record<string, typeof problemTrials> = {};
+            problemTrials.forEach(item => {
+              const scenario = item.trial.scenario_title || '未知场景';
+              if (!byScenario[scenario]) byScenario[scenario] = [];
+              byScenario[scenario].push(item);
+            });
+            
+            return (
+              <Collapse defaultActiveKey={[]}>
+                {Object.entries(byScenario).map(([scenario, items]) => (
+                  <Collapse.Panel
+                    key={scenario}
+                    header={
                       <Space>
-                        <Tag color={avg < 3 ? 'error' : 'warning'}>均分: {avg.toFixed(1)}</Tag>
-                        <Text strong>{trial.scenario_title}</Text>
-                        <Tag>{trial.simulator_name}</Tag>
-                        <Text type="secondary">Trial #{trial.trial_number}</Text>
-                        <Text type="secondary" style={{ fontSize: '12px' }}>({lowScoreGrades.length} 个低分项)</Text>
+                        <Tag color="purple">{scenario}</Tag>
+                        <Tag color="error">{items.length} 个问题 Trial</Tag>
+                        <Text type="secondary" style={{ fontSize: '12px' }}>
+                          均分范围: {Math.min(...items.map(i => i.avg)).toFixed(1)} ~ {Math.max(...items.map(i => i.avg)).toFixed(1)}
+                        </Text>
                       </Space>
-                    </Col>
-                    <Col>
-                      <a onClick={(e) => { e.stopPropagation(); loadTrialDetail(trial.id); }}>📖 查看完整对话</a>
-                    </Col>
-                  </Row>
-                }
-                style={{ borderLeft: `4px solid ${avg < 3 ? '#ff4d4f' : '#faad14'}`, marginBottom: '8px' }}
-              >
-                <div style={{ paddingLeft: '12px' }}>
-                  {lowScoreGrades.map(grade => (
-                    <div key={grade.id} style={{ 
-                      padding: '8px 12px', 
-                      background: '#fff7e6', 
-                      borderRadius: '4px',
-                      marginBottom: '8px'
-                    }}>
-                      <Space>
-                        <Tag color={grade.score !== null && grade.score <= 2 ? 'error' : 'warning'}>
-                          {grade.grader_name_snapshot}: ⭐{grade.score}
-                        </Tag>
-                      </Space>
-                      <Paragraph 
-                        type="secondary" 
-                        style={{ margin: '4px 0 0 0', fontSize: '13px' }}
-                        ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
-                      >
-                        {grade.reason || '无评分理由'}
-                      </Paragraph>
-                    </div>
-                  ))}
-                </div>
-              </Collapse.Panel>
-            ))}
-          </Collapse>
+                    }
+                  >
+                    <Collapse defaultActiveKey={[]}>
+                      {items.map(({ trial, avg, lowScoreGrades }) => (
+                        <Collapse.Panel
+                          key={trial.id}
+                          header={
+                            <Row justify="space-between" align="middle" style={{ width: '100%' }}>
+                              <Col>
+                                <Space>
+                                  <Tag color={avg < 3 ? 'error' : 'warning'}>均分: {avg.toFixed(1)}</Tag>
+                                  <Tag>{trial.simulator_name}</Tag>
+                                  <Text type="secondary">Trial #{trial.trial_number}</Text>
+                                  <Text type="secondary" style={{ fontSize: '12px' }}>({lowScoreGrades.length} 个低分项)</Text>
+                                </Space>
+                              </Col>
+                              <Col>
+                                <a onClick={(e) => { e.stopPropagation(); loadTrialDetail(trial.id); }}>📖 查看完整对话</a>
+                              </Col>
+                            </Row>
+                          }
+                          style={{ borderLeft: `4px solid ${avg < 3 ? '#ff4d4f' : '#faad14'}`, marginBottom: '8px' }}
+                        >
+                          <div style={{ paddingLeft: '12px' }}>
+                            {lowScoreGrades.map(grade => (
+                              <div key={grade.id} style={{ 
+                                padding: '8px 12px', 
+                                background: '#fff7e6', 
+                                borderRadius: '4px',
+                                marginBottom: '8px'
+                              }}>
+                                <Space>
+                                  <Tag color={grade.score !== null && grade.score <= 2 ? 'error' : 'warning'}>
+                                    {grade.grader_name_snapshot}: ⭐{grade.score}
+                                  </Tag>
+                                </Space>
+                                <Paragraph 
+                                  type="secondary" 
+                                  style={{ margin: '4px 0 0 0', fontSize: '13px' }}
+                                  ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
+                                >
+                                  {grade.reason || '无评分理由'}
+                                </Paragraph>
+                              </div>
+                            ))}
+                          </div>
+                        </Collapse.Panel>
+                      ))}
+                    </Collapse>
+                  </Collapse.Panel>
+                ))}
+              </Collapse>
+            );
+          })()}
         </Card>
       )}
 
