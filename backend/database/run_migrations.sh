@@ -720,6 +720,68 @@ else
 fi
 
 # ============================================================================
+# 105-110. Emily & Tyler 场景
+# ============================================================================
+echo ""
+echo "📝 105-110. Emily & Tyler 场景..."
+
+emily_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_scenarios WHERE id LIKE 'scenario-emily-%';" 2>/dev/null)
+emily_count=${emily_count:-0}
+if [ "$emily_count" -lt 5 ]; then
+    echo "   创建 Emily 场景..."
+    sqlite3 chatbot.db < migrations/105_create_emily_scenario.sql 2>&1 || true
+    sqlite3 chatbot.db < migrations/106_create_emily_coaching_scenario.sql 2>&1 || true
+    sqlite3 chatbot.db < migrations/107_create_emily_inquiry_scenario.sql 2>&1 || true
+    sqlite3 chatbot.db < migrations/108_create_emily_recognition_scenario.sql 2>&1 || true
+    sqlite3 chatbot.db < migrations/109_create_emily_feedback_scenario.sql 2>&1 || true
+    echo "   ✅ Emily 场景完成"
+else
+    echo "   ⏭️ Emily 场景已存在"
+fi
+
+tyler_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_scenarios WHERE id LIKE 'scenario-tyler-%';" 2>/dev/null)
+tyler_count=${tyler_count:-0}
+if [ "$tyler_count" -lt 1 ]; then
+    echo "   创建 Tyler 场景..."
+    sqlite3 chatbot.db < migrations/110_create_tyler_delegation_scenario.sql 2>&1 || true
+    echo "   ✅ Tyler 场景完成"
+else
+    echo "   ⏭️ Tyler 场景已存在"
+fi
+
+# ============================================================================
+# 111. Emily 成长系列 Eval
+# ============================================================================
+echo ""
+echo "📝 111. Emily 成长系列 Eval..."
+
+eval_emily=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_definitions WHERE id='eval-emily-growth-series';" 2>/dev/null)
+eval_emily=${eval_emily:-0}
+if [ "$eval_emily" -eq 0 ]; then
+    echo "   创建 Emily Eval..."
+    sqlite3 chatbot.db < migrations/111_create_emily_growth_eval.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已存在"
+fi
+
+# ============================================================================
+# 112. 更新 Emily Eval（全面版）
+# ============================================================================
+echo ""
+echo "📝 112. 更新 Emily Eval（全面版）..."
+
+task_count=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_tasks WHERE eval_id='eval-emily-growth-series';" 2>/dev/null)
+task_count=${task_count:-0}
+if [ "$task_count" -lt 30 ]; then
+    echo "   更新 Emily Eval 到全面版（30 Tasks）..."
+    sqlite3 chatbot.db < migrations/112_update_emily_eval_comprehensive.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已是全面版"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
