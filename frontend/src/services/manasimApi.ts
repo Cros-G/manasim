@@ -673,6 +673,7 @@ export interface ManasimSimulator {
   description: string | null;
   system_prompt: string;
   model: string;
+  tags: string[];  // 标签数组
   sort_order: number;
   is_active: boolean;
   created_at: string;
@@ -701,7 +702,7 @@ export const simulatorApi = {
   /**
    * 创建 Simulator
    */
-  create: (data: { name: string; description?: string; system_prompt: string; model?: string }) =>
+  create: (data: { name: string; description?: string; system_prompt: string; model?: string; tags?: string[] }) =>
     api.post<{ success: boolean; data: ManasimSimulator }>('/simulators', data),
 
   /**

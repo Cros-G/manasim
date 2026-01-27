@@ -619,13 +619,35 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
           );
         }
         
-        const config: Record<string, { color: string; text: string }> = {
-          completed: { color: 'success', text: '完成' },
-          failed: { color: 'error', text: '失败' },
-          pending: { color: 'default', text: '等待' }
-        };
-        const { color, text } = config[status] || { color: 'default', text: status };
-        return <Tag color={color}>{text}</Tag>;
+        const maxTurns = record.max_turns || 10;
+        const currentTurn = record.current_turn || 0;
+        
+        if (status === 'completed') {
+          return (
+            <Space direction="vertical" size={0}>
+              <Tag color="success">完成</Tag>
+              <Text type="secondary" style={{ fontSize: '11px' }}>
+                共 {currentTurn}/{maxTurns} 轮
+              </Text>
+            </Space>
+          );
+        }
+        
+        if (status === 'failed') {
+          return (
+            <Space direction="vertical" size={0}>
+              <Tag color="error">失败</Tag>
+              {currentTurn > 0 && (
+                <Text type="secondary" style={{ fontSize: '11px' }}>
+                  第 {currentTurn}/{maxTurns} 轮
+                </Text>
+              )}
+            </Space>
+          );
+        }
+        
+        // pending 或其他状态
+        return <Tag color="default">{status === 'pending' ? '等待' : status}</Tag>;
       }
     },
       // 只显示该 Task 对应的 Grader 列

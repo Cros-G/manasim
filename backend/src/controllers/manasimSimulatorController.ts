@@ -75,7 +75,7 @@ export async function createSimulator(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { name, description, system_prompt, model } = req.body;
+    const { name, description, system_prompt, model, tags } = req.body;
     
     // 验证必填字段
     if (!name || typeof name !== 'string' || name.trim() === '') {
@@ -92,7 +92,8 @@ export async function createSimulator(
       name: name.trim(),
       description: description?.trim(),
       system_prompt: system_prompt.trim(),
-      model: model?.trim()
+      model: model?.trim(),
+      tags: tags  // 支持标签
     });
     
     res.status(201).json({ success: true, data: simulator });
@@ -111,14 +112,15 @@ export async function updateSimulator(
 ): Promise<void> {
   try {
     const id = req.params['id'] as string;
-    const { name, description, system_prompt, model, is_active } = req.body;
+    const { name, description, system_prompt, model, is_active, tags } = req.body;
     
     const simulator = await manasimSimulatorService.updateSimulator(id, {
       name: name?.trim(),
       description: description?.trim(),
       system_prompt: system_prompt?.trim(),
       model: model?.trim(),
-      is_active
+      is_active,
+      tags  // 支持标签
     });
     
     if (!simulator) {

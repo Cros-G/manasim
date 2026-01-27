@@ -229,9 +229,8 @@ class ManasimEvalRunnerService {
 
       // 🔥 获取结束模式，默认为轮次限制
       const endingMode = task.ending_mode || 'turns';
-      // 自然结束模式的安全上限
-      const NATURAL_MAX_TURNS = 50;
-      const maxTurns = endingMode === 'natural' ? NATURAL_MAX_TURNS : task.max_turns;
+      // 🔴 硬编码 20 轮上限，到了就停！
+      const maxTurns = 20;
 
       // 🔥 获取场景背景（用于意图分类）
       let scenarioBackground = '';

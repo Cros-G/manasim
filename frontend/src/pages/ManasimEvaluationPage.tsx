@@ -4,6 +4,7 @@
  * 功能：
  * - Eval 管理（创建、编辑、执行）
  * - Grader 管理（预置模板 + 自定义）
+ * - Simulator 管理（学员模拟器）
  * - 执行历史（看板、对比、导出）
  */
 
@@ -13,10 +14,12 @@ import {
   ExperimentOutlined, 
   FormOutlined, 
   HistoryOutlined,
-  MedicineBoxOutlined
+  MedicineBoxOutlined,
+  RobotOutlined
 } from '@ant-design/icons';
 import EvalManagement from '../components/manasim-eval/EvalManagement';
 import GraderManagement from '../components/manasim-eval/GraderManagement';
+import SimulatorManagement from '../components/manasim-eval/SimulatorManagement';
 import RunHistory from '../components/manasim-eval/RunHistory';
 import DiagnoserManagement from '../components/manasim-eval/DiagnoserManagement';
 
@@ -45,6 +48,16 @@ const ManasimEvaluationPage: React.FC = () => {
         </span>
       ),
       children: <GraderManagement />
+    },
+    {
+      key: 'simulators',
+      label: (
+        <span>
+          <RobotOutlined />
+          Simulator 管理
+        </span>
+      ),
+      children: <SimulatorManagement />
     },
     {
       key: 'history',

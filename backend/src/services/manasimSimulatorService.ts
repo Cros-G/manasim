@@ -27,6 +27,7 @@ export interface ManasimSimulator {
   description: string | null;
   system_prompt: string;
   model: string;
+  tags: string[];  // 标签数组
   sort_order: number;
   is_active: boolean;
   created_at: Date;
@@ -39,6 +40,7 @@ export interface ManasimSimulatorRow {
   description: string | null;
   system_prompt: string;
   model: string;
+  tags: string;  // JSON 字符串
   sort_order: number;
   is_active: number; // SQLite boolean
   created_at: string;
@@ -50,6 +52,7 @@ export interface CreateSimulatorRequest {
   description?: string;
   system_prompt: string;
   model?: string;
+  tags?: string[];  // 标签数组
 }
 
 export interface UpdateSimulatorRequest {
@@ -58,6 +61,7 @@ export interface UpdateSimulatorRequest {
   system_prompt?: string;
   model?: string;
   is_active?: boolean;
+  tags?: string[];  // 标签数组
 }
 
 // ============================================================================
@@ -102,6 +106,7 @@ class ManasimSimulatorService {
   async createSimulator(data: CreateSimulatorRequest): Promise<ManasimSimulator> {
     const id = uuidv4();
     const now = new Date().toISOString();
+    const tags = data.tags || [];
 
     // 获取最大 sort_order
     const maxOrder = await db.get<{ max_order: number | null }>(
@@ -110,14 +115,15 @@ class ManasimSimulatorService {
     const sortOrder = (maxOrder?.max_order ?? -1) + 1;
 
     await db.run(
-      `INSERT INTO manasim_simulators (id, name, description, system_prompt, model, sort_order, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      `INSERT INTO manasim_simulators (id, name, description, system_prompt, model, tags, sort_order, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
       [
         id,
         data.name,
         data.description || null,
         data.system_prompt,
         data.model || 'qwen-plus',
+        JSON.stringify(tags),
         sortOrder,
         now,
         now
@@ -130,6 +136,7 @@ class ManasimSimulatorService {
       description: data.description || null,
       system_prompt: data.system_prompt,
       model: data.model || 'qwen-plus',
+      tags,
       sort_order: sortOrder,
       is_active: true,
       created_at: new Date(now),
@@ -167,6 +174,10 @@ class ManasimSimulatorService {
     if (data.is_active !== undefined) {
       updates.push('is_active = ?');
       params.push(data.is_active ? 1 : 0);
+    }
+    if (data.tags !== undefined) {
+      updates.push('tags = ?');
+      params.push(JSON.stringify(data.tags));
     }
 
     if (updates.length === 0) {
@@ -478,12 +489,21 @@ class ManasimSimulatorService {
   // ============================================================================
 
   private mapRow(row: ManasimSimulatorRow): ManasimSimulator {
+    // 解析 tags JSON 字符串
+    let tags: string[] = [];
+    try {
+      tags = row.tags ? JSON.parse(row.tags) : [];
+    } catch {
+      tags = [];
+    }
+
     return {
       id: row.id,
       name: row.name,
       description: row.description,
       system_prompt: row.system_prompt,
       model: row.model,
+      tags,
       sort_order: row.sort_order,
       is_active: row.is_active === 1,
       created_at: new Date(row.created_at),

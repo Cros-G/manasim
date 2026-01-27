@@ -215,6 +215,7 @@ class ManasimEvaluationService {
 `).join('\n');
 
     const variables: Record<string, string> = {
+      scenario_title: scenario.task_title || '',  // 🔴 grader 模板需要
       scenario_background: scenario.background,
       background_thirdperson: scenario.background_thirdperson,
       learner_goal: scenario.learner_goal,
@@ -305,8 +306,11 @@ class ManasimEvaluationService {
       outcomeOutput,
       variables: {
         ...variables,
+        // 🔴 同时支持 _output 和 _result 两种变量名（grader 模板可能用任一种）
         evaluation_analysis_output: analysisOutput,
-        evaluation_outcome_output: outcomeOutput
+        evaluation_analysis_result: analysisOutput,
+        evaluation_outcome_output: outcomeOutput,
+        evaluation_outcome_result: outcomeOutput
       },
       canEvaluate: true
     };

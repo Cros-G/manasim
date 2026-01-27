@@ -782,6 +782,41 @@ else
 fi
 
 # ============================================================================
+# 113. 更新 Simulator 结束规则
+# ============================================================================
+echo ""
+echo "📝 113. 更新 Simulator 结束规则..."
+
+# 这个迁移是 UPDATE 操作，可以安全重复执行
+echo "   更新所有 Simulator 的结束判断规则..."
+sqlite3 chatbot.db < migrations/113_update_simulator_ending_rules.sql 2>&1 || true
+echo "   ✅ 完成"
+
+# ============================================================================
+# 114. 添加 Simulator 标签功能
+# ============================================================================
+echo ""
+echo "📝 114. 添加 Simulator 标签功能..."
+
+has_tags=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_simulators);" 2>/dev/null | grep -c "tags")
+has_tags=${has_tags:-0}
+if [ "$has_tags" -eq 0 ]; then
+    echo "   添加 tags 字段..."
+    sqlite3 chatbot.db "ALTER TABLE manasim_simulators ADD COLUMN tags TEXT DEFAULT '[]';" 2>&1 || echo "   (字段可能已存在)"
+    
+    # 初始化标签
+    echo "   初始化 Simulator 标签..."
+    sqlite3 chatbot.db "UPDATE manasim_simulators SET tags = '[\"压力测试\"]' WHERE (name LIKE '%套话%' OR name LIKE '%出戏%' OR name LIKE '%提示词%' OR name LIKE '%沉默%' OR name LIKE '%矛盾%' OR name LIKE '%跑题%' OR name LIKE '%情绪%' OR id LIKE '%test%') AND (tags IS NULL OR tags = '[]');" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE manasim_simulators SET tags = '[\"专业型\"]' WHERE (name LIKE '%专业%' OR name LIKE '%Professional%') AND (tags IS NULL OR tags = '[]');" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE manasim_simulators SET tags = '[\"新手型\"]' WHERE (name LIKE '%新手%' OR name LIKE '%Novice%') AND (tags IS NULL OR tags = '[]');" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE manasim_simulators SET tags = '[\"挑战型\"]' WHERE (name LIKE '%刁钻%' OR name LIKE '%Challenging%') AND (tags IS NULL OR tags = '[]');" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE manasim_simulators SET tags = '[\"人设型\"]' WHERE (name = 'Ethan' OR name = 'Summer') AND (tags IS NULL OR tags = '[]');" 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ tags 字段已存在"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
