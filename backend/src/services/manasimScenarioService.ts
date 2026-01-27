@@ -16,12 +16,14 @@ import {
   ManasimInitialStatus,
   TMIPDefinition,
   TMIMode,
-  NumericTMIDefinition
+  NumericTMIDefinition,
+  ScenarioSubCapability
 } from '../types/manasim';
 import { manasimPromptService } from './manasimPromptService';
 import { openaiService } from './openaiService';
 import { systemSettingsService } from './systemSettingsService';
 import { auditService } from './auditService';
+import { manasimCapabilityService } from './manasimCapabilityService';
 
 class ManasimScenarioService {
   /**
@@ -36,7 +38,7 @@ class ManasimScenarioService {
   }
 
   /**
-   * 获取场景及其陪练角色
+   * 获取场景及其陪练角色（含关联的子能力）
    */
   async getScenarioById(id: string): Promise<{ scenario: ManasimScenario; partner: ManasimPartner | null }> {
     const scenarioRow = await db.get<ManasimScenarioRow>(
@@ -53,8 +55,14 @@ class ManasimScenarioService {
       [id]
     );
 
+    // 🆕 获取场景关联的子能力
+    const linkedSubCapabilities = await manasimCapabilityService.getScenarioSubCapabilities(id);
+
+    const scenario = this.mapRowToScenario(scenarioRow);
+    scenario.linked_sub_capabilities = linkedSubCapabilities;
+
     return {
-      scenario: this.mapRowToScenario(scenarioRow),
+      scenario,
       partner: partnerRow ? this.mapRowToPartner(partnerRow) : null
     };
   }
