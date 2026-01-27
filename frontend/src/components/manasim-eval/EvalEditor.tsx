@@ -798,7 +798,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
           />
         ) : (
           /* 按场景分组视图 */
-          <Collapse defaultActiveKey={[...new Set(tasks.map(t => t.scenario_id))]}>
+          <Collapse defaultActiveKey={Array.from(new Set(tasks.map(t => t.scenario_id)))}>
             {Object.entries(
               tasks.reduce((groups, task) => {
                 const key = task.scenario_id;
