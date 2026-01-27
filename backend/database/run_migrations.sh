@@ -703,6 +703,23 @@ else
 fi
 
 # ============================================================================
+# 104. 统一 Simulator 沟通规范
+# ============================================================================
+echo ""
+echo "📝 104. 统一 Simulator 沟通规范..."
+
+# 检查是否已有新的沟通规范
+has_format_rules=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE system_prompt LIKE '%沟通格式规范%' OR system_prompt LIKE '%Communication Format Rules%';" 2>/dev/null)
+has_format_rules=${has_format_rules:-0}
+if [ "$has_format_rules" -lt 10 ]; then
+    echo "   应用 Simulator 沟通规范更新..."
+    sqlite3 chatbot.db < migrations/104_update_simulator_communication_rules.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已是最新，跳过"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
