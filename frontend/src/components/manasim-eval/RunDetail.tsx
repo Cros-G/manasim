@@ -13,7 +13,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Card, Row, Col, Statistic, Table, Tag, Typography, 
   Space, Collapse, Modal, Descriptions, Spin, message, Divider, Tooltip, Popover, Badge,
-  Progress, Tabs, Button, Alert, List, Empty, Dropdown
+  Progress, Tabs, Button, Alert, List, Empty, Dropdown, Select
 } from 'antd';
 import { 
   CheckCircleOutlined, 
@@ -353,6 +353,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   // 🆕 诊断器相关状态
   const [diagnosers, setDiagnosers] = useState<{ id: string; name: string; diagnoser_type: string }[]>([]);
   const [diagnosingKey, setDiagnosingKey] = useState<string | null>(null);
+  
+  // 🆕 场景筛选状态
+  const [selectedScenario, setSelectedScenario] = useState<string | null>(null);
 
   // 🆕 加载诊断器列表
   useEffect(() => {
@@ -464,6 +467,21 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const problemTrials = useMemo(() => getProblemTrials(run.trials), [run.trials]);
   const heatmapDataByTask = useMemo(() => generateHeatmapDataByTask(run.trials), [run.trials]);
   const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);  // 🔥 节点级热力图
+  
+  // 🆕 获取所有场景列表（去重）
+  const scenarioList = useMemo(() => {
+    const scenarios = new Set<string>();
+    run.trials.forEach(t => {
+      if (t.scenario_title) scenarios.add(t.scenario_title);
+    });
+    return Array.from(scenarios);
+  }, [run.trials]);
+  
+  // 🆕 按场景筛选后的 Task 分组
+  const filteredTaskGroups = useMemo(() => {
+    if (!selectedScenario) return heatmapDataByTask.taskGroups;
+    return heatmapDataByTask.taskGroups.filter(tg => tg.scenario === selectedScenario);
+  }, [heatmapDataByTask.taskGroups, selectedScenario]);
 
   // 获取分数颜色
   const getScoreColor = (score: number | null) => {
@@ -771,11 +789,31 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               ),
               children: (
                 <div>
-                  {heatmapDataByTask.taskGroups.map((taskGroup, index) => (
+                  {/* 🆕 场景筛选器 */}
+                  <div style={{ marginBottom: 16 }}>
+                    <Space>
+                      <Text type="secondary">按场景筛选：</Text>
+                      <Select
+                        style={{ minWidth: 200 }}
+                        placeholder="全部场景"
+                        allowClear
+                        value={selectedScenario}
+                        onChange={setSelectedScenario}
+                        options={scenarioList.map(s => ({ label: s, value: s }))}
+                      />
+                      {selectedScenario && (
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          已筛选 {filteredTaskGroups.length} 个 Task
+                        </Text>
+                      )}
+                    </Space>
+                  </div>
+                  
+                  {filteredTaskGroups.map((taskGroup, index) => (
                     <Card
                       key={taskGroup.taskId}
                       size="small"
-                      style={{ marginBottom: index < heatmapDataByTask.taskGroups.length - 1 ? 12 : 0 }}
+                      style={{ marginBottom: index < filteredTaskGroups.length - 1 ? 12 : 0 }}
                       title={
                         <Space>
                           <Tag color="purple">{taskGroup.scenario}</Tag>
@@ -823,7 +861,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       />
                     </Card>
                   ))}
-                  {heatmapDataByTask.taskGroups.length === 0 && (
+                  {filteredTaskGroups.length === 0 && (
                     <Empty description="暂无评分数据" />
                   )}
                 </div>
@@ -1413,12 +1451,19 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                           key: 'node_grade',
                           width: 200,
                           render: (_: any, record: any) => {
+                            // 检查是否配置了节点级 Grader
+                            const hasNodeGraders = selectedTrial.node_grades && selectedTrial.node_grades.length > 0;
+                            
                             // 通过 llm_call_id 查找对应的节点级评分
                             const grades = selectedTrial.node_grades?.filter(
                               (ng: any) => ng.llm_call_id === record.id
                             ) || [];
                             
                             if (grades.length === 0) {
+                              // 如果整个 Trial 都没有节点级评分，说明没配置节点级 Grader
+                              if (!hasNodeGraders) {
+                                return <Text type="secondary" style={{ fontSize: '10px', color: '#999' }}>未配置</Text>;
+                              }
                               return <Text type="secondary" style={{ fontSize: '11px' }}>-</Text>;
                             }
                             
