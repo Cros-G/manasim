@@ -453,13 +453,19 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
 
   const taskColumns = [
     {
+      title: '场景',
+      key: 'scenario',
+      width: 180,
+      render: (_: any, record: ManasimEvalTask) => (
+        <Text ellipsis style={{ maxWidth: 170 }}>{record.scenario_title || '未知场景'}</Text>
+      )
+    },
+    {
       title: 'Simulator',
-      key: 'simulator_scenario',
+      key: 'simulator',
       width: 100,
       render: (_: any, record: ManasimEvalTask) => (
-        <Tooltip title={record.scenario_title || '未知场景'}>
-          <Text ellipsis style={{ maxWidth: 90 }}>{record.simulator_name || '未知'}</Text>
-        </Tooltip>
+        <Tag color="blue">{record.simulator_name || '未知'}</Tag>
       )
     },
     {
@@ -771,7 +777,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             pagination={false}
             size="small"
             loading={loading}
-            scroll={{ x: 750 }}
+            scroll={{ x: 900 }}
           />
         )}
       </Card>
