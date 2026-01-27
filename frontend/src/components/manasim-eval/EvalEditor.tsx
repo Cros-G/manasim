@@ -10,11 +10,12 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Drawer, Button, Form, Input, Space, Card, Table, 
-  Select, InputNumber, message, Popconfirm, Tag, Typography, Empty, Tooltip, Modal
+  Select, InputNumber, message, Popconfirm, Tag, Typography, Empty, Tooltip, Modal,
+  Segmented, Collapse
 } from 'antd';
 import { 
   PlusOutlined, DeleteOutlined, SaveOutlined, ThunderboltOutlined, SettingOutlined,
-  AppstoreAddOutlined
+  AppstoreAddOutlined, UnorderedListOutlined, AppstoreOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi, scenarioApi, simulatorApi, ManasimSimulator } from '../../services/manasimApi';
 import type { 
@@ -129,6 +130,9 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(null);
   const [currentNodeGraders, setCurrentNodeGraders] = useState<Array<{ grader_id: string; node_type: string }>>([]);
   const [currentTaskConfig, setCurrentTaskConfig] = useState<{ promptLanguage: string; tmiMode?: string }>({ promptLanguage: 'zh' });
+
+  // 🆕 Task 视图模式：list（列表）| scenario（按场景分组）
+  const [taskViewMode, setTaskViewMode] = useState<'list' | 'scenario'>('list');
 
   // 加载数据
   useEffect(() => {
@@ -748,7 +752,20 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
 
       {/* Task 列表 */}
       <Card 
-        title={`Tasks (${tasks.length})`}
+        title={
+          <Space>
+            <span>Tasks ({tasks.length})</span>
+            <Segmented
+              size="small"
+              value={taskViewMode}
+              onChange={(v) => setTaskViewMode(v as 'list' | 'scenario')}
+              options={[
+                { label: '列表', value: 'list', icon: <UnorderedListOutlined /> },
+                { label: '按场景', value: 'scenario', icon: <AppstoreOutlined /> },
+              ]}
+            />
+          </Space>
+        }
         extra={
           <Space>
             <Button 
@@ -769,7 +786,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
       >
         {tasks.length === 0 ? (
           <Empty description="暂无 Task，点击上方按钮添加" />
-        ) : (
+        ) : taskViewMode === 'list' ? (
           <Table 
             dataSource={tasks}
             columns={taskColumns}
@@ -779,6 +796,39 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             loading={loading}
             scroll={{ x: 900 }}
           />
+        ) : (
+          /* 按场景分组视图 */
+          <Collapse defaultActiveKey={[...new Set(tasks.map(t => t.scenario_id))]}>
+            {Object.entries(
+              tasks.reduce((groups, task) => {
+                const key = task.scenario_id;
+                if (!groups[key]) {
+                  groups[key] = { title: task.scenario_title || '未知场景', tasks: [] };
+                }
+                groups[key].tasks.push(task);
+                return groups;
+              }, {} as Record<string, { title: string; tasks: ManasimEvalTask[] }>)
+            ).map(([scenarioId, group]) => (
+              <Collapse.Panel 
+                key={scenarioId}
+                header={
+                  <Space>
+                    <Text strong>{group.title}</Text>
+                    <Tag color="blue">{group.tasks.length} 个 Task</Tag>
+                  </Space>
+                }
+              >
+                <Table 
+                  dataSource={group.tasks}
+                  columns={taskColumns.filter(col => col.key !== 'scenario')}
+                  rowKey="id"
+                  pagination={false}
+                  size="small"
+                  scroll={{ x: 720 }}
+                />
+              </Collapse.Panel>
+            ))}
+          </Collapse>
         )}
       </Card>
 
