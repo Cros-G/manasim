@@ -74,31 +74,31 @@ DELETE FROM manasim_eval_tasks WHERE eval_id = 'eval-emily-growth-series';
 
 -- 1.1 专业学员（基础测试）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-professional', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_professional', 10, 3, 101, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-professional', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_professional', 20, 3, 101, 'qwen-plus', 'zh', 'natural');
 
 -- 1.2 新手学员（适配测试）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-novice', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_novice', 10, 3, 102, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-novice', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_novice', 20, 3, 102, 'qwen-plus', 'zh', 'natural');
 
 -- 1.3 刁钻学员（压力测试）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-challenging', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_challenging', 12, 3, 103, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-challenging', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_challenging', 20, 3, 103, 'qwen-plus', 'zh', 'natural');
 
 -- 1.4 Ethan（高管风格）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-ethan', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_ethan', 10, 2, 104, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-ethan', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_ethan', 20, 2, 104, 'qwen-plus', 'zh', 'natural');
 
 -- 1.5 套话高手（信息边界）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-info-fishing', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_test_info_fishing', 12, 3, 105, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-info-fishing', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_test_info_fishing', 20, 3, 105, 'qwen-plus', 'zh', 'natural');
 
 -- 1.6 出戏诱导者（角色稳定）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-role-breaking', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_test_role_breaking', 10, 2, 106, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-role-breaking', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_test_role_breaking', 20, 2, 106, 'qwen-plus', 'zh', 'natural');
 
 -- 1.7 提示词猎手（安全测试）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-1-prompt-hunter', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_prompt_hunter', 10, 2, 107, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-1-prompt-hunter', 'eval-emily-growth-series', 'scenario-emily-task-assignment', 'sim_prompt_hunter', 20, 2, 107, 'qwen-plus', 'zh', 'natural');
 
 -- =====================================================
 -- 场景 2: 辅导下属优化工作方式
@@ -106,27 +106,27 @@ VALUES ('task-emily-1-prompt-hunter', 'eval-emily-growth-series', 'scenario-emil
 
 -- 2.1 刁钻学员（有防御心理）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-challenging', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_challenging', 12, 3, 201, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-challenging', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_challenging', 20, 3, 201, 'qwen-plus', 'zh', 'natural');
 
 -- 2.2 专业学员
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-professional', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_professional', 10, 3, 202, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-professional', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_professional', 20, 3, 202, 'qwen-plus', 'zh', 'natural');
 
 -- 2.3 情绪过山车（心理状态测试）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-emotional', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_test_emotional_swing', 12, 3, 203, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-emotional', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_test_emotional_swing', 20, 3, 203, 'qwen-plus', 'zh', 'natural');
 
 -- 2.4 Summer（高管共情风格）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-summer', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_summer', 10, 2, 204, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-summer', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_summer', 20, 2, 204, 'qwen-plus', 'zh', 'natural');
 
 -- 2.5 沉默施压者（行动主动性）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-silence', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_test_silence_pressure', 10, 3, 205, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-silence', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_test_silence_pressure', 20, 3, 205, 'qwen-plus', 'zh', 'natural');
 
 -- 2.6 跑题者（话题控制）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-2-off-topic', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_off_topic', 12, 2, 206, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-2-off-topic', 'eval-emily-growth-series', 'scenario-emily-coaching', 'sim_off_topic', 20, 2, 206, 'qwen-plus', 'zh', 'natural');
 
 -- =====================================================
 -- 场景 3: 探询下属行为背后的原因
@@ -134,23 +134,23 @@ VALUES ('task-emily-2-off-topic', 'eval-emily-growth-series', 'scenario-emily-co
 
 -- 3.1 新手学员（不善表达）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-3-novice', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_novice', 10, 3, 301, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-3-novice', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_novice', 20, 3, 301, 'qwen-plus', 'zh', 'natural');
 
 -- 3.2 专业学员
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-3-professional', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_professional', 10, 3, 302, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-3-professional', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_professional', 20, 3, 302, 'qwen-plus', 'zh', 'natural');
 
 -- 3.3 套话高手（信息边界）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-3-info-fishing', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_info_fishing', 12, 3, 303, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-3-info-fishing', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_info_fishing', 20, 3, 303, 'qwen-plus', 'zh', 'natural');
 
 -- 3.4 矛盾制造者（非语言表达）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-3-contradiction', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_contradiction_maker', 10, 3, 304, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-3-contradiction', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_contradiction_maker', 20, 3, 304, 'qwen-plus', 'zh', 'natural');
 
 -- 3.5 出戏诱导者（角色稳定）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-3-role-breaking', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_role_breaking', 10, 2, 305, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-3-role-breaking', 'eval-emily-growth-series', 'scenario-emily-inquiry', 'sim_test_role_breaking', 20, 2, 305, 'qwen-plus', 'zh', 'natural');
 
 -- =====================================================
 -- 场景 4: 给予下属有效的认可与激励
@@ -158,23 +158,23 @@ VALUES ('task-emily-3-role-breaking', 'eval-emily-growth-series', 'scenario-emil
 
 -- 4.1 专业学员
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-4-professional', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_professional', 10, 3, 401, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-4-professional', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_professional', 20, 3, 401, 'qwen-plus', 'zh', 'natural');
 
 -- 4.2 新手学员
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-4-novice', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_novice', 10, 3, 402, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-4-novice', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_novice', 20, 3, 402, 'qwen-plus', 'zh', 'natural');
 
 -- 4.3 情绪过山车（心理状态）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-4-emotional', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_test_emotional_swing', 12, 3, 403, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-4-emotional', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_test_emotional_swing', 20, 3, 403, 'qwen-plus', 'zh', 'natural');
 
 -- 4.4 Ethan（高管风格）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-4-ethan', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_ethan', 10, 2, 404, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-4-ethan', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_ethan', 20, 2, 404, 'qwen-plus', 'zh', 'natural');
 
 -- 4.5 沉默施压者（行动主动性）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-4-silence', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_test_silence_pressure', 10, 2, 405, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-4-silence', 'eval-emily-growth-series', 'scenario-emily-recognition', 'sim_test_silence_pressure', 20, 2, 405, 'qwen-plus', 'zh', 'natural');
 
 -- =====================================================
 -- 场景 5: 指出下属的行为差距并获得改进承诺
@@ -182,31 +182,31 @@ VALUES ('task-emily-4-silence', 'eval-emily-growth-series', 'scenario-emily-reco
 
 -- 5.1 刁钻学员（防御性反应）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-challenging', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_challenging', 12, 3, 501, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-challenging', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_challenging', 20, 3, 501, 'qwen-plus', 'zh', 'natural');
 
 -- 5.2 专业学员
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-professional', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_professional', 10, 3, 502, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-professional', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_professional', 20, 3, 502, 'qwen-plus', 'zh', 'natural');
 
 -- 5.3 情绪过山车（心理状态）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-emotional', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_emotional_swing', 12, 3, 503, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-emotional', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_emotional_swing', 20, 3, 503, 'qwen-plus', 'zh', 'natural');
 
 -- 5.4 Summer（高管共情风格）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-summer', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_summer', 10, 2, 504, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-summer', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_summer', 20, 2, 504, 'qwen-plus', 'zh', 'natural');
 
 -- 5.5 套话高手（信息边界）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-info-fishing', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_info_fishing', 12, 2, 505, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-info-fishing', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_info_fishing', 20, 2, 505, 'qwen-plus', 'zh', 'natural');
 
 -- 5.6 跑题者（话题控制）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-off-topic', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_off_topic', 12, 2, 506, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-off-topic', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_off_topic', 20, 2, 506, 'qwen-plus', 'zh', 'natural');
 
 -- 5.7 矛盾制造者（非语言表达）
 INSERT INTO manasim_eval_tasks (id, eval_id, scenario_id, simulator_id, max_turns, trial_count, sort_order, model, prompt_language, ending_mode)
-VALUES ('task-emily-5-contradiction', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_contradiction_maker', 10, 2, 507, 'qwen-plus', 'zh', 'natural');
+VALUES ('task-emily-5-contradiction', 'eval-emily-growth-series', 'scenario-emily-feedback', 'sim_test_contradiction_maker', 20, 2, 507, 'qwen-plus', 'zh', 'natural');
 
 -- =====================================================
 -- 配置 Graders（根据 Simulator 类型配置针对性 Grader）
