@@ -483,12 +483,12 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     return '#ff4d4f';
   };
 
-  // 渲染分数星星
+  // 渲染分数
   const renderScore = (score: number | null) => {
     if (score === null) return <Tag>-</Tag>;
     return (
       <Tag color={getScoreColor(score)}>
-        {'⭐'.repeat(score)} ({score})
+        {score}
       </Tag>
     );
   };
@@ -1092,6 +1092,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   rowKey="id"
                   pagination={false}
                   size="small"
+                  scroll={{ x: 'max-content' }}
                 />
               </Collapse.Panel>
             );
