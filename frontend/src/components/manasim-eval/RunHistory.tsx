@@ -123,7 +123,9 @@ const RunHistory: React.FC = () => {
       }
     };
 
-    const interval = setInterval(refreshDetail, 2000); // 每 2 秒刷新
+    // 立即执行一次
+    refreshDetail();
+    const interval = setInterval(refreshDetail, 1000); // 每 1 秒刷新
     return () => clearInterval(interval);
   }, [selectedRun?.id, selectedRun?.status, detailVisible]);
 
