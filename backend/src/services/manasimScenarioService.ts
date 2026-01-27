@@ -16,8 +16,7 @@ import {
   ManasimInitialStatus,
   TMIPDefinition,
   TMIMode,
-  NumericTMIDefinition,
-  ScenarioSubCapability
+  NumericTMIDefinition
 } from '../types/manasim';
 import { manasimPromptService } from './manasimPromptService';
 import { openaiService } from './openaiService';
