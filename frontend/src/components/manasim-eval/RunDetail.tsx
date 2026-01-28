@@ -213,12 +213,13 @@ const calculateDialogueGraderRanking = (trials: ManasimEvalTrialWithGrades[]) =>
 };
 
 /**
- * 节点级 Grader 均分排行（包含详细的场景×Sim×Trial 数据）
+ * 节点级 Grader 均分排行（仅统计低分 < 4 的问题节点）
  */
 const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
-  // Grader -> { 总分数[], 场景×Sim×Trial 详情 }
+  // Grader -> { 低分数[], 场景×Sim×Trial 详情（仅低分） }
   const graderMap = new Map<string, {
-    scores: number[];
+    lowScores: number[];
+    totalCount: number;  // 总评分数（用于计算问题率）
     trialDetails: Array<{
       trialId: string;
       trialNumber: number;
@@ -239,37 +240,44 @@ const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
       const name = ng.grader_name_snapshot || '未知Grader';
       
       if (!graderMap.has(name)) {
-        graderMap.set(name, { scores: [], trialDetails: [] });
+        graderMap.set(name, { lowScores: [], totalCount: 0, trialDetails: [] });
       }
       
       const graderData = graderMap.get(name)!;
-      graderData.scores.push(ng.score);
+      graderData.totalCount++;
       
-      // 添加详细数据
-      graderData.trialDetails.push({
-        trialId: trial.id,
-        trialNumber: trial.trial_number,
-        scenario: trial.scenario_title || '未知场景',
-        simulator: trial.simulator_name || '未知Simulator',
-        taskId: trial.task_id || '',
-        turnNumber: ng.turn_number || 0,
-        nodeType: ng.node_type || '',
-        score: ng.score,
-        reason: ng.reason || ''
-      });
+      // 🔥 只统计低分（< 4）的问题节点
+      if (ng.score < 4) {
+        graderData.lowScores.push(ng.score);
+        graderData.trialDetails.push({
+          trialId: trial.id,
+          trialNumber: trial.trial_number,
+          scenario: trial.scenario_title || '未知场景',
+          simulator: trial.simulator_name || '未知Simulator',
+          taskId: trial.task_id || '',
+          turnNumber: ng.turn_number || 0,
+          nodeType: ng.node_type || '',
+          score: ng.score,
+          reason: ng.reason || ''
+        });
+      }
     }
   }
 
   const ranking = Array.from(graderMap.entries())
-    .filter(([, data]) => data.scores.length > 0)
+    .filter(([, data]) => data.lowScores.length > 0)  // 只保留有低分的 Grader
     .map(([name, data]) => ({
       name,
-      average: Math.round((data.scores.reduce((a, b) => a + b, 0) / data.scores.length) * 10) / 10,
-      count: data.scores.length,
+      // 低分均分
+      average: Math.round((data.lowScores.reduce((a, b) => a + b, 0) / data.lowScores.length) * 10) / 10,
+      count: data.lowScores.length,
+      totalCount: data.totalCount,
+      // 问题率
+      problemRate: Math.round((data.lowScores.length / data.totalCount) * 100),
       // 详情按分数升序排列（低分优先）
       details: data.trialDetails.sort((a, b) => a.score - b.score)
     }))
-    .sort((a, b) => a.average - b.average);
+    .sort((a, b) => a.average - b.average);  // 按低分均分升序（最严重的排前面）
 
   return ranking;
 };
@@ -1212,11 +1220,11 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             </Card>
           </Col>
 
-          {/* 节点级 Grader 排行 */}
+          {/* 节点级 Grader 排行（仅低分问题节点） */}
           <Col span={8}>
             <Card 
               type="inner" 
-              title={<span>⚙️ 节点级 Grader</span>}
+              title={<span>⚙️ 节点级问题</span>}
               size="small"
               bodyStyle={{ maxHeight: 300, overflow: 'auto' }}
             >
@@ -1237,18 +1245,28 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
                   onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                 >
-                  <Text style={{ fontSize: 12, flex: 1 }}>
-                    <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
-                      #{idx + 1}
-                    </Text>{' '}
-                    {item.name.length > 15 ? item.name.slice(0, 15) + '...' : item.name}
-                  </Text>
-                  <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'}>
+                  <Space direction="vertical" size={0} style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12 }}>
+                      <Text type={item.average < 3 ? 'danger' : 'warning'} strong>
+                        #{idx + 1}
+                      </Text>{' '}
+                      {item.name.length > 12 ? item.name.slice(0, 12) + '...' : item.name}
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: 10 }}>
+                      {item.count} 个问题 / {item.totalCount} 总数 ({item.problemRate}%)
+                    </Text>
+                  </Space>
+                  <Tag color={item.average < 3 ? 'error' : 'warning'}>
                     {item.average.toFixed(1)}
                   </Tag>
                 </div>
               ))}
-              {nodeGraderRanking.length === 0 && <Text type="secondary" style={{ display: 'block', textAlign: 'center', padding: 20 }}>无节点级评分</Text>}
+              {nodeGraderRanking.length === 0 && (
+                <div style={{ textAlign: 'center', padding: 20, color: '#52c41a' }}>
+                  <CheckCircleOutlined style={{ fontSize: 20, marginBottom: 4 }} />
+                  <div style={{ fontSize: 12 }}>无低分节点 🎉</div>
+                </div>
+              )}
             </Card>
           </Col>
         </Row>
@@ -1306,9 +1324,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
         </div>
       </Modal>
 
-      {/* 节点级 Grader 详情弹窗 */}
+      {/* 节点级 Grader 详情弹窗（仅显示低分问题节点） */}
       <Modal
-        title={`⚙️ ${nodeGraderDetailModal.graderName} - 节点级评分详情`}
+        title={`⚙️ ${nodeGraderDetailModal.graderName} - 问题节点详情`}
         open={nodeGraderDetailModal.visible}
         onCancel={() => setNodeGraderDetailModal({ visible: false, graderName: '', details: [] })}
         footer={null}
@@ -1316,8 +1334,8 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       >
         <div style={{ marginBottom: 12 }}>
           <Alert 
-            type="info" 
-            message={`共 ${nodeGraderDetailModal.details.length} 条评分记录，按分数升序排列（点击可查看 Trial 详情）`}
+            type="warning" 
+            message={`共 ${nodeGraderDetailModal.details.length} 个低分（<4）问题节点，按分数升序排列（点击可查看 Trial 详情）`}
             showIcon
           />
         </div>
