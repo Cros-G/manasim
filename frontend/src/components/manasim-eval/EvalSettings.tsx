@@ -21,14 +21,16 @@ import {
   Space,
   Alert,
   Descriptions,
-  Tooltip
+  Tooltip,
+  Select
 } from 'antd';
 import { 
   SettingOutlined, 
   ThunderboltOutlined,
   ReloadOutlined,
   SaveOutlined,
-  QuestionCircleOutlined
+  QuestionCircleOutlined,
+  BulbOutlined
 } from '@ant-design/icons';
 import axios from 'axios';
 
@@ -38,8 +40,18 @@ interface EvalSettingsData {
   eval_max_concurrent: number;
   eval_max_turns: number;
   eval_intent_detection_enabled: boolean;
-  manasim_eval_default_model?: string;
+  eval_diagnoser_model: string;
 }
+
+// 可选的诊断器模型列表
+const DIAGNOSER_MODEL_OPTIONS = [
+  { value: 'gpt-4o', label: 'GPT-4o（推荐，平衡速度与质量）' },
+  { value: 'gpt-4o-mini', label: 'GPT-4o Mini（快速，适合大批量）' },
+  { value: 'gpt-4-turbo', label: 'GPT-4 Turbo（高质量）' },
+  { value: 'chatbot-faq-azure-gpt-4o', label: 'Azure GPT-4o' },
+  { value: 'qwen-plus', label: 'Qwen Plus（通义千问）' },
+  { value: 'qwen-max', label: 'Qwen Max（通义千问高级）' },
+];
 
 // 动态获取 API 基础 URL
 const getApiBase = () => {
@@ -63,12 +75,13 @@ const EvalSettings: React.FC = () => {
         eval_max_concurrent: data.eval_max_concurrent ?? 10,
         eval_max_turns: data.eval_max_turns ?? 20,
         eval_intent_detection_enabled: data.eval_intent_detection_enabled ?? true,
-        manasim_eval_default_model: data.manasim_eval_default_model
+        eval_diagnoser_model: data.eval_diagnoser_model ?? 'gpt-4o'
       });
       form.setFieldsValue({
         eval_max_concurrent: data.eval_max_concurrent ?? 10,
         eval_max_turns: data.eval_max_turns ?? 20,
-        eval_intent_detection_enabled: data.eval_intent_detection_enabled ?? true
+        eval_intent_detection_enabled: data.eval_intent_detection_enabled ?? true,
+        eval_diagnoser_model: data.eval_diagnoser_model ?? 'gpt-4o'
       });
     } catch (error) {
       console.error('加载设置失败:', error);
@@ -87,10 +100,11 @@ const EvalSettings: React.FC = () => {
       await axios.put(`${getApiBase()}/settings`, {
         eval_max_concurrent: values.eval_max_concurrent,
         eval_max_turns: values.eval_max_turns,
-        eval_intent_detection_enabled: values.eval_intent_detection_enabled
+        eval_intent_detection_enabled: values.eval_intent_detection_enabled,
+        eval_diagnoser_model: values.eval_diagnoser_model
       });
       
-      message.success('设置已保存！新的配置将在下次执行 Eval 时生效');
+      message.success('设置已保存！新的配置将在下次执行时生效');
       loadSettings();
     } catch (error) {
       console.error('保存设置失败:', error);
@@ -135,7 +149,8 @@ const EvalSettings: React.FC = () => {
           initialValues={{
             eval_max_concurrent: 10,
             eval_max_turns: 20,
-            eval_intent_detection_enabled: true
+            eval_intent_detection_enabled: true,
+            eval_diagnoser_model: 'gpt-4o'
           }}
         >
           {/* 并发设置 */}
@@ -267,6 +282,51 @@ const EvalSettings: React.FC = () => {
               如果检测到"结束信号"（如告别、感谢、结束语等），则提前终止对话，
               不再继续执行直到最大轮数。
             </Paragraph>
+          </Card>
+
+          {/* 智能诊断模型设置 */}
+          <Card 
+            type="inner" 
+            title={
+              <Space>
+                <BulbOutlined style={{ color: '#722ed1' }} />
+                <span>智能诊断</span>
+              </Space>
+            }
+            style={{ marginBottom: 24 }}
+          >
+            <Form.Item
+              name="eval_diagnoser_model"
+              label={
+                <Space>
+                  <span>诊断器模型</span>
+                  <Tooltip title="智能诊断功能使用的 LLM 模型。更强的模型能提供更精准的诊断分析，但速度较慢且成本更高。">
+                    <QuestionCircleOutlined style={{ color: '#999' }} />
+                  </Tooltip>
+                </Space>
+              }
+              rules={[{ required: true, message: '请选择诊断器模型' }]}
+              extra="诊断器用于分析低分 Trial 的问题原因并给出改进建议"
+            >
+              <Select
+                style={{ width: 350 }}
+                options={DIAGNOSER_MODEL_OPTIONS}
+                placeholder="选择诊断器使用的模型"
+              />
+            </Form.Item>
+
+            <Descriptions column={1} size="small" style={{ marginTop: 8 }}>
+              <Descriptions.Item label="当前模型">
+                <Text strong style={{ color: '#722ed1' }}>
+                  {DIAGNOSER_MODEL_OPTIONS.find(o => o.value === settings?.eval_diagnoser_model)?.label || settings?.eval_diagnoser_model || 'gpt-4o'}
+                </Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="推荐配置">
+                <Text type="secondary">
+                  快速诊断: GPT-4o Mini | 精准诊断: GPT-4o | 深度分析: GPT-4 Turbo
+                </Text>
+              </Descriptions.Item>
+            </Descriptions>
           </Card>
 
           <Divider />

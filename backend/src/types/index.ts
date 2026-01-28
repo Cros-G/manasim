@@ -454,6 +454,7 @@ export interface SystemSettings {
   eval_max_concurrent: number;       // 并发数
   eval_max_turns: number;            // 最大轮数
   eval_intent_detection_enabled: boolean;  // 是否启用意图检测
+  eval_diagnoser_model: string;      // 智能诊断器使用的模型
   updated_at: Date;
 }
 
@@ -556,6 +557,7 @@ export interface SystemSettingsUpdateRequest {
   eval_max_concurrent?: number;
   eval_max_turns?: number;
   eval_intent_detection_enabled?: boolean;
+  eval_diagnoser_model?: string;
 }
 
 // API响应类型
@@ -722,6 +724,7 @@ export interface SystemSettingsRow {
   eval_max_concurrent: number;
   eval_max_turns: number;
   eval_intent_detection_enabled: number; // SQLite stores boolean as integer
+  eval_diagnoser_model: string;
   updated_at: string;
 }
 

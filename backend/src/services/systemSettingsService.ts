@@ -24,6 +24,7 @@ class SystemSettingsService {
         eval_max_concurrent: 10,
         eval_max_turns: 20,
         eval_intent_detection_enabled: true,
+        eval_diagnoser_model: 'gpt-4o',
         updated_at: new Date()
       };
       
@@ -45,6 +46,7 @@ class SystemSettingsService {
       eval_max_concurrent: row.eval_max_concurrent ?? 10,
       eval_max_turns: row.eval_max_turns ?? 20,
       eval_intent_detection_enabled: (row.eval_intent_detection_enabled ?? 1) === 1,
+      eval_diagnoser_model: row.eval_diagnoser_model ?? 'gpt-4o',
       updated_at: new Date(row.updated_at)
     };
   }
@@ -71,6 +73,10 @@ class SystemSettingsService {
          active_ma_variant = COALESCE(?, active_ma_variant),
          active_ma_language = COALESCE(?, active_ma_language),
          active_manasim_language = COALESCE(?, active_manasim_language),
+         eval_max_concurrent = COALESCE(?, eval_max_concurrent),
+         eval_max_turns = COALESCE(?, eval_max_turns),
+         eval_intent_detection_enabled = COALESCE(?, eval_intent_detection_enabled),
+         eval_diagnoser_model = COALESCE(?, eval_diagnoser_model),
          updated_at = ?`,
         [
           settings.memory_window_size,
@@ -82,14 +88,18 @@ class SystemSettingsService {
           settings.active_ma_variant,
           settings.active_ma_language,
           settings.active_manasim_language,
+          settings.eval_max_concurrent,
+          settings.eval_max_turns,
+          settings.eval_intent_detection_enabled !== undefined ? (settings.eval_intent_detection_enabled ? 1 : 0) : undefined,
+          settings.eval_diagnoser_model,
           now
         ]
       );
     } else {
       // 创建新记录
       await db.run(
-        `INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, active_manasim_language, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, active_manasim_language, eval_max_concurrent, eval_max_turns, eval_intent_detection_enabled, eval_diagnoser_model, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           settings.memory_window_size || 10,
           settings.default_model || 'chatbot-faq-azure-gpt-4o',
@@ -100,6 +110,10 @@ class SystemSettingsService {
           settings.active_ma_variant || 'classic',
           settings.active_ma_language || 'zh',
           settings.active_manasim_language || 'zh',
+          settings.eval_max_concurrent || 10,
+          settings.eval_max_turns || 20,
+          settings.eval_intent_detection_enabled !== undefined ? (settings.eval_intent_detection_enabled ? 1 : 0) : 1,
+          settings.eval_diagnoser_model || 'gpt-4o',
           now
         ]
       );
@@ -199,6 +213,14 @@ class SystemSettingsService {
    */
   async setActiveManasimLanguage(language: 'zh' | 'en'): Promise<void> {
     await this.updateSettings({ active_manasim_language: language });
+  }
+
+  /**
+   * 获取智能诊断器使用的模型
+   */
+  async getEvalDiagnoserModel(): Promise<string> {
+    const settings = await this.getSettings();
+    return settings.eval_diagnoser_model || 'gpt-4o';
   }
 
 }

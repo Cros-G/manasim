@@ -10,6 +10,7 @@
 import { db } from '../models/database';
 import { openaiService } from './openaiService';
 import { manasimEvalRunnerService } from './manasimEvalRunnerService';
+import { systemSettingsService } from './systemSettingsService';
 import { v4 as uuidv4 } from 'uuid';
 
 // 诊断结果结构
@@ -101,8 +102,8 @@ class ManasimEvalDiagnosisService {
         });
 
     // 8. 调用 LLM 进行诊断
-    console.log('[Diagnosis] 调用 LLM 进行分析...');
-    const model = 'gpt-4o';  // 使用较强的模型进行诊断
+    const model = await systemSettingsService.getEvalDiagnoserModel();
+    console.log(`[Diagnosis] 调用 LLM 进行分析... (模型: ${model})`);
     const client = openaiService.getClient(model);
     const completion = await client.chat.completions.create({
       model,
@@ -174,8 +175,8 @@ class ManasimEvalDiagnosisService {
     const userMessage = this.renderTemplate(diagnoser.user_message_template, variables);
 
     // 4. 调用 LLM
-    console.log(`[Diagnosis] 诊断器类型: ${diagnoser.diagnoser_type}, 调用 LLM...`);
-    const model = 'gpt-4o';
+    const model = await systemSettingsService.getEvalDiagnoserModel();
+    console.log(`[Diagnosis] 诊断器类型: ${diagnoser.diagnoser_type}, 模型: ${model}, 调用 LLM...`);
     const client = openaiService.getClient(model);
     const completion = await client.chat.completions.create({
       model,
