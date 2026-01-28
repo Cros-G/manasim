@@ -1,12 +1,10 @@
 /**
- * 执行详情组件 - 精准定位问题看板
+ * 执行详情组件 - 精准定位问题看板（v2）
  * 
- * 功能：
- * - 概览指标：总平均分、通过率、问题Trial数、执行耗时
- * - 🔥 问题热力图：Trial×Grader 得分矩阵，一眼定位问题
- * - 📈 问题分析：按 Grader 和 场景/Simulator 双维度聚合分析
- * - ⚠️ 问题 Trial 详情：直接展示扣分理由，无需点击
- * - 📋 详细列表：保留原有 Task/Trial 表格
+ * 结构：
+ * 1. 关键指标 - 平均分、Task通过率、Trial通过率
+ * 2. 重灾区 - 场景×Sim排行、对话级Grader排行、节点级Grader排行
+ * 3. 全景 - 全部 Task/Trial 详情
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -39,7 +37,213 @@ interface RunDetailProps {
   run: ManasimEvalRunWithTrials;
 }
 
-// 计算统计数据
+// ============================================================================
+// 🎯 关键指标计算
+// ============================================================================
+
+/**
+ * 计算关键指标
+ * - 平均分：所有评分的平均值
+ * - Task通过率：Task下所有Trial的平均分都≥4 才算通过
+ * - Trial通过率：Trial的平均分≥4 才算通过
+ */
+const calculateKeyMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 收集所有分数
+  const allScores: number[] = [];
+  for (const trial of trials) {
+    for (const grade of trial.grades) {
+      if (grade.score !== null) {
+        allScores.push(grade.score);
+      }
+    }
+  }
+
+  // 总体平均分
+  const overallAverage = allScores.length > 0 
+    ? Math.round((allScores.reduce((a, b) => a + b, 0) / allScores.length) * 10) / 10 
+    : 0;
+
+  // Trial 通过率：Trial 平均分 ≥ 4
+  const trialResults = trials.map(trial => {
+    const scores = trial.grades.filter(g => g.score !== null).map(g => g.score as number);
+    if (scores.length === 0) return { passed: false, avg: 0 };
+    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+    return { passed: avg >= 4, avg };
+  });
+  const passedTrials = trialResults.filter(t => t.passed).length;
+  const trialPassRate = trials.length > 0 
+    ? Math.round((passedTrials / trials.length) * 100) 
+    : 0;
+
+  // Task 通过率：Task 下所有 Trial 的平均分都 ≥ 4
+  const taskMap = new Map<string, number[]>();
+  trials.forEach((trial, idx) => {
+    const taskId = trial.task_id || 'unknown';
+    if (!taskMap.has(taskId)) taskMap.set(taskId, []);
+    taskMap.get(taskId)!.push(trialResults[idx].avg);
+  });
+  
+  let passedTasks = 0;
+  let totalTasks = 0;
+  taskMap.forEach((avgScores) => {
+    totalTasks++;
+    // Task 通过：所有 Trial 的平均分都 ≥ 4
+    if (avgScores.length > 0 && avgScores.every(avg => avg >= 4)) {
+      passedTasks++;
+    }
+  });
+  const taskPassRate = totalTasks > 0 
+    ? Math.round((passedTasks / totalTasks) * 100) 
+    : 0;
+
+  return { 
+    overallAverage, 
+    taskPassRate, 
+    trialPassRate,
+    passedTasks,
+    totalTasks,
+    passedTrials,
+    totalTrials: trials.length
+  };
+};
+
+// ============================================================================
+// 🔥 重灾区数据计算
+// ============================================================================
+
+/**
+ * 场景 × Simulator 均分排行
+ */
+const calculateScenarioSimRanking = (trials: ManasimEvalTrialWithGrades[]) => {
+  const dataMap = new Map<string, { 
+    scenario: string; 
+    simulator: string; 
+    scores: number[];
+    taskId: string;
+  }>();
+
+  for (const trial of trials) {
+    const key = `${trial.scenario_title || '未知场景'}|||${trial.simulator_name || '未知Simulator'}`;
+    if (!dataMap.has(key)) {
+      dataMap.set(key, {
+        scenario: trial.scenario_title || '未知场景',
+        simulator: trial.simulator_name || '未知Simulator',
+        scores: [],
+        taskId: trial.task_id || ''
+      });
+    }
+    for (const grade of trial.grades) {
+      if (grade.score !== null) {
+        dataMap.get(key)!.scores.push(grade.score);
+      }
+    }
+  }
+
+  const ranking = Array.from(dataMap.values())
+    .filter(d => d.scores.length > 0)
+    .map(d => ({
+      scenario: d.scenario,
+      simulator: d.simulator,
+      taskId: d.taskId,
+      average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
+      count: d.scores.length
+    }))
+    .sort((a, b) => a.average - b.average);
+
+  return ranking;
+};
+
+/**
+ * 对话级/评估 Grader 均分排行
+ * 返回每个 Grader 的均分，以及该 Grader 下的场景×Sim 详情
+ */
+const calculateDialogueGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
+  // Grader -> { 总分数[], 场景×Sim详情 }
+  const graderMap = new Map<string, {
+    scores: number[];
+    scenarioSimDetails: Map<string, { scenario: string; simulator: string; scores: number[]; taskId: string }>;
+  }>();
+
+  for (const trial of trials) {
+    for (const grade of trial.grades) {
+      if (grade.score === null) continue;
+      const graderName = grade.grader_name_snapshot;
+      
+      if (!graderMap.has(graderName)) {
+        graderMap.set(graderName, { scores: [], scenarioSimDetails: new Map() });
+      }
+      
+      const graderData = graderMap.get(graderName)!;
+      graderData.scores.push(grade.score);
+      
+      // 场景×Sim 详情
+      const ssKey = `${trial.scenario_title || '未知场景'}|||${trial.simulator_name || '未知Simulator'}`;
+      if (!graderData.scenarioSimDetails.has(ssKey)) {
+        graderData.scenarioSimDetails.set(ssKey, {
+          scenario: trial.scenario_title || '未知场景',
+          simulator: trial.simulator_name || '未知Simulator',
+          scores: [],
+          taskId: trial.task_id || ''
+        });
+      }
+      graderData.scenarioSimDetails.get(ssKey)!.scores.push(grade.score);
+    }
+  }
+
+  const ranking = Array.from(graderMap.entries())
+    .filter(([, data]) => data.scores.length > 0)
+    .map(([name, data]) => ({
+      name,
+      average: Math.round((data.scores.reduce((a, b) => a + b, 0) / data.scores.length) * 10) / 10,
+      count: data.scores.length,
+      details: Array.from(data.scenarioSimDetails.values())
+        .filter(d => d.scores.length > 0)
+        .map(d => ({
+          scenario: d.scenario,
+          simulator: d.simulator,
+          taskId: d.taskId,
+          average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
+          count: d.scores.length
+        }))
+        .sort((a, b) => a.average - b.average)
+    }))
+    .sort((a, b) => a.average - b.average);
+
+  return ranking;
+};
+
+/**
+ * 节点级 Grader 均分排行
+ */
+const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
+  const graderScores = new Map<string, number[]>();
+
+  for (const trial of trials) {
+    if (!trial.node_grades) continue;
+    for (const ng of trial.node_grades) {
+      if (ng.score === null) continue;
+      const name = ng.grader_name_snapshot || '未知Grader';
+      if (!graderScores.has(name)) graderScores.set(name, []);
+      graderScores.get(name)!.push(ng.score);
+    }
+  }
+
+  const ranking = Array.from(graderScores.entries())
+    .filter(([, scores]) => scores.length > 0)
+    .map(([name, scores]) => ({
+      name,
+      average: Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10,
+      count: scores.length
+    }))
+    .sort((a, b) => a.average - b.average);
+
+  return ranking;
+};
+
+// ============================================================================
+// 旧版兼容：保留原有计算函数供其他地方使用
+// ============================================================================
+
 const calculateStats = (trials: ManasimEvalTrialWithGrades[]) => {
   const graderScores: Record<string, number[]> = {};
   const allScores: number[] = [];
@@ -57,7 +261,6 @@ const calculateStats = (trials: ManasimEvalTrialWithGrades[]) => {
     }
   }
 
-  // 计算每个 Grader 的统计
   const graderStats: Record<string, { average: number; min: number; max: number; count: number }> = {};
   for (const [name, scores] of Object.entries(graderScores)) {
     const sum = scores.reduce((a, b) => a + b, 0);
@@ -69,7 +272,6 @@ const calculateStats = (trials: ManasimEvalTrialWithGrades[]) => {
     };
   }
 
-  // 计算总体统计
   const overallSum = allScores.reduce((a, b) => a + b, 0);
   const overallAverage = allScores.length > 0 
     ? Math.round((overallSum / allScores.length) * 10) / 10 
@@ -79,7 +281,6 @@ const calculateStats = (trials: ManasimEvalTrialWithGrades[]) => {
     ? Math.round((passCount / allScores.length) * 100) 
     : 0;
 
-  // 计算问题 Trial 数量（平均分 < 4 的 Trial）
   const problemTrials = trials.filter(trial => {
     const scores = trial.grades.filter(g => g.score !== null).map(g => g.score as number);
     if (scores.length === 0) return false;
@@ -466,7 +667,24 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const problemAnalysis = useMemo(() => calculateProblemAnalysis(run.trials), [run.trials]);
   const problemTrials = useMemo(() => getProblemTrials(run.trials), [run.trials]);
   const heatmapDataByTask = useMemo(() => generateHeatmapDataByTask(run.trials), [run.trials]);
-  const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);  // 🔥 节点级热力图
+  const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);
+  
+  // 🎯 新版关键指标和重灾区数据
+  const keyMetrics = useMemo(() => calculateKeyMetrics(run.trials), [run.trials]);
+  const scenarioSimRanking = useMemo(() => calculateScenarioSimRanking(run.trials), [run.trials]);
+  const dialogueGraderRanking = useMemo(() => calculateDialogueGraderRanking(run.trials), [run.trials]);
+  const nodeGraderRanking = useMemo(() => calculateNodeGraderRanking(run.trials), [run.trials]);
+  
+  // 🎯 Grader 详情弹窗状态
+  const [graderDetailModal, setGraderDetailModal] = useState<{
+    visible: boolean;
+    graderName: string;
+    details: Array<{ scenario: string; simulator: string; taskId: string; average: number; count: number }>;
+  }>({ visible: false, graderName: '', details: [] });
+  
+  // 🎯 全景区域的 ref（用于跳转）
+  const panoramaRef = React.useRef<HTMLDivElement>(null);
+  const [expandedTaskKeys, setExpandedTaskKeys] = useState<string[]>([]);
   
   // 🆕 获取所有场景列表（去重）
   const scenarioList = useMemo(() => {
@@ -724,81 +942,264 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     }
   ];
 
+  // 🎯 跳转到全景中的指定 Task
+  const scrollToTask = (taskId: string) => {
+    setExpandedTaskKeys([taskId]);
+    setTimeout(() => {
+      panoramaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  };
+
   return (
     <div>
-      {/* 📊 概览指标 */}
-      <Row gutter={16} style={{ marginBottom: '24px' }}>
-        <Col span={5}>
-          <Card>
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {/* 🎯 第一区：关键指标 */}
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      <Card style={{ marginBottom: '24px' }}>
+        <Row gutter={24}>
+          <Col span={8}>
             <Statistic
-              title="总体平均分"
-              value={stats.overallAverage}
+              title={<Text strong style={{ fontSize: 16 }}>📊 平均分</Text>}
+              value={keyMetrics.overallAverage}
               precision={1}
               prefix={<TrophyOutlined />}
-              valueStyle={{ color: stats.overallAverage >= 4 ? '#3f8600' : '#cf1322' }}
+              valueStyle={{ 
+                color: keyMetrics.overallAverage >= 4 ? '#3f8600' : '#cf1322',
+                fontSize: 32
+              }}
+              suffix="/ 5"
             />
-          </Card>
-        </Col>
-        <Col span={5}>
-          <Card>
+          </Col>
+          <Col span={8}>
             <Statistic
-              title="通过率 (≥4分)"
-              value={stats.passRate}
-              suffix="%"
-              prefix={<PercentageOutlined />}
-              valueStyle={{ color: stats.passRate >= 80 ? '#3f8600' : '#cf1322' }}
-            />
-          </Card>
-        </Col>
-        <Col span={5}>
-          <Card>
-            <Statistic
-              title={<span><WarningOutlined style={{ color: '#ff4d4f' }} /> 问题 Trial</span>}
-              value={stats.problemTrialCount}
-              suffix={`/ ${run.total_trials}`}
-              valueStyle={{ color: stats.problemTrialCount > 0 ? '#cf1322' : '#3f8600' }}
-            />
-          </Card>
-        </Col>
-        <Col span={5}>
-          <Card>
-            <Statistic
-              title="完成 Trials"
-              value={run.completed_trials}
-              suffix={`/ ${run.total_trials}`}
-              prefix={<CheckCircleOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col span={4}>
-          <Card>
-            <Statistic
-              title="执行时长"
-              value={
-                run.started_at && run.completed_at
-                  ? Math.round((new Date(run.completed_at).getTime() - new Date(run.started_at).getTime()) / 60000)
-                  : '-'
+              title={
+                <Tooltip title="Task 通过 = 该 Task 下所有 Trial 的平均分都 ≥ 4">
+                  <Text strong style={{ fontSize: 16 }}>📦 Task 通过率 <InfoCircleOutlined style={{ color: '#999', fontSize: 12 }} /></Text>
+                </Tooltip>
               }
-              suffix="分钟"
-              prefix={<ClockCircleOutlined />}
+              value={keyMetrics.taskPassRate}
+              suffix={<span style={{ fontSize: 14 }}>% <Text type="secondary" style={{ fontSize: 12 }}>({keyMetrics.passedTasks}/{keyMetrics.totalTasks})</Text></span>}
+              valueStyle={{ 
+                color: keyMetrics.taskPassRate >= 80 ? '#3f8600' : keyMetrics.taskPassRate >= 60 ? '#faad14' : '#cf1322',
+                fontSize: 32
+              }}
             />
-          </Card>
-        </Col>
-      </Row>
+          </Col>
+          <Col span={8}>
+            <Statistic
+              title={
+                <Tooltip title="Trial 通过 = 该 Trial 的所有评分平均值 ≥ 4">
+                  <Text strong style={{ fontSize: 16 }}>🧪 Trial 通过率 <InfoCircleOutlined style={{ color: '#999', fontSize: 12 }} /></Text>
+                </Tooltip>
+              }
+              value={keyMetrics.trialPassRate}
+              suffix={<span style={{ fontSize: 14 }}>% <Text type="secondary" style={{ fontSize: 12 }}>({keyMetrics.passedTrials}/{keyMetrics.totalTrials})</Text></span>}
+              valueStyle={{ 
+                color: keyMetrics.trialPassRate >= 80 ? '#3f8600' : keyMetrics.trialPassRate >= 60 ? '#faad14' : '#cf1322',
+                fontSize: 32
+              }}
+            />
+          </Col>
+        </Row>
+      </Card>
 
-      {/* 🔥 问题热力图 */}
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {/* 🔥 第二区：重灾区 */}
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <Card 
-        title={<span><FireOutlined style={{ color: '#ff4d4f' }} /> 问题热力图</span>}
+        title={<span><FireOutlined style={{ color: '#ff4d4f' }} /> 重灾区 - 低分排行（点击可跳转）</span>}
         style={{ marginBottom: '24px' }}
-        extra={
-          <Space>
-            <Badge color="#52c41a" text="≥4 通过" />
-            <Badge color="#ffc53d" text="3 警告" />
-            <Badge color="#ff4d4f" text="≤2 问题" />
-          </Space>
-        }
       >
-        <Tabs
+        <Row gutter={16}>
+          {/* 场景 × Simulator 排行 */}
+          <Col span={8}>
+            <Card 
+              type="inner" 
+              title={<span>📍 场景 × Simulator</span>}
+              size="small"
+              bodyStyle={{ maxHeight: 300, overflow: 'auto' }}
+            >
+              {scenarioSimRanking.slice(0, 10).map((item, idx) => (
+                <div 
+                  key={`${item.scenario}-${item.simulator}`}
+                  onClick={() => scrollToTask(item.taskId)}
+                  style={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    borderBottom: '1px solid #f0f0f0',
+                    cursor: 'pointer',
+                    borderRadius: 4,
+                    transition: 'background 0.2s'
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                >
+                  <Space direction="vertical" size={0} style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12 }}>
+                      <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
+                        #{idx + 1}
+                      </Text>{' '}
+                      {item.scenario.length > 12 ? item.scenario.slice(0, 12) + '...' : item.scenario}
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: 11 }}>
+                      {item.simulator}
+                    </Text>
+                  </Space>
+                  <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'} style={{ marginLeft: 8 }}>
+                    {item.average.toFixed(1)}
+                  </Tag>
+                </div>
+              ))}
+              {scenarioSimRanking.length === 0 && <Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+            </Card>
+          </Col>
+
+          {/* 对话级 Grader 排行 */}
+          <Col span={8}>
+            <Card 
+              type="inner" 
+              title={<span>💬 对话级 Grader</span>}
+              size="small"
+              bodyStyle={{ maxHeight: 300, overflow: 'auto' }}
+            >
+              {dialogueGraderRanking.slice(0, 10).map((item, idx) => (
+                <div 
+                  key={item.name}
+                  onClick={() => setGraderDetailModal({ visible: true, graderName: item.name, details: item.details })}
+                  style={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    borderBottom: '1px solid #f0f0f0',
+                    cursor: 'pointer',
+                    borderRadius: 4,
+                    transition: 'background 0.2s'
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                >
+                  <Text style={{ fontSize: 12, flex: 1 }}>
+                    <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
+                      #{idx + 1}
+                    </Text>{' '}
+                    {item.name.length > 12 ? item.name.slice(0, 12) + '...' : item.name}
+                  </Text>
+                  <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'}>
+                    {item.average.toFixed(1)}
+                  </Tag>
+                </div>
+              ))}
+              {dialogueGraderRanking.length === 0 && <Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+            </Card>
+          </Col>
+
+          {/* 节点级 Grader 排行 */}
+          <Col span={8}>
+            <Card 
+              type="inner" 
+              title={<span>⚙️ 节点级 Grader</span>}
+              size="small"
+              bodyStyle={{ maxHeight: 300, overflow: 'auto' }}
+            >
+              {nodeGraderRanking.slice(0, 10).map((item, idx) => (
+                <div 
+                  key={item.name}
+                  style={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    padding: '8px 12px',
+                    borderBottom: '1px solid #f0f0f0'
+                  }}
+                >
+                  <Text style={{ fontSize: 12, flex: 1 }}>
+                    <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
+                      #{idx + 1}
+                    </Text>{' '}
+                    {item.name.length > 15 ? item.name.slice(0, 15) + '...' : item.name}
+                  </Text>
+                  <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'}>
+                    {item.average.toFixed(1)}
+                  </Tag>
+                </div>
+              ))}
+              {nodeGraderRanking.length === 0 && <Text type="secondary" style={{ display: 'block', textAlign: 'center', padding: 20 }}>无节点级评分</Text>}
+            </Card>
+          </Col>
+        </Row>
+      </Card>
+
+      {/* Grader 详情弹窗 */}
+      <Modal
+        title={`📊 ${graderDetailModal.graderName} - 场景×Simulator 详情`}
+        open={graderDetailModal.visible}
+        onCancel={() => setGraderDetailModal({ visible: false, graderName: '', details: [] })}
+        footer={null}
+        width={600}
+      >
+        <div style={{ maxHeight: 400, overflow: 'auto' }}>
+          {graderDetailModal.details.map((item, idx) => (
+            <div 
+              key={`${item.scenario}-${item.simulator}`}
+              onClick={() => {
+                setGraderDetailModal({ visible: false, graderName: '', details: [] });
+                scrollToTask(item.taskId);
+              }}
+              style={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center',
+                padding: '12px 16px',
+                borderBottom: '1px solid #f0f0f0',
+                cursor: 'pointer',
+                borderRadius: 4,
+                transition: 'background 0.2s'
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
+              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+            >
+              <Space direction="vertical" size={0}>
+                <Text>
+                  <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
+                    #{idx + 1}
+                  </Text>{' '}
+                  {item.scenario}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {item.simulator} · {item.count} 个评分
+                </Text>
+              </Space>
+              <Space>
+                <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'}>
+                  均分 {item.average.toFixed(1)}
+                </Tag>
+                <Text type="secondary" style={{ fontSize: 12 }}>点击跳转 →</Text>
+              </Space>
+            </div>
+          ))}
+          {graderDetailModal.details.length === 0 && <Empty description="暂无数据" />}
+        </div>
+      </Modal>
+
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {/* 📋 第三区：全景 */}
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      <div ref={panoramaRef}>
+        <Card 
+          title={<span>📋 全景 - 全部 Task/Trial 详情</span>}
+          extra={
+            <Space>
+              <Badge color="#52c41a" text="≥4 通过" />
+              <Badge color="#ffc53d" text="3 警告" />
+              <Badge color="#ff4d4f" text="≤2 问题" />
+            </Space>
+          }
+        >
+          {/* 原有的热力图 Tabs，保留对话级和节点级视图 */}
+          <Tabs
           defaultActiveKey="conversation"
           items={[
             {
@@ -978,220 +1379,55 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             }
           ]}
         />
-      </Card>
-
-      {/* 📈 问题分析 */}
-      <Row gutter={16} style={{ marginBottom: '24px' }}>
-        <Col span={12}>
-          <Card 
-            title={<span><ExclamationCircleOutlined style={{ color: '#faad14' }} /> 低分 Grader 排行</span>}
-            size="small"
+          
+          {/* Task/Trial 详情列表 */}
+          <Divider style={{ margin: '16px 0' }} />
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 12 }}>📋 Task/Trial 列表</Text>
+          <Collapse 
+            activeKey={expandedTaskKeys}
+            onChange={(keys) => setExpandedTaskKeys(keys as string[])}
           >
-            {problemAnalysis.graderAverages.slice(0, 5).map((item, idx) => (
-              <div key={item.name} style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                padding: '8px 0',
-                borderBottom: idx < 4 ? '1px solid #f0f0f0' : 'none'
-              }}>
-                <Space>
-                  <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'}>
-                    #{idx + 1}
-                  </Text>
-                  <Text>{item.name}</Text>
-                </Space>
-                <Space>
-                  <Progress 
-                    percent={item.average * 20} 
-                    size="small" 
-                    style={{ width: 80 }}
-                    strokeColor={item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a'}
-                    showInfo={false}
-                  />
-                  <Text strong style={{ 
-                    color: item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a',
-                    minWidth: 40
-                  }}>
-                    {item.average.toFixed(1)}
-                  </Text>
-                </Space>
-              </div>
-            ))}
-          </Card>
-        </Col>
-        <Col span={12}>
-          <Card 
-            title={<span><ExclamationCircleOutlined style={{ color: '#faad14' }} /> 低分场景/Simulator 排行</span>}
-            size="small"
-          >
-            {problemAnalysis.taskAverages.slice(0, 5).map((item, idx) => (
-              <div key={`${item.scenario}-${item.simulator}`} style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                padding: '8px 0',
-                borderBottom: idx < 4 ? '1px solid #f0f0f0' : 'none'
-              }}>
-                <Space>
-                  <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'}>
-                    #{idx + 1}
-                  </Text>
-                  <Tooltip title={`场景: ${item.scenario}\nSimulator: ${item.simulator}`}>
-                    <Text ellipsis style={{ maxWidth: 200 }}>
-                      {item.scenario.slice(0, 10)}... × {item.simulator.slice(0, 8)}...
-                    </Text>
-                  </Tooltip>
-                </Space>
-                <Space>
-                  <Progress 
-                    percent={item.average * 20} 
-                    size="small" 
-                    style={{ width: 80 }}
-                    strokeColor={item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a'}
-                    showInfo={false}
-                  />
-                  <Text strong style={{ 
-                    color: item.average < 3 ? '#ff4d4f' : item.average < 4 ? '#faad14' : '#52c41a',
-                    minWidth: 40
-                  }}>
-                    {item.average.toFixed(1)}
-                  </Text>
-                </Space>
-              </div>
-            ))}
-          </Card>
-        </Col>
-      </Row>
-
-      {/* ⚠️ 问题 Trial 详情 */}
-      {problemTrials.length > 0 && (
-        <Card 
-          title={<span><WarningOutlined style={{ color: '#ff4d4f' }} /> 问题 Trial 详情（得分 &lt; 4，按严重程度排序）</span>}
-          style={{ marginBottom: '24px' }}
-        >
-          {/* 按场景分组 */}
-          {(() => {
-            // 将 problemTrials 按场景分组
-            const byScenario: Record<string, typeof problemTrials> = {};
-            problemTrials.forEach(item => {
-              const scenario = item.trial.scenario_title || '未知场景';
-              if (!byScenario[scenario]) byScenario[scenario] = [];
-              byScenario[scenario].push(item);
-            });
-            
-            return (
-              <Collapse defaultActiveKey={[]}>
-                {Object.entries(byScenario).map(([scenario, items]) => (
-                  <Collapse.Panel
-                    key={scenario}
-                    header={
+            {Object.entries(taskGroups).map(([taskId, trials]) => {
+              const firstTrial = trials[0];
+              const taskTitle = firstTrial?.scenario_title || '未知场景';
+              const simulatorName = firstTrial?.simulator_name || '未知 Simulator';
+              // 计算该 Task 的平均分
+              const taskScores: number[] = [];
+              trials.forEach(t => t.grades.forEach(g => { if (g.score !== null) taskScores.push(g.score); }));
+              const taskAvg = taskScores.length > 0 
+                ? Math.round((taskScores.reduce((a, b) => a + b, 0) / taskScores.length) * 10) / 10
+                : 0;
+              
+              return (
+                <Collapse.Panel 
+                  key={taskId}
+                  header={
+                    <Row justify="space-between" align="middle" style={{ width: '100%', paddingRight: 16 }}>
                       <Space>
-                        <Tag color="purple">{scenario}</Tag>
-                        <Tag color="error">{items.length} 个问题 Trial</Tag>
-                        <Text type="secondary" style={{ fontSize: '12px' }}>
-                          均分范围: {Math.min(...items.map(i => i.avg)).toFixed(1)} ~ {Math.max(...items.map(i => i.avg)).toFixed(1)}
-                        </Text>
+                        <Tag color="purple">{taskTitle}</Tag>
+                        <Tag color="blue">{simulatorName}</Tag>
+                        <Text type="secondary" style={{ fontSize: 12 }}>({trials.length} Trials)</Text>
                       </Space>
-                    }
-                  >
-                    <Collapse defaultActiveKey={[]}>
-                      {items.map(({ trial, avg, lowScoreGrades }) => (
-                        <Collapse.Panel
-                          key={trial.id}
-                          header={
-                            <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-                              <Col>
-                                <Space>
-                                  <Tag color={avg < 3 ? 'error' : 'warning'}>均分: {avg.toFixed(1)}</Tag>
-                                  <Tag>{trial.simulator_name}</Tag>
-                                  <Text type="secondary">Trial #{trial.trial_number}</Text>
-                                  <Text type="secondary" style={{ fontSize: '12px' }}>({lowScoreGrades.length} 个低分项)</Text>
-                                </Space>
-                              </Col>
-                              <Col>
-                                <a onClick={(e) => { e.stopPropagation(); loadTrialDetail(trial.id); }}>📖 查看完整对话</a>
-                              </Col>
-                            </Row>
-                          }
-                          style={{ borderLeft: `4px solid ${avg < 3 ? '#ff4d4f' : '#faad14'}`, marginBottom: '8px' }}
-                        >
-                          <div style={{ paddingLeft: '12px' }}>
-                            {lowScoreGrades.map(grade => (
-                              <div key={grade.id} style={{ 
-                                padding: '8px 12px', 
-                                background: '#fff7e6', 
-                                borderRadius: '4px',
-                                marginBottom: '8px'
-                              }}>
-                                <Space>
-                                  <Tag color={grade.score !== null && grade.score <= 2 ? 'error' : 'warning'}>
-                                    {grade.grader_name_snapshot}: ⭐{grade.score}
-                                  </Tag>
-                                </Space>
-                                <Paragraph 
-                                  type="secondary" 
-                                  style={{ margin: '4px 0 0 0', fontSize: '13px' }}
-                                  ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
-                                >
-                                  {grade.reason || '无评分理由'}
-                                </Paragraph>
-                              </div>
-                            ))}
-                          </div>
-                        </Collapse.Panel>
-                      ))}
-                    </Collapse>
-                  </Collapse.Panel>
-                ))}
-              </Collapse>
-            );
-          })()}
+                      <Tag color={taskAvg >= 4 ? 'success' : taskAvg >= 3 ? 'warning' : 'error'}>
+                        均分 {taskAvg.toFixed(1)}
+                      </Tag>
+                    </Row>
+                  }
+                >
+                  <Table
+                    dataSource={trials}
+                    columns={getTrialColumns(trials)}
+                    rowKey="id"
+                    pagination={false}
+                    size="small"
+                    scroll={{ x: 'max-content' }}
+                  />
+                </Collapse.Panel>
+              );
+            })}
+          </Collapse>
         </Card>
-      )}
-
-      {/* 📊 Grader 汇总（保留但折叠） */}
-      <Collapse style={{ marginBottom: '24px' }}>
-        <Collapse.Panel header="📊 Grader 汇总评分表" key="grader-summary">
-        <Table
-          dataSource={graderData}
-          columns={graderColumns}
-          pagination={false}
-          size="small"
-        />
-        </Collapse.Panel>
-      </Collapse>
-
-      {/* 📋 Task 详情 */}
-      <Card title="📋 全部 Task/Trial 详情">
-        <Collapse>
-          {Object.entries(taskGroups).map(([taskId, trials]) => {
-            const firstTrial = trials[0];
-            const taskTitle = firstTrial?.scenario_title || '未知场景';
-            const simulatorName = firstTrial?.simulator_name || '未知 Simulator';
-            
-            return (
-              <Collapse.Panel 
-                key={taskId}
-                header={
-                  <Space>
-                    <Text strong>{taskTitle}</Text>
-                    <Tag>{simulatorName}</Tag>
-                    <Text type="secondary">({trials.length} Trials)</Text>
-                  </Space>
-                }
-              >
-                <Table
-                  dataSource={trials}
-                  columns={getTrialColumns(trials)}
-                  rowKey="id"
-                  pagination={false}
-                  size="small"
-                  scroll={{ x: 'max-content' }}
-                />
-              </Collapse.Panel>
-            );
-          })}
-        </Collapse>
-      </Card>
+      </div>
 
       {/* Trial 详情弹窗 */}
       <Modal
