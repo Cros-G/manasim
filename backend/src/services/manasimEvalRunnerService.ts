@@ -247,7 +247,7 @@ class ManasimEvalRunnerService {
 
       while (turnCount < maxTurns) {
         turnCount++;
-        console.log(`[EvalRunner] Trial ${trialId} - 第 ${turnCount} 轮 (模式: ${endingMode})`);
+        console.log(`[EvalRunner] Trial ${trialId} - 第 ${turnCount} 轮 (maxTurns: ${maxTurns}, 意图检测: ${intentDetectionEnabled})`);
 
         // 更新当前轮数
         await db.run(
