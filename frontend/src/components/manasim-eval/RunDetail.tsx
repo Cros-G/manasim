@@ -107,6 +107,72 @@ const calculateKeyMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
   };
 };
 
+/**
+ * 计算 LLM 成本指标
+ * - 基于 Grader 调用的 tokens 和耗时
+ * - 按节点类型汇总
+ */
+const calculateLLMCostMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
+  let totalCalls = 0;
+  let totalPromptTokens = 0;
+  let totalCompletionTokens = 0;
+  let totalDurationMs = 0;
+  
+  // 按 Grader 汇总
+  const graderStats = new Map<string, { 
+    calls: number; 
+    promptTokens: number; 
+    completionTokens: number; 
+    durationMs: number;
+  }>();
+
+  for (const trial of trials) {
+    for (const grade of trial.grades) {
+      // 只统计已完成的评分
+      if (grade.status !== 'completed') continue;
+      
+      totalCalls++;
+      totalPromptTokens += grade.prompt_tokens || 0;
+      totalCompletionTokens += grade.completion_tokens || 0;
+      totalDurationMs += grade.duration_ms || 0;
+      
+      // 按 Grader 汇总
+      const graderName = grade.grader_name_snapshot || '未知';
+      if (!graderStats.has(graderName)) {
+        graderStats.set(graderName, { calls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 });
+      }
+      const stats = graderStats.get(graderName)!;
+      stats.calls++;
+      stats.promptTokens += grade.prompt_tokens || 0;
+      stats.completionTokens += grade.completion_tokens || 0;
+      stats.durationMs += grade.duration_ms || 0;
+    }
+  }
+
+  const totalTokens = totalPromptTokens + totalCompletionTokens;
+  const avgDurationMs = totalCalls > 0 ? Math.round(totalDurationMs / totalCalls) : 0;
+
+  // 转换为数组并排序（按总 tokens 降序）
+  const graderBreakdown = Array.from(graderStats.entries())
+    .map(([name, stats]) => ({
+      name,
+      ...stats,
+      totalTokens: stats.promptTokens + stats.completionTokens
+    }))
+    .sort((a, b) => b.totalTokens - a.totalTokens);
+
+  return {
+    totalCalls,
+    totalPromptTokens,
+    totalCompletionTokens,
+    totalTokens,
+    totalDurationMs,
+    avgDurationMs,
+    totalDurationSec: Math.round(totalDurationMs / 1000 * 10) / 10,
+    graderBreakdown
+  };
+};
+
 // ============================================================================
 // 🔥 重灾区数据计算
 // ============================================================================
@@ -461,10 +527,19 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
       const scores: Record<string, number | null> = {};
       graderList.forEach(g => { scores[g] = null; });
       
+      // 汇总该 Trial 的 LLM 成本（从 grades 中）
+      let trialPromptTokens = 0;
+      let trialCompletionTokens = 0;
+      let trialDurationMs = 0;
+      
       trial.grades.forEach(grade => {
         if (grade.grader_name_snapshot) {
           scores[grade.grader_name_snapshot] = grade.score;
         }
+        // 汇总 tokens 和耗时
+        trialPromptTokens += grade.prompt_tokens || 0;
+        trialCompletionTokens += grade.completion_tokens || 0;
+        trialDurationMs += grade.duration_ms || 0;
       });
       
       // 计算该 Trial 的平均分
@@ -480,6 +555,11 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
         status: trial.status,
         currentTurn: trial.current_turn,
         maxTurns: trial.max_turns,
+        // 🔥 LLM 成本汇总
+        promptTokens: trialPromptTokens,
+        completionTokens: trialCompletionTokens,
+        totalTokens: trialPromptTokens + trialCompletionTokens,
+        durationMs: trialDurationMs,
         ...scores,
         average: avg
       };
@@ -730,6 +810,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   
   // 🎯 新版关键指标和重灾区数据
   const keyMetrics = useMemo(() => calculateKeyMetrics(run.trials), [run.trials]);
+  const llmCostMetrics = useMemo(() => calculateLLMCostMetrics(run.trials), [run.trials]);
   const scenarioSimRanking = useMemo(() => calculateScenarioSimRanking(run.trials), [run.trials]);
   const dialogueGraderRanking = useMemo(() => calculateDialogueGraderRanking(run.trials), [run.trials]);
   const nodeGraderRanking = useMemo(() => calculateNodeGraderRanking(run.trials), [run.trials]);
@@ -1024,6 +1105,41 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
         </Text>
       )
     },
+    // 🔥 LLM 成本列
+    {
+      title: <Tooltip title="Grader 调用的总 Tokens（输入/输出）">Tokens</Tooltip>,
+      key: 'tokens',
+      width: 90,
+      render: (_: any, record: any) => {
+        const { totalTokens, promptTokens, completionTokens, status } = record;
+        if (status === 'pending' || status === 'running') return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+        if (!totalTokens) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+        return (
+          <Tooltip title={`输入: ${promptTokens?.toLocaleString() || 0} / 输出: ${completionTokens?.toLocaleString() || 0}`}>
+            <Text type="secondary" style={{ fontSize: 10 }}>
+              {totalTokens > 1000 ? `${(totalTokens / 1000).toFixed(1)}k` : totalTokens}
+            </Text>
+          </Tooltip>
+        );
+      }
+    },
+    {
+      title: <Tooltip title="Grader 调用的总耗时">耗时</Tooltip>,
+      key: 'duration',
+      width: 70,
+      render: (_: any, record: any) => {
+        const { durationMs, status } = record;
+        if (status === 'pending' || status === 'running') return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+        if (!durationMs) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+        const sec = durationMs / 1000;
+        const color = sec > 30 ? '#ff4d4f' : sec > 15 ? '#faad14' : '#666';
+        return (
+          <Text style={{ fontSize: 10, color }}>
+            {sec.toFixed(1)}s
+          </Text>
+        );
+      }
+    },
     { 
       title: '状态', 
       dataIndex: 'status', 
@@ -1148,6 +1264,133 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             />
           </Col>
         </Row>
+        
+        {/* 🔥 LLM 成本指标 */}
+        <Divider style={{ margin: '16px 0' }} />
+        <Row gutter={24}>
+          <Col span={6}>
+            <Statistic
+              title={<Text strong style={{ fontSize: 14 }}>⚡ Grader 调用次数</Text>}
+              value={llmCostMetrics.totalCalls}
+              suffix="次"
+              valueStyle={{ fontSize: 24 }}
+            />
+          </Col>
+          <Col span={6}>
+            <Tooltip 
+              title={
+                <div>
+                  <div>输入 Tokens: {llmCostMetrics.totalPromptTokens.toLocaleString()}</div>
+                  <div>输出 Tokens: {llmCostMetrics.totalCompletionTokens.toLocaleString()}</div>
+                </div>
+              }
+            >
+              <Statistic
+                title={<Text strong style={{ fontSize: 14 }}>📊 总 Tokens <InfoCircleOutlined style={{ color: '#999', fontSize: 10 }} /></Text>}
+                value={llmCostMetrics.totalTokens}
+                valueStyle={{ fontSize: 24 }}
+                formatter={(value) => (
+                  <span>
+                    {Number(value).toLocaleString()}
+                    <Text type="secondary" style={{ fontSize: 12, marginLeft: 4 }}>
+                      ({Math.round(llmCostMetrics.totalPromptTokens / 1000)}k / {Math.round(llmCostMetrics.totalCompletionTokens / 1000)}k)
+                    </Text>
+                  </span>
+                )}
+              />
+            </Tooltip>
+          </Col>
+          <Col span={6}>
+            <Statistic
+              title={<Text strong style={{ fontSize: 14 }}>⏱️ 总耗时</Text>}
+              value={llmCostMetrics.totalDurationSec}
+              suffix="秒"
+              valueStyle={{ fontSize: 24 }}
+            />
+          </Col>
+          <Col span={6}>
+            <Statistic
+              title={<Text strong style={{ fontSize: 14 }}>⚡ 平均耗时/调用</Text>}
+              value={llmCostMetrics.avgDurationMs}
+              suffix="ms"
+              valueStyle={{ 
+                fontSize: 24,
+                color: llmCostMetrics.avgDurationMs > 5000 ? '#cf1322' : llmCostMetrics.avgDurationMs > 2000 ? '#faad14' : '#3f8600'
+              }}
+            />
+          </Col>
+        </Row>
+        
+        {/* Grader 成本明细（可折叠） */}
+        {llmCostMetrics.graderBreakdown.length > 0 && (
+          <Collapse ghost style={{ marginTop: 12 }}>
+            <Collapse.Panel 
+              header={
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  📈 按 Grader 展开明细 ({llmCostMetrics.graderBreakdown.length} 个 Grader)
+                </Text>
+              } 
+              key="grader-breakdown"
+            >
+              <Table
+                dataSource={llmCostMetrics.graderBreakdown}
+                rowKey="name"
+                size="small"
+                pagination={false}
+                columns={[
+                  { 
+                    title: 'Grader', 
+                    dataIndex: 'name', 
+                    key: 'name',
+                    render: (name: string) => <Text style={{ fontSize: 12 }}>{name}</Text>
+                  },
+                  { 
+                    title: '调用次数', 
+                    dataIndex: 'calls', 
+                    key: 'calls',
+                    width: 80,
+                    align: 'right' as const,
+                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v}</Text>
+                  },
+                  { 
+                    title: '输入 Tokens', 
+                    dataIndex: 'promptTokens', 
+                    key: 'promptTokens',
+                    width: 100,
+                    align: 'right' as const,
+                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
+                  },
+                  { 
+                    title: '输出 Tokens', 
+                    dataIndex: 'completionTokens', 
+                    key: 'completionTokens',
+                    width: 100,
+                    align: 'right' as const,
+                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
+                  },
+                  { 
+                    title: '总 Tokens', 
+                    dataIndex: 'totalTokens', 
+                    key: 'totalTokens',
+                    width: 100,
+                    align: 'right' as const,
+                    sorter: (a: any, b: any) => a.totalTokens - b.totalTokens,
+                    defaultSortOrder: 'descend' as const,
+                    render: (v: number) => <Text strong style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
+                  },
+                  { 
+                    title: '总耗时', 
+                    dataIndex: 'durationMs', 
+                    key: 'durationMs',
+                    width: 100,
+                    align: 'right' as const,
+                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{(v / 1000).toFixed(1)}s</Text>
+                  },
+                ]}
+              />
+            </Collapse.Panel>
+          </Collapse>
+        )}
       </Card>
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
@@ -1912,24 +2155,86 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               )}
 
               {/* 🔥 LLM 调用记录 + 节点级评分（合并为一张表） */}
-              {selectedTrial.llm_calls && selectedTrial.llm_calls.length > 0 && (
+              {selectedTrial.llm_calls && selectedTrial.llm_calls.length > 0 && (() => {
+                // 计算 LLM 调用统计
+                const llmStats = {
+                  totalCalls: selectedTrial.llm_calls.length,
+                  totalPromptTokens: selectedTrial.llm_calls.reduce((sum, c) => sum + (c.prompt_tokens || 0), 0),
+                  totalCompletionTokens: selectedTrial.llm_calls.reduce((sum, c) => sum + (c.completion_tokens || 0), 0),
+                  totalDurationMs: selectedTrial.llm_calls.reduce((sum, c) => sum + (c.duration_ms || 0), 0),
+                  byNodeType: new Map<string, { calls: number; promptTokens: number; completionTokens: number; durationMs: number }>()
+                };
+                llmStats.totalCalls = selectedTrial.llm_calls.length;
+                
+                // 按节点类型汇总
+                selectedTrial.llm_calls.forEach(call => {
+                  const nodeType = call.node_type_display || call.node_type || '未知';
+                  if (!llmStats.byNodeType.has(nodeType)) {
+                    llmStats.byNodeType.set(nodeType, { calls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 });
+                  }
+                  const stats = llmStats.byNodeType.get(nodeType)!;
+                  stats.calls++;
+                  stats.promptTokens += call.prompt_tokens || 0;
+                  stats.completionTokens += call.completion_tokens || 0;
+                  stats.durationMs += call.duration_ms || 0;
+                });
+
+                const nodeTypeBreakdown = Array.from(llmStats.byNodeType.entries()).map(([name, stats]) => ({
+                  name,
+                  ...stats,
+                  totalTokens: stats.promptTokens + stats.completionTokens
+                }));
+
+                return (
                 <Collapse style={{ marginBottom: '16px' }}>
                   <Collapse.Panel 
                     key="llm-calls" 
                     header={
-                      <Space>
-                        <ThunderboltOutlined />
-                        <span>LLM 调用记录</span>
-                        <Tag>{selectedTrial.llm_calls.length} 次调用</Tag>
-                        <Text type="secondary" style={{ fontSize: '12px' }}>
-                          (总 tokens: {selectedTrial.llm_calls.reduce((sum, c) => sum + (c.total_tokens || 0), 0)})
-                        </Text>
+                      <Space wrap>
+                        <ThunderboltOutlined style={{ color: '#1890ff' }} />
+                        <Text strong>LLM 调用记录</Text>
+                        <Tag color="blue">{llmStats.totalCalls} 次</Tag>
+                        <Tooltip title={`输入: ${llmStats.totalPromptTokens.toLocaleString()} / 输出: ${llmStats.totalCompletionTokens.toLocaleString()}`}>
+                          <Tag color="cyan">
+                            📊 {((llmStats.totalPromptTokens + llmStats.totalCompletionTokens) / 1000).toFixed(1)}k tokens
+                          </Tag>
+                        </Tooltip>
+                        <Tag color="purple">
+                          ⏱️ {(llmStats.totalDurationMs / 1000).toFixed(1)}s
+                        </Tag>
                         {selectedTrial.node_grades && selectedTrial.node_grades.length > 0 && (
                           <Tag color="orange">{selectedTrial.node_grades.length} 个节点级评分</Tag>
                         )}
                       </Space>
                     }
                   >
+                    {/* 按节点类型汇总统计 */}
+                    <div style={{ marginBottom: 16, padding: '12px', background: '#fafafa', borderRadius: 6 }}>
+                      <Text strong style={{ fontSize: 12, marginBottom: 8, display: 'block' }}>📈 按节点类型汇总</Text>
+                      <Row gutter={[8, 8]}>
+                        {nodeTypeBreakdown.map(item => (
+                          <Col key={item.name} span={8}>
+                            <Card size="small" bodyStyle={{ padding: '8px 12px' }}>
+                              <Space direction="vertical" size={0} style={{ width: '100%' }}>
+                                <Text strong style={{ fontSize: 12 }}>{item.name}</Text>
+                                <Space split={<Divider type="vertical" style={{ margin: '0 4px' }} />}>
+                                  <Text type="secondary" style={{ fontSize: 10 }}>{item.calls}次</Text>
+                                  <Tooltip title={`输入: ${item.promptTokens.toLocaleString()} / 输出: ${item.completionTokens.toLocaleString()}`}>
+                                    <Text type="secondary" style={{ fontSize: 10 }}>
+                                      {item.totalTokens > 1000 ? `${(item.totalTokens / 1000).toFixed(1)}k` : item.totalTokens} tok
+                                    </Text>
+                                  </Tooltip>
+                                  <Text type="secondary" style={{ fontSize: 10, color: item.durationMs > 10000 ? '#ff4d4f' : '#666' }}>
+                                    {(item.durationMs / 1000).toFixed(1)}s
+                                  </Text>
+                                </Space>
+                              </Space>
+                            </Card>
+                          </Col>
+                        ))}
+                      </Row>
+                    </div>
+                    
                     <Table
                       dataSource={selectedTrial.llm_calls}
                       rowKey="id"
@@ -1958,21 +2263,41 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                           render: (text: string) => <Text type="secondary" style={{ fontSize: '11px' }}>{text?.split('/').pop() || text}</Text>
                         },
                         {
-                          title: 'Tokens',
+                          title: <Tooltip title="输入 / 输出 Tokens">Tokens</Tooltip>,
                           key: 'tokens',
-                          width: 70,
-                          render: (_: any, record: any) => (
-                            <Tooltip title={`输入: ${record.prompt_tokens || '-'} / 输出: ${record.completion_tokens || '-'}`}>
-                              <Text type="secondary" style={{ fontSize: '11px' }}>{record.total_tokens || '-'}</Text>
-                            </Tooltip>
-                          )
+                          width: 100,
+                          render: (_: any, record: any) => {
+                            const { prompt_tokens, completion_tokens, total_tokens } = record;
+                            if (!total_tokens) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+                            return (
+                              <Space direction="vertical" size={0}>
+                                <Text style={{ fontSize: 11 }}>
+                                  <Text type="secondary">{prompt_tokens?.toLocaleString() || 0}</Text>
+                                  <Text type="secondary" style={{ margin: '0 2px' }}>/</Text>
+                                  <Text style={{ color: '#1890ff' }}>{completion_tokens?.toLocaleString() || 0}</Text>
+                                </Text>
+                                <Text type="secondary" style={{ fontSize: 9 }}>
+                                  总: {total_tokens > 1000 ? `${(total_tokens / 1000).toFixed(1)}k` : total_tokens}
+                                </Text>
+                              </Space>
+                            );
+                          }
                         },
                         {
                           title: '耗时',
                           dataIndex: 'duration_ms',
                           key: 'duration_ms',
-                          width: 60,
-                          render: (ms: number) => <Text type="secondary" style={{ fontSize: '11px' }}>{ms ? `${ms}ms` : '-'}</Text>
+                          width: 70,
+                          render: (ms: number) => {
+                            if (!ms) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
+                            const sec = ms / 1000;
+                            const color = sec > 10 ? '#ff4d4f' : sec > 5 ? '#faad14' : '#52c41a';
+                            return (
+                              <Text style={{ fontSize: 11, color }}>
+                                {sec < 1 ? `${ms}ms` : `${sec.toFixed(1)}s`}
+                              </Text>
+                            );
+                          }
                         },
                         {
                           title: '节点级评分',
@@ -2118,7 +2443,8 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                     />
                   </Collapse.Panel>
                 </Collapse>
-              )}
+                );
+              })()}
 
               {/* 对话历史 */}
               <Card title="💬 对话历史" size="small">
