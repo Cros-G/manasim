@@ -271,8 +271,8 @@ class ManasimEvalRunnerService {
           historyInfo = [...historyInfo, ...result.new_info];
         }
 
-        // 🔥 自然结束模式：检测 Simulator 发言是否包含结束信号
-        if (endingMode === 'natural' && result.simulator_message) {
+        // 🔥 始终检测 Simulator 发言是否包含结束信号（无论什么模式）
+        if (result.simulator_message) {
           try {
             // 获取对话历史
             const { messages } = await manasimConversationService.getConversation(conversationId);
@@ -283,20 +283,27 @@ class ManasimEvalRunnerService {
               })
               .join('\n');
 
+            // 获取场景背景（如果还没获取）
+            let background = scenarioBackground;
+            if (!background) {
+              const { scenario } = await manasimScenarioService.getScenarioById(task.scenario_id);
+              background = scenario?.background || '';
+            }
+
             // 调用意图分类服务
             const intentResult = await manasimIntentService.classifyIntent(
               result.simulator_message,
               dialogHistory,
-              scenarioBackground,
+              background,
               task.model,
               conversationId
             );
 
-            console.log(`[EvalRunner] Trial ${trialId} - 意图分类: ${intentResult.classification}`);
+            console.log(`[EvalRunner] Trial ${trialId} - 意图分类: ${intentResult.classification} (${intentResult.reason || ''})`);
 
             // 如果是 ending，结束对话
             if (intentResult.classification === 'ending') {
-              console.log(`[EvalRunner] Trial ${trialId} - 检测到结束信号，终止对话 (轮次: ${turnCount})`);
+              console.log(`[EvalRunner] Trial ${trialId} - 🛑 检测到结束信号，终止对话 (轮次: ${turnCount})`);
               break;
             }
           } catch (intentError) {
