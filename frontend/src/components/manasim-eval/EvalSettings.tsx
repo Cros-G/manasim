@@ -41,7 +41,11 @@ interface EvalSettingsData {
   manasim_eval_default_model?: string;
 }
 
-const API_BASE = '/api';
+// 动态获取 API 基础 URL
+const getApiBase = () => {
+  const hostname = window.location.hostname;
+  return `http://${hostname}:3001/api`;
+};
 
 const EvalSettings: React.FC = () => {
   const [form] = Form.useForm();
@@ -53,7 +57,7 @@ const EvalSettings: React.FC = () => {
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${API_BASE}/settings`);
+      const response = await axios.get(`${getApiBase()}/settings`);
       const data = response.data.data;
       setSettings({
         eval_max_concurrent: data.eval_max_concurrent ?? 10,
@@ -80,7 +84,7 @@ const EvalSettings: React.FC = () => {
       setSaving(true);
       const values = await form.validateFields();
       
-      await axios.put(`${API_BASE}/settings`, {
+      await axios.put(`${getApiBase()}/settings`, {
         eval_max_concurrent: values.eval_max_concurrent,
         eval_max_turns: values.eval_max_turns,
         eval_intent_detection_enabled: values.eval_intent_detection_enabled
