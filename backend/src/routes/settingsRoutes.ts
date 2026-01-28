@@ -27,6 +27,7 @@ router.get('/', async (_req, res) => {
       eval_max_concurrent: row.eval_max_concurrent ?? 10,
       eval_max_turns: row.eval_max_turns ?? 20,
       eval_intent_detection_enabled: Boolean(row.eval_intent_detection_enabled ?? 1),
+      eval_diagnoser_model: row.eval_diagnoser_model ?? 'gpt-4o',
       updated_at: new Date(row.updated_at)
     };
 
@@ -105,6 +106,11 @@ router.put('/', async (req, res) => {
       values.push(updates.eval_intent_detection_enabled ? 1 : 0);
     }
 
+    if (updates.eval_diagnoser_model !== undefined) {
+      updateFields.push('eval_diagnoser_model = ?');
+      values.push(updates.eval_diagnoser_model);
+    }
+
     if (updateFields.length === 0) {
       return res.status(400).json({ message: '没有需要更新的字段' });
     }
@@ -133,6 +139,7 @@ router.put('/', async (req, res) => {
       eval_max_concurrent: row!.eval_max_concurrent ?? 10,
       eval_max_turns: row!.eval_max_turns ?? 20,
       eval_intent_detection_enabled: Boolean(row!.eval_intent_detection_enabled ?? 1),
+      eval_diagnoser_model: row!.eval_diagnoser_model ?? 'gpt-4o',
       updated_at: new Date(row!.updated_at)
     };
 
