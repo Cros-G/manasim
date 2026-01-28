@@ -2447,13 +2447,46 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               })()}
 
               {/* 对话历史 */}
-              <Card title="💬 对话历史" size="small">
+              <Card 
+                title={
+                  <Space>
+                    <span>💬 对话历史</span>
+                    {selectedTrial.messages && selectedTrial.messages.length > 0 && (
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        ({selectedTrial.messages.length} 条消息)
+                      </Text>
+                    )}
+                  </Space>
+                }
+                size="small"
+              >
                 {selectedTrial.messages && selectedTrial.messages.length > 0 ? (
                   <div style={{ maxHeight: '500px', overflow: 'auto' }}>
                     {selectedTrial.messages.map((msg: TrialMessage, idx: number) => {
                       const isAssistant = msg.role === 'assistant';
                       const tmi = msg.cognitive_state;
                       const facilitator = msg.facilitator_output;
+                      
+                      // 🔥 计算当前消息对应的 turn_number 和节点类型
+                      // 对话顺序：turn 1: user(0) -> assistant(1), turn 2: user(2) -> assistant(3), ...
+                      const turnNumber = Math.floor(idx / 2) + 1;
+                      const nodeType = isAssistant ? 'subordinate_response' : 'simulator';
+                      
+                      // 🔥 从 llm_calls 中匹配对应的 LLM 调用记录
+                      const matchedCall = selectedTrial.llm_calls?.find(
+                        (call: any) => call.turn_number === turnNumber && call.node_type === nodeType
+                      );
+                      
+                      // 格式化时间戳
+                      const formatTime = (timestamp: string) => {
+                        if (!timestamp) return '-';
+                        try {
+                          const date = new Date(timestamp);
+                          return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        } catch {
+                          return '-';
+                        }
+                      };
                       
                       // 提取 TMI 分数
                       const trustScore = tmi?.trust?.score ?? tmi?.trust?.level;
@@ -2523,7 +2556,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       >
                           {/* 消息主体 */}
                           <div style={{ flex: 1 }}>
-                        <Space style={{ marginBottom: '8px' }}>
+                        <Space style={{ marginBottom: '8px' }} wrap>
                               {isAssistant ? (
                             <Tag icon={<RobotOutlined />} color="blue">AI 下属</Tag>
                               ) : msg.role === 'user' || msg.role === 'simulator' ? (
@@ -2531,6 +2564,27 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                           ) : (
                             <Tag color="default">{msg.role}</Tag>
                           )}
+                              {/* 🔥 时间戳 */}
+                              <Text type="secondary" style={{ fontSize: 11 }}>
+                                <ClockCircleOutlined style={{ marginRight: 4 }} />
+                                {formatTime(msg.timestamp)}
+                              </Text>
+                              {/* 🔥 LLM 成本（如果有匹配的调用记录） */}
+                              {matchedCall && (
+                                <Tooltip title={`输入: ${matchedCall.prompt_tokens?.toLocaleString() || 0} / 输出: ${matchedCall.completion_tokens?.toLocaleString() || 0}`}>
+                                  <Tag style={{ fontSize: 10, padding: '0 4px' }}>
+                                    📊 {matchedCall.total_tokens ? (matchedCall.total_tokens > 1000 ? `${(matchedCall.total_tokens / 1000).toFixed(1)}k` : matchedCall.total_tokens) : '-'} tok
+                                  </Tag>
+                                </Tooltip>
+                              )}
+                              {matchedCall?.duration_ms && (
+                                <Tag 
+                                  style={{ fontSize: 10, padding: '0 4px' }}
+                                  color={matchedCall.duration_ms > 10000 ? 'error' : matchedCall.duration_ms > 5000 ? 'warning' : 'default'}
+                                >
+                                  ⏱️ {matchedCall.duration_ms > 1000 ? `${(matchedCall.duration_ms / 1000).toFixed(1)}s` : `${matchedCall.duration_ms}ms`}
+                                </Tag>
+                              )}
                         </Space>
                         <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
                           {msg.content}
