@@ -817,6 +817,22 @@ else
 fi
 
 # ============================================================================
+# 115. 添加高级 Simulator（攻击性测试 + 理想对照组）
+# ============================================================================
+echo ""
+echo "📝 115. 添加高级 Simulator..."
+
+has_judge=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_simulators WHERE id='sim_the_judge';" 2>/dev/null || echo "0")
+has_judge=${has_judge:-0}
+if [ "$has_judge" -eq 0 ]; then
+    echo "   添加 4 个高级 Simulator..."
+    sqlite3 chatbot.db < migrations/115_add_advanced_simulators.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已存在"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
