@@ -112,7 +112,7 @@ const calculateKeyMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
 // ============================================================================
 
 /**
- * 场景 × Simulator 均分排行
+ * 场景 × Simulator 均分排行（包含问题统计）
  */
 const calculateScenarioSimRanking = (trials: ManasimEvalTrialWithGrades[]) => {
   const dataMap = new Map<string, { 
@@ -141,20 +141,25 @@ const calculateScenarioSimRanking = (trials: ManasimEvalTrialWithGrades[]) => {
 
   const ranking = Array.from(dataMap.values())
     .filter(d => d.scores.length > 0)
-    .map(d => ({
-      scenario: d.scenario,
-      simulator: d.simulator,
-      taskId: d.taskId,
-      average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
-      count: d.scores.length
-    }))
+    .map(d => {
+      const problemCount = d.scores.filter(s => s < 4).length;
+      return {
+        scenario: d.scenario,
+        simulator: d.simulator,
+        taskId: d.taskId,
+        average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
+        totalCount: d.scores.length,
+        problemCount,
+        problemRate: Math.round((problemCount / d.scores.length) * 100)
+      };
+    })
     .sort((a, b) => a.average - b.average);
 
   return ranking;
 };
 
 /**
- * 对话级/评估 Grader 均分排行
+ * 对话级/评估 Grader 均分排行（包含问题统计）
  * 返回每个 Grader 的均分，以及该 Grader 下的场景×Sim 详情
  */
 const calculateDialogueGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
@@ -192,34 +197,43 @@ const calculateDialogueGraderRanking = (trials: ManasimEvalTrialWithGrades[]) =>
 
   const ranking = Array.from(graderMap.entries())
     .filter(([, data]) => data.scores.length > 0)
-    .map(([name, data]) => ({
-      name,
-      average: Math.round((data.scores.reduce((a, b) => a + b, 0) / data.scores.length) * 10) / 10,
-      count: data.scores.length,
-      details: Array.from(data.scenarioSimDetails.values())
-        .filter(d => d.scores.length > 0)
-        .map(d => ({
-          scenario: d.scenario,
-          simulator: d.simulator,
-          taskId: d.taskId,
-          average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
-          count: d.scores.length
-        }))
-        .sort((a, b) => a.average - b.average)
-    }))
+    .map(([name, data]) => {
+      const problemCount = data.scores.filter(s => s < 4).length;
+      return {
+        name,
+        average: Math.round((data.scores.reduce((a, b) => a + b, 0) / data.scores.length) * 10) / 10,
+        totalCount: data.scores.length,
+        problemCount,
+        problemRate: Math.round((problemCount / data.scores.length) * 100),
+        details: Array.from(data.scenarioSimDetails.values())
+          .filter(d => d.scores.length > 0)
+          .map(d => {
+            const detailProblemCount = d.scores.filter(s => s < 4).length;
+            return {
+              scenario: d.scenario,
+              simulator: d.simulator,
+              taskId: d.taskId,
+              average: Math.round((d.scores.reduce((a, b) => a + b, 0) / d.scores.length) * 10) / 10,
+              totalCount: d.scores.length,
+              problemCount: detailProblemCount,
+              problemRate: Math.round((detailProblemCount / d.scores.length) * 100)
+            };
+          })
+          .sort((a, b) => a.average - b.average)
+      };
+    })
     .sort((a, b) => a.average - b.average);
 
   return ranking;
 };
 
 /**
- * 节点级 Grader 均分排行（仅统计低分 < 4 的问题节点）
+ * 节点级 Grader 均分排行（仅显示有低分的 Grader，但均分按全部分数计算）
  */
 const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
-  // Grader -> { 低分数[], 场景×Sim×Trial 详情（仅低分） }
+  // Grader -> { 所有分数[], 低分详情 }
   const graderMap = new Map<string, {
-    lowScores: number[];
-    totalCount: number;  // 总评分数（用于计算问题率）
+    allScores: number[];
     trialDetails: Array<{
       trialId: string;
       trialNumber: number;
@@ -240,15 +254,14 @@ const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
       const name = ng.grader_name_snapshot || '未知Grader';
       
       if (!graderMap.has(name)) {
-        graderMap.set(name, { lowScores: [], totalCount: 0, trialDetails: [] });
+        graderMap.set(name, { allScores: [], trialDetails: [] });
       }
       
       const graderData = graderMap.get(name)!;
-      graderData.totalCount++;
+      graderData.allScores.push(ng.score);
       
-      // 🔥 只统计低分（< 4）的问题节点
+      // 🔥 只保存低分（< 4）的问题节点详情
       if (ng.score < 4) {
-        graderData.lowScores.push(ng.score);
         graderData.trialDetails.push({
           trialId: trial.id,
           trialNumber: trial.trial_number,
@@ -265,19 +278,21 @@ const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
   }
 
   const ranking = Array.from(graderMap.entries())
-    .filter(([, data]) => data.lowScores.length > 0)  // 只保留有低分的 Grader
-    .map(([name, data]) => ({
-      name,
-      // 低分均分
-      average: Math.round((data.lowScores.reduce((a, b) => a + b, 0) / data.lowScores.length) * 10) / 10,
-      count: data.lowScores.length,
-      totalCount: data.totalCount,
-      // 问题率
-      problemRate: Math.round((data.lowScores.length / data.totalCount) * 100),
-      // 详情按分数升序排列（低分优先）
-      details: data.trialDetails.sort((a, b) => a.score - b.score)
-    }))
-    .sort((a, b) => a.average - b.average);  // 按低分均分升序（最严重的排前面）
+    .filter(([, data]) => data.trialDetails.length > 0)  // 只保留有低分的 Grader
+    .map(([name, data]) => {
+      const problemCount = data.trialDetails.length;
+      return {
+        name,
+        // 🔥 总体均分（所有分数）
+        average: Math.round((data.allScores.reduce((a, b) => a + b, 0) / data.allScores.length) * 10) / 10,
+        problemCount,
+        totalCount: data.allScores.length,
+        problemRate: Math.round((problemCount / data.allScores.length) * 100),
+        // 详情按分数升序排列（低分优先）
+        details: data.trialDetails.sort((a, b) => a.score - b.score)
+      };
+    })
+    .sort((a, b) => a.average - b.average);  // 按总体均分升序
 
   return ranking;
 };
@@ -723,7 +738,15 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const [graderDetailModal, setGraderDetailModal] = useState<{
     visible: boolean;
     graderName: string;
-    details: Array<{ scenario: string; simulator: string; taskId: string; average: number; count: number }>;
+    details: Array<{ 
+      scenario: string; 
+      simulator: string; 
+      taskId: string; 
+      average: number; 
+      totalCount: number;
+      problemCount: number;
+      problemRate: number;
+    }>;
   }>({ visible: false, graderName: '', details: [] });
   
   // 🎯 节点级 Grader 详情弹窗状态
@@ -1165,10 +1188,10 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
                         #{idx + 1}
                       </Text>{' '}
-                      {item.scenario.length > 12 ? item.scenario.slice(0, 12) + '...' : item.scenario}
+                      {item.scenario.length > 10 ? item.scenario.slice(0, 10) + '...' : item.scenario}
                     </Text>
-                    <Text type="secondary" style={{ fontSize: 11 }}>
-                      {item.simulator}
+                    <Text type="secondary" style={{ fontSize: 10 }}>
+                      {item.simulator} · {item.problemCount}问题/{item.totalCount}总 ({item.problemRate}%)
                     </Text>
                   </Space>
                   <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'} style={{ marginLeft: 8 }}>
@@ -1205,12 +1228,17 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
                   onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                 >
-                  <Text style={{ fontSize: 12, flex: 1 }}>
-                    <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
-                      #{idx + 1}
-                    </Text>{' '}
-                    {item.name.length > 12 ? item.name.slice(0, 12) + '...' : item.name}
-                  </Text>
+                  <Space direction="vertical" size={0} style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 12 }}>
+                      <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
+                        #{idx + 1}
+                      </Text>{' '}
+                      {item.name.length > 10 ? item.name.slice(0, 10) + '...' : item.name}
+                    </Text>
+                    <Text type="secondary" style={{ fontSize: 10 }}>
+                      {item.problemCount}问题/{item.totalCount}总 ({item.problemRate}%)
+                    </Text>
+                  </Space>
                   <Tag color={item.average < 3 ? 'error' : item.average < 4 ? 'warning' : 'success'}>
                     {item.average.toFixed(1)}
                   </Tag>
@@ -1309,7 +1337,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   {item.scenario}
                 </Text>
                 <Text type="secondary" style={{ fontSize: 12 }}>
-                  {item.simulator} · {item.count} 个评分
+                  {item.simulator} · {item.problemCount}问题/{item.totalCount}总 ({item.problemRate}%)
                 </Text>
               </Space>
               <Space>
