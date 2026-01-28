@@ -231,9 +231,9 @@ class ManasimEvalRunnerService {
       let turnCount = 0;
       let historyInfo: string[] = [];
 
-      // 🔥 从设置获取最大轮数和意图检测开关
+      // 🔥 获取最大轮数：Task 配置优先，否则用系统设置
       const settings = await systemSettingsService.getSettings();
-      const maxTurns = settings.eval_max_turns || 20;
+      const maxTurns = task.max_turns || settings.eval_max_turns || 20;
       const intentDetectionEnabled = settings.eval_intent_detection_enabled;
       
       console.log(`[EvalRunner] Trial ${trialId} - 配置: maxTurns=${maxTurns}, intentDetection=${intentDetectionEnabled}`);
