@@ -7,7 +7,7 @@
  * 3. 全景 - 全部 Task/Trial 详情
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { 
   Card, Row, Col, Statistic, Table, Tag, Typography, 
   Space, Collapse, Modal, Descriptions, Spin, message, Divider, Tooltip, Popover, Badge,
@@ -685,8 +685,11 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   }>({ visible: false, graderName: '', details: [] });
   
   // 🎯 全景区域的 ref（用于跳转）
-  const panoramaRef = React.useRef<HTMLDivElement>(null);
-  const [expandedTaskKeys, setExpandedTaskKeys] = useState<string[]>([]);
+  const panoramaRef = useRef<HTMLDivElement>(null);
+  // 🆕 高亮的 Task ID（用于跳转后视觉提示）
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
+  // 🆕 Task Card refs（用于精确滚动定位）
+  const taskCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   
   // 🆕 获取所有场景列表（去重）
   const scenarioList = useMemo(() => {
@@ -964,16 +967,56 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
     }
   ];
 
-  // 🎯 跳转到全景中的指定 Task
-  const scrollToTask = (taskId: string) => {
-    setExpandedTaskKeys([taskId]);
+  // 🎯 跳转到全景中的指定 Task（带高亮动画）
+  const scrollToTask = useCallback((taskId: string) => {
+    // 1. 先清除之前的高亮
+    setHighlightedTaskId(null);
+    
+    // 2. 确保场景筛选不会隐藏目标 Task
+    const targetTask = heatmapDataByTask.taskGroups.find(t => t.taskId === taskId);
+    if (targetTask && selectedScenario && targetTask.scenario !== selectedScenario) {
+      // 如果当前有场景筛选且目标 Task 不在筛选结果中，清除筛选
+      setSelectedScenario(null);
+    }
+    
+    // 3. 延迟执行滚动和高亮（等待可能的场景筛选更新）
     setTimeout(() => {
-      panoramaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
-  };
+      const targetElement = taskCardRefs.current.get(taskId);
+      if (targetElement) {
+        // 滚动到目标元素（居中显示）
+        targetElement.scrollIntoView({ 
+          behavior: 'smooth', 
+          block: 'center' 
+        });
+        
+        // 设置高亮
+        setHighlightedTaskId(taskId);
+        
+        // 3秒后清除高亮
+        setTimeout(() => {
+          setHighlightedTaskId(null);
+        }, 3000);
+      } else {
+        // 如果找不到目标元素，至少滚动到全景区域
+        panoramaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        message.warning('未找到目标 Task，请检查场景筛选');
+      }
+    }, 150);
+  }, [heatmapDataByTask.taskGroups, selectedScenario]);
 
   return (
     <div>
+      {/* 🆕 高亮动画 CSS */}
+      <style>{`
+        @keyframes highlight-pulse {
+          0%, 100% { box-shadow: 0 0 0 3px #1890ff, 0 6px 16px rgba(24, 144, 255, 0.5); }
+          50% { box-shadow: 0 0 0 6px #1890ff, 0 8px 24px rgba(24, 144, 255, 0.7); }
+        }
+        .task-card-highlighted {
+          animation: highlight-pulse 0.8s ease-in-out 3;
+        }
+      `}</style>
+      
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {/* 🎯 第一区：关键指标 */}
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
@@ -1255,10 +1298,25 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   </div>
                   
                   {filteredTaskGroups.map((taskGroup, index) => (
-                    <Card
+                    <div
                       key={taskGroup.taskId}
-                      size="small"
+                      ref={(el) => {
+                        if (el) taskCardRefs.current.set(taskGroup.taskId, el);
+                      }}
                       style={{ marginBottom: index < filteredTaskGroups.length - 1 ? 12 : 0 }}
+                    >
+                    <Card
+                      size="small"
+                      className={highlightedTaskId === taskGroup.taskId ? 'task-card-highlighted' : ''}
+                      style={{ 
+                        // 🆕 高亮动画
+                        transition: 'box-shadow 0.3s ease-in-out, border-color 0.3s ease-in-out, background-color 0.3s ease-in-out',
+                        ...(highlightedTaskId === taskGroup.taskId ? {
+                          boxShadow: '0 0 0 3px #1890ff, 0 6px 16px rgba(24, 144, 255, 0.5)',
+                          borderColor: '#1890ff',
+                          backgroundColor: '#e6f7ff'
+                        } : {})
+                      }}
                       title={
                         <Space>
                           <Tag color="purple">{taskGroup.scenario}</Tag>
@@ -1305,6 +1363,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                         style={{ fontSize: '12px' }}
                       />
                     </Card>
+                    </div>
                   ))}
                   {filteredTaskGroups.length === 0 && (
                     <Empty description="暂无评分数据" />
