@@ -833,6 +833,25 @@ else
 fi
 
 # ============================================================================
+# 116. 添加 Eval 设置字段
+# ============================================================================
+echo ""
+echo "📝 116. 添加 Eval 设置字段..."
+
+has_eval_concurrent=$(sqlite3 chatbot.db "PRAGMA table_info(system_settings);" 2>/dev/null | grep -c "eval_max_concurrent")
+has_eval_concurrent=${has_eval_concurrent:-0}
+if [ "$has_eval_concurrent" -eq 0 ]; then
+    echo "   添加 Eval 设置字段（并发数、最大轮数、意图检测）..."
+    sqlite3 chatbot.db "ALTER TABLE system_settings ADD COLUMN eval_max_concurrent INTEGER DEFAULT 10;" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "ALTER TABLE system_settings ADD COLUMN eval_max_turns INTEGER DEFAULT 20;" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "ALTER TABLE system_settings ADD COLUMN eval_intent_detection_enabled INTEGER DEFAULT 1;" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "UPDATE system_settings SET eval_max_concurrent = 10, eval_max_turns = 20, eval_intent_detection_enabled = 1 WHERE id = 'default';" 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 字段已存在"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 

@@ -20,6 +20,10 @@ class SystemSettingsService {
         active_ma_variant: 'classic',
         active_ma_language: 'zh',
         active_manasim_language: 'zh',
+        // Eval 相关设置
+        eval_max_concurrent: 10,
+        eval_max_turns: 20,
+        eval_intent_detection_enabled: true,
         updated_at: new Date()
       };
       
@@ -37,6 +41,10 @@ class SystemSettingsService {
       active_ma_variant: (row.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row.active_ma_language || 'zh') as 'zh' | 'en',
       active_manasim_language: (row.active_manasim_language || 'zh') as 'zh' | 'en',
+      // Eval 相关设置
+      eval_max_concurrent: row.eval_max_concurrent ?? 10,
+      eval_max_turns: row.eval_max_turns ?? 20,
+      eval_intent_detection_enabled: (row.eval_intent_detection_enabled ?? 1) === 1,
       updated_at: new Date(row.updated_at)
     };
   }

@@ -450,6 +450,10 @@ export interface SystemSettings {
   active_ma_variant: 'classic' | 'h';
   active_ma_language: 'zh' | 'en';
   active_manasim_language: 'zh' | 'en';
+  // Eval 相关设置
+  eval_max_concurrent: number;       // 并发数
+  eval_max_turns: number;            // 最大轮数
+  eval_intent_detection_enabled: boolean;  // 是否启用意图检测
   updated_at: Date;
 }
 
@@ -548,6 +552,10 @@ export interface SystemSettingsUpdateRequest {
   active_ma_variant?: 'classic' | 'h';
   active_ma_language?: 'zh' | 'en';
   active_manasim_language?: 'zh' | 'en';
+  // Eval 相关设置
+  eval_max_concurrent?: number;
+  eval_max_turns?: number;
+  eval_intent_detection_enabled?: boolean;
 }
 
 // API响应类型
@@ -710,6 +718,10 @@ export interface SystemSettingsRow {
   active_ma_variant: string;
   active_ma_language: string;
   active_manasim_language: string;
+  // Eval 相关设置
+  eval_max_concurrent: number;
+  eval_max_turns: number;
+  eval_intent_detection_enabled: number; // SQLite stores boolean as integer
   updated_at: string;
 }
 

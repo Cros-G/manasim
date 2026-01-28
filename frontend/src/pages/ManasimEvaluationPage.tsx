@@ -15,13 +15,15 @@ import {
   FormOutlined, 
   HistoryOutlined,
   MedicineBoxOutlined,
-  RobotOutlined
+  RobotOutlined,
+  SettingOutlined
 } from '@ant-design/icons';
 import EvalManagement from '../components/manasim-eval/EvalManagement';
 import GraderManagement from '../components/manasim-eval/GraderManagement';
 import SimulatorManagement from '../components/manasim-eval/SimulatorManagement';
 import RunHistory from '../components/manasim-eval/RunHistory';
 import DiagnoserManagement from '../components/manasim-eval/DiagnoserManagement';
+import EvalSettings from '../components/manasim-eval/EvalSettings';
 
 const { Title } = Typography;
 
@@ -78,6 +80,16 @@ const ManasimEvaluationPage: React.FC = () => {
         </span>
       ),
       children: <DiagnoserManagement />
+    },
+    {
+      key: 'settings',
+      label: (
+        <span>
+          <SettingOutlined />
+          设置
+        </span>
+      ),
+      children: <EvalSettings />
     }
   ];
 

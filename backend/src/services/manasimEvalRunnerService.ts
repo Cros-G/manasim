@@ -35,8 +35,8 @@ import {
   NodeGraderVariables
 } from '../types/manasimEval';
 
-// 并发控制：最多同时执行 10 个 Task
-const MAX_CONCURRENT = 10;
+// 默认并发数（可通过设置覆盖）
+const DEFAULT_MAX_CONCURRENT = 10;
 
 /**
  * 简单的信号量实现
@@ -70,7 +70,6 @@ class Semaphore {
 }
 
 class ManasimEvalRunnerService {
-  private semaphore = new Semaphore(MAX_CONCURRENT);
 
   // ============================================================================
   // 执行 Eval
@@ -163,7 +162,12 @@ class ManasimEvalRunnerService {
     trials: Array<{ id: string; taskId: string; trialNumber: number; graderIds: string[] }>,
     tasks: any[]
   ): Promise<void> {
-    console.log(`[EvalRunner] 开始执行 ${trials.length} 个 Trial`);
+    // 🔥 从设置获取并发数
+    const settings = await systemSettingsService.getSettings();
+    const maxConcurrent = settings.eval_max_concurrent || DEFAULT_MAX_CONCURRENT;
+    const semaphore = new Semaphore(maxConcurrent);
+    
+    console.log(`[EvalRunner] 开始执行 ${trials.length} 个 Trial (并发数: ${maxConcurrent})`);
 
     // 构建 Task 查找表
     const taskMap = new Map(tasks.map(t => [t.id, t]));
@@ -171,7 +175,7 @@ class ManasimEvalRunnerService {
     // 并行执行，使用信号量控制并发
     await Promise.all(
       trials.map(async (trial) => {
-        await this.semaphore.acquire();
+        await semaphore.acquire();
         try {
           const task = taskMap.get(trial.taskId);
           if (!task) {
@@ -179,7 +183,7 @@ class ManasimEvalRunnerService {
           }
           await this.executeTrial(runId, trial.id, task);
         } finally {
-          this.semaphore.release();
+          semaphore.release();
           // 更新进度
           await this.updateRunProgress(runId);
         }
@@ -227,14 +231,16 @@ class ManasimEvalRunnerService {
       let turnCount = 0;
       let historyInfo: string[] = [];
 
-      // 🔥 获取结束模式，默认为轮次限制
-      const endingMode = task.ending_mode || 'turns';
-      // 🔴 硬编码 20 轮上限，到了就停！
-      const maxTurns = 20;
+      // 🔥 从设置获取最大轮数和意图检测开关
+      const settings = await systemSettingsService.getSettings();
+      const maxTurns = settings.eval_max_turns || 20;
+      const intentDetectionEnabled = settings.eval_intent_detection_enabled;
+      
+      console.log(`[EvalRunner] Trial ${trialId} - 配置: maxTurns=${maxTurns}, intentDetection=${intentDetectionEnabled}`);
 
       // 🔥 获取场景背景（用于意图分类）
       let scenarioBackground = '';
-      if (endingMode === 'natural') {
+      if (intentDetectionEnabled) {
         const { scenario } = await manasimScenarioService.getScenarioById(task.scenario_id);
         scenarioBackground = scenario?.background || '';
       }
@@ -271,8 +277,8 @@ class ManasimEvalRunnerService {
           historyInfo = [...historyInfo, ...result.new_info];
         }
 
-        // 🔥 始终检测 Simulator 发言是否包含结束信号（无论什么模式）
-        if (result.simulator_message) {
+        // 🔥 检测 Simulator 发言是否包含结束信号（受设置控制）
+        if (intentDetectionEnabled && result.simulator_message) {
           try {
             // 获取对话历史
             const { messages } = await manasimConversationService.getConversation(conversationId);

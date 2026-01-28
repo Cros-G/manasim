@@ -23,6 +23,10 @@ router.get('/', async (_req, res) => {
       active_ma_variant: (row.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row.active_ma_language || 'zh') as 'zh' | 'en',
       active_manasim_language: (row.active_manasim_language || 'zh') as 'zh' | 'en',
+      // Eval 相关设置
+      eval_max_concurrent: row.eval_max_concurrent ?? 10,
+      eval_max_turns: row.eval_max_turns ?? 20,
+      eval_intent_detection_enabled: Boolean(row.eval_intent_detection_enabled ?? 1),
       updated_at: new Date(row.updated_at)
     };
 
@@ -85,6 +89,22 @@ router.put('/', async (req, res) => {
       values.push(updates.active_manasim_language);
     }
 
+    // Eval 相关设置
+    if (updates.eval_max_concurrent !== undefined) {
+      updateFields.push('eval_max_concurrent = ?');
+      values.push(updates.eval_max_concurrent);
+    }
+
+    if (updates.eval_max_turns !== undefined) {
+      updateFields.push('eval_max_turns = ?');
+      values.push(updates.eval_max_turns);
+    }
+
+    if (updates.eval_intent_detection_enabled !== undefined) {
+      updateFields.push('eval_intent_detection_enabled = ?');
+      values.push(updates.eval_intent_detection_enabled ? 1 : 0);
+    }
+
     if (updateFields.length === 0) {
       return res.status(400).json({ message: '没有需要更新的字段' });
     }
@@ -109,6 +129,10 @@ router.put('/', async (req, res) => {
       active_ma_variant: (row!.active_ma_variant || 'classic') as 'classic' | 'h',
       active_ma_language: (row!.active_ma_language || 'zh') as 'zh' | 'en',
       active_manasim_language: (row!.active_manasim_language || 'zh') as 'zh' | 'en',
+      // Eval 相关设置
+      eval_max_concurrent: row!.eval_max_concurrent ?? 10,
+      eval_max_turns: row!.eval_max_turns ?? 20,
+      eval_intent_detection_enabled: Boolean(row!.eval_intent_detection_enabled ?? 1),
       updated_at: new Date(row!.updated_at)
     };
 
