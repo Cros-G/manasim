@@ -1281,7 +1281,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       {item.name.length > 12 ? item.name.slice(0, 12) + '...' : item.name}
                     </Text>
                     <Text type="secondary" style={{ fontSize: 10 }}>
-                      {item.count} 个问题 / {item.totalCount} 总数 ({item.problemRate}%)
+                      {item.problemCount}问题/{item.totalCount}总 ({item.problemRate}%)
                     </Text>
                   </Space>
                   <Tag color={item.average < 3 ? 'error' : 'warning'}>
