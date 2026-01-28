@@ -213,27 +213,61 @@ const calculateDialogueGraderRanking = (trials: ManasimEvalTrialWithGrades[]) =>
 };
 
 /**
- * 节点级 Grader 均分排行
+ * 节点级 Grader 均分排行（包含详细的场景×Sim×Trial 数据）
  */
 const calculateNodeGraderRanking = (trials: ManasimEvalTrialWithGrades[]) => {
-  const graderScores = new Map<string, number[]>();
+  // Grader -> { 总分数[], 场景×Sim×Trial 详情 }
+  const graderMap = new Map<string, {
+    scores: number[];
+    trialDetails: Array<{
+      trialId: string;
+      trialNumber: number;
+      scenario: string;
+      simulator: string;
+      taskId: string;
+      turnNumber: number;
+      nodeType: string;
+      score: number;
+      reason: string;
+    }>;
+  }>();
 
   for (const trial of trials) {
     if (!trial.node_grades) continue;
     for (const ng of trial.node_grades) {
       if (ng.score === null) continue;
       const name = ng.grader_name_snapshot || '未知Grader';
-      if (!graderScores.has(name)) graderScores.set(name, []);
-      graderScores.get(name)!.push(ng.score);
+      
+      if (!graderMap.has(name)) {
+        graderMap.set(name, { scores: [], trialDetails: [] });
+      }
+      
+      const graderData = graderMap.get(name)!;
+      graderData.scores.push(ng.score);
+      
+      // 添加详细数据
+      graderData.trialDetails.push({
+        trialId: trial.id,
+        trialNumber: trial.trial_number,
+        scenario: trial.scenario_title || '未知场景',
+        simulator: trial.simulator_name || '未知Simulator',
+        taskId: trial.task_id || '',
+        turnNumber: ng.turn_number || 0,
+        nodeType: ng.node_type || '',
+        score: ng.score,
+        reason: ng.reason || ''
+      });
     }
   }
 
-  const ranking = Array.from(graderScores.entries())
-    .filter(([, scores]) => scores.length > 0)
-    .map(([name, scores]) => ({
+  const ranking = Array.from(graderMap.entries())
+    .filter(([, data]) => data.scores.length > 0)
+    .map(([name, data]) => ({
       name,
-      average: Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10,
-      count: scores.length
+      average: Math.round((data.scores.reduce((a, b) => a + b, 0) / data.scores.length) * 10) / 10,
+      count: data.scores.length,
+      // 详情按分数升序排列（低分优先）
+      details: data.trialDetails.sort((a, b) => a.score - b.score)
     }))
     .sort((a, b) => a.average - b.average);
 
@@ -677,11 +711,28 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const dialogueGraderRanking = useMemo(() => calculateDialogueGraderRanking(run.trials), [run.trials]);
   const nodeGraderRanking = useMemo(() => calculateNodeGraderRanking(run.trials), [run.trials]);
   
-  // 🎯 Grader 详情弹窗状态
+  // 🎯 对话级 Grader 详情弹窗状态
   const [graderDetailModal, setGraderDetailModal] = useState<{
     visible: boolean;
     graderName: string;
     details: Array<{ scenario: string; simulator: string; taskId: string; average: number; count: number }>;
+  }>({ visible: false, graderName: '', details: [] });
+  
+  // 🎯 节点级 Grader 详情弹窗状态
+  const [nodeGraderDetailModal, setNodeGraderDetailModal] = useState<{
+    visible: boolean;
+    graderName: string;
+    details: Array<{
+      trialId: string;
+      trialNumber: number;
+      scenario: string;
+      simulator: string;
+      taskId: string;
+      turnNumber: number;
+      nodeType: string;
+      score: number;
+      reason: string;
+    }>;
   }>({ visible: false, graderName: '', details: [] });
   
   // 🎯 全景区域的 ref（用于跳转）
@@ -1172,13 +1223,19 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               {nodeGraderRanking.slice(0, 10).map((item, idx) => (
                 <div 
                   key={item.name}
+                  onClick={() => setNodeGraderDetailModal({ visible: true, graderName: item.name, details: item.details })}
                   style={{ 
                     display: 'flex', 
                     justifyContent: 'space-between', 
                     alignItems: 'center',
                     padding: '8px 12px',
-                    borderBottom: '1px solid #f0f0f0'
+                    borderBottom: '1px solid #f0f0f0',
+                    cursor: 'pointer',
+                    borderRadius: 4,
+                    transition: 'background 0.2s'
                   }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#f5f5f5'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                 >
                   <Text style={{ fontSize: 12, flex: 1 }}>
                     <Text type={item.average < 3 ? 'danger' : item.average < 4 ? 'warning' : 'secondary'} strong>
@@ -1246,6 +1303,106 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             </div>
           ))}
           {graderDetailModal.details.length === 0 && <Empty description="暂无数据" />}
+        </div>
+      </Modal>
+
+      {/* 节点级 Grader 详情弹窗 */}
+      <Modal
+        title={`⚙️ ${nodeGraderDetailModal.graderName} - 节点级评分详情`}
+        open={nodeGraderDetailModal.visible}
+        onCancel={() => setNodeGraderDetailModal({ visible: false, graderName: '', details: [] })}
+        footer={null}
+        width={800}
+      >
+        <div style={{ marginBottom: 12 }}>
+          <Alert 
+            type="info" 
+            message={`共 ${nodeGraderDetailModal.details.length} 条评分记录，按分数升序排列（点击可查看 Trial 详情）`}
+            showIcon
+          />
+        </div>
+        <div style={{ maxHeight: 500, overflow: 'auto' }}>
+          {/* 按场景×Simulator 分组展示 */}
+          {(() => {
+            // 按场景×Simulator 分组
+            const grouped = new Map<string, typeof nodeGraderDetailModal.details>();
+            nodeGraderDetailModal.details.forEach(item => {
+              const key = `${item.scenario}|||${item.simulator}`;
+              if (!grouped.has(key)) grouped.set(key, []);
+              grouped.get(key)!.push(item);
+            });
+
+            return Array.from(grouped.entries()).map(([key, items]) => {
+              const [scenario, simulator] = key.split('|||');
+              const avgScore = items.reduce((sum, i) => sum + i.score, 0) / items.length;
+              
+              return (
+                <Card
+                  key={key}
+                  size="small"
+                  style={{ marginBottom: 12 }}
+                  title={
+                    <Space>
+                      <Tag color="purple">{scenario}</Tag>
+                      <Tag color="blue">{simulator}</Tag>
+                      <Tag color={avgScore < 3 ? 'error' : avgScore < 4 ? 'warning' : 'success'}>
+                        均分 {avgScore.toFixed(1)}
+                      </Tag>
+                      <Text type="secondary" style={{ fontSize: 11 }}>{items.length} 条记录</Text>
+                    </Space>
+                  }
+                >
+                  {items.map((item, idx) => (
+                    <div
+                      key={`${item.trialId}-${item.turnNumber}-${idx}`}
+                      onClick={() => {
+                        setNodeGraderDetailModal({ visible: false, graderName: '', details: [] });
+                        loadTrialDetail(item.trialId);
+                      }}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 12px',
+                        borderBottom: idx < items.length - 1 ? '1px solid #f0f0f0' : 'none',
+                        cursor: 'pointer',
+                        borderRadius: 4,
+                        transition: 'background 0.2s'
+                      }}
+                      onMouseEnter={e => e.currentTarget.style.background = '#fafafa'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <Space direction="vertical" size={0} style={{ flex: 1 }}>
+                        <Space>
+                          <Tag color="cyan" style={{ fontSize: 10 }}>Trial #{item.trialNumber}</Tag>
+                          <Tag color="geekblue" style={{ fontSize: 10 }}>第{item.turnNumber}轮</Tag>
+                          <Tag 
+                            color={item.score < 3 ? 'error' : item.score < 4 ? 'warning' : 'success'}
+                            style={{ fontWeight: 'bold' }}
+                          >
+                            ⭐{item.score}
+                          </Tag>
+                        </Space>
+                        {item.reason && (
+                          <Text 
+                            type="secondary" 
+                            style={{ fontSize: 11, marginTop: 4 }}
+                            ellipsis={{ tooltip: item.reason }}
+                          >
+                            {item.reason.length > 60 ? item.reason.slice(0, 60) + '...' : item.reason}
+                          </Text>
+                        )}
+                      </Space>
+                      <Text type="secondary" style={{ fontSize: 11 }}>
+                        查看详情 →
+                      </Text>
+                    </div>
+                  ))}
+                </Card>
+              );
+            });
+          })()}
+          {nodeGraderDetailModal.details.length === 0 && <Empty description="暂无数据" />}
         </div>
       </Modal>
 
