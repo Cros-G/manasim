@@ -421,6 +421,8 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
         trialId: trial.id,
         trialLabel: `Trial #${trial.trial_number}`,
         status: trial.status,
+        currentTurn: trial.current_turn,
+        maxTurns: trial.max_turns,
         ...scores,
         average: avg
       };
@@ -896,8 +898,28 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       title: 'Trial', 
       dataIndex: 'trialLabel', 
       key: 'trialLabel',
-      width: 100,
+      width: 90,
       fixed: 'left' as const
+    },
+    {
+      title: '轮数',
+      key: 'turns',
+      width: 70,
+      render: (_: any, record: any) => {
+        const { currentTurn, maxTurns, status } = record;
+        if (status === 'pending') return <Text type="secondary" style={{ fontSize: 11 }}>待执行</Text>;
+        if (status === 'running') return <Text type="warning" style={{ fontSize: 11 }}>执行中</Text>;
+        if (currentTurn === undefined || maxTurns === undefined) return <Text type="secondary" style={{ fontSize: 11 }}>-</Text>;
+        const isNaturalEnd = currentTurn < maxTurns;
+        return (
+          <Tooltip title={isNaturalEnd ? '自然结束' : '达到上限'}>
+            <Text style={{ fontSize: 11 }}>
+              <Text strong style={{ color: isNaturalEnd ? '#52c41a' : '#666' }}>{currentTurn}</Text>
+              <Text type="secondary">/{maxTurns}</Text>
+            </Text>
+          </Tooltip>
+        );
+      }
     },
     ...graderList.map(graderName => ({
       title: <Tooltip title={graderName}><span style={{ fontSize: '11px' }}>{graderName.slice(0, 8)}{graderName.length > 8 ? '...' : ''}</span></Tooltip>,
@@ -1379,53 +1401,6 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             }
           ]}
         />
-          
-          {/* Task/Trial 详情列表 */}
-          <Divider style={{ margin: '16px 0' }} />
-          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 12 }}>📋 Task/Trial 列表</Text>
-          <Collapse 
-            activeKey={expandedTaskKeys}
-            onChange={(keys) => setExpandedTaskKeys(keys as string[])}
-          >
-            {Object.entries(taskGroups).map(([taskId, trials]) => {
-              const firstTrial = trials[0];
-              const taskTitle = firstTrial?.scenario_title || '未知场景';
-              const simulatorName = firstTrial?.simulator_name || '未知 Simulator';
-              // 计算该 Task 的平均分
-              const taskScores: number[] = [];
-              trials.forEach(t => t.grades.forEach(g => { if (g.score !== null) taskScores.push(g.score); }));
-              const taskAvg = taskScores.length > 0 
-                ? Math.round((taskScores.reduce((a, b) => a + b, 0) / taskScores.length) * 10) / 10
-                : 0;
-              
-              return (
-                <Collapse.Panel 
-                  key={taskId}
-                  header={
-                    <Row justify="space-between" align="middle" style={{ width: '100%', paddingRight: 16 }}>
-                      <Space>
-                        <Tag color="purple">{taskTitle}</Tag>
-                        <Tag color="blue">{simulatorName}</Tag>
-                        <Text type="secondary" style={{ fontSize: 12 }}>({trials.length} Trials)</Text>
-                      </Space>
-                      <Tag color={taskAvg >= 4 ? 'success' : taskAvg >= 3 ? 'warning' : 'error'}>
-                        均分 {taskAvg.toFixed(1)}
-                      </Tag>
-                    </Row>
-                  }
-                >
-                  <Table
-                    dataSource={trials}
-                    columns={getTrialColumns(trials)}
-                    rowKey="id"
-                    pagination={false}
-                    size="small"
-                    scroll={{ x: 'max-content' }}
-                  />
-                </Collapse.Panel>
-              );
-            })}
-          </Collapse>
         </Card>
       </div>
 
