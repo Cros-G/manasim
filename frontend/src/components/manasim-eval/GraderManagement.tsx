@@ -45,6 +45,8 @@ const GraderManagement: React.FC = () => {
   const [viewModalVisible, setViewModalVisible] = useState(false);
   const [viewingGrader, setViewingGrader] = useState<ManasimEvalGrader | null>(null);
   const [form] = Form.useForm();
+  // 🔥 记录当前创建的 Grader 类型
+  const [currentGraderType, setCurrentGraderType] = useState<'conversation' | 'llm_node' | 'evaluation'>('conversation');
 
   // 加载 Grader 列表
   const loadGraders = async () => {
@@ -84,10 +86,18 @@ const GraderManagement: React.FC = () => {
   const handleSubmit = async (values: CreateGraderRequest) => {
     try {
       if (editingGrader) {
-        await manasimEvalApi.graders.update(editingGrader.id, values);
+        // 更新时保持原有的 grader_type
+        await manasimEvalApi.graders.update(editingGrader.id, {
+          ...values,
+          grader_type: editingGrader.grader_type  // 保持原类型
+        });
         message.success('更新成功');
       } else {
-        await manasimEvalApi.graders.create(values);
+        // 🔥 创建时使用当前选择的类型
+        await manasimEvalApi.graders.create({
+          ...values,
+          grader_type: currentGraderType
+        });
         message.success('创建成功');
       }
       setModalVisible(false);
@@ -115,6 +125,8 @@ const GraderManagement: React.FC = () => {
   // 复制 Grader
   const handleCopy = (grader: ManasimEvalGrader) => {
     setEditingGrader(null);
+    // 🔥 复制时保留原 Grader 的类型
+    setCurrentGraderType(grader.grader_type || 'conversation');
     form.setFieldsValue({
       name: `${grader.name} (副本)`,
       description: grader.description,
@@ -363,6 +375,7 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
+                        setCurrentGraderType('conversation');  // 🔥 对话级
                         form.resetFields();
                         setModalVisible(true);
                       }}
@@ -428,6 +441,7 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
+                        setCurrentGraderType('llm_node');  // 🔥 节点级
                         form.resetFields();
                         setModalVisible(true);
                       }}
@@ -493,6 +507,7 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
+                        setCurrentGraderType('evaluation');  // 🔥 评估级
                         form.resetFields();
                         setModalVisible(true);
                       }}
