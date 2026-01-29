@@ -1037,9 +1037,32 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       width: 70,
       render: (_: any, record: any) => {
         const { currentTurn, maxTurns, status } = record;
-        if (status === 'pending') return <Text type="secondary" style={{ fontSize: 11 }}>待执行</Text>;
-        if (status === 'running') return <Text type="warning" style={{ fontSize: 11 }}>执行中</Text>;
+        
+        // 待执行：显示 -/maxTurns
+        if (status === 'pending') {
+          return (
+            <Text style={{ fontSize: 11 }}>
+              <Text type="secondary">-</Text>
+              <Text type="secondary">/{maxTurns || 20}</Text>
+            </Text>
+          );
+        }
+        
+        // 执行中：动态显示 currentTurn/maxTurns
+        if (status === 'running') {
+          return (
+            <Tooltip title="执行中...">
+              <Text style={{ fontSize: 11 }}>
+                <Text strong style={{ color: '#1890ff' }}>{currentTurn || 0}</Text>
+                <Text type="secondary">/{maxTurns || 20}</Text>
+              </Text>
+            </Tooltip>
+          );
+        }
+        
         if (currentTurn === undefined || maxTurns === undefined) return <Text type="secondary" style={{ fontSize: 11 }}>-</Text>;
+        
+        // 完成/失败：显示最终轮数，绿色表示自然结束
         const isNaturalEnd = currentTurn < maxTurns;
         return (
           <Tooltip title={isNaturalEnd ? '自然结束' : '达到上限'}>
