@@ -2080,8 +2080,10 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                 const nodeTypeBreakdown = Array.from(llmStats.byNodeType.entries()).map(([name, stats]) => ({
                   name,
                   ...stats,
-                  totalTokens: stats.promptTokens + stats.completionTokens
-                }));
+                  totalTokens: stats.promptTokens + stats.completionTokens,
+                  avgTokens: stats.calls > 0 ? Math.round((stats.promptTokens + stats.completionTokens) / stats.calls) : 0,
+                  avgDurationMs: stats.calls > 0 ? Math.round(stats.durationMs / stats.calls) : 0
+                })).sort((a, b) => b.avgDurationMs - a.avgDurationMs);
 
                 return (
                 <Collapse style={{ marginBottom: '16px' }}>
@@ -2106,32 +2108,64 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       </Space>
                     }
                   >
-                    {/* 按节点类型汇总统计 */}
-                    <div style={{ marginBottom: 16, padding: '12px', background: '#fafafa', borderRadius: 6 }}>
-                      <Text strong style={{ fontSize: 12, marginBottom: 8, display: 'block' }}>📈 按节点类型汇总</Text>
-                      <Row gutter={[8, 8]}>
-                        {nodeTypeBreakdown.map(item => (
-                          <Col key={item.name} span={8}>
-                            <Card size="small" bodyStyle={{ padding: '8px 12px' }}>
-                              <Space direction="vertical" size={0} style={{ width: '100%' }}>
-                                <Text strong style={{ fontSize: 12 }}>{item.name}</Text>
-                                <Space split={<Divider type="vertical" style={{ margin: '0 4px' }} />}>
-                                  <Text type="secondary" style={{ fontSize: 10 }}>{item.calls}次</Text>
-                                  <Tooltip title={`输入: ${item.promptTokens.toLocaleString()} / 输出: ${item.completionTokens.toLocaleString()}`}>
-                                    <Text type="secondary" style={{ fontSize: 10 }}>
-                                      {item.totalTokens > 1000 ? `${(item.totalTokens / 1000).toFixed(1)}k` : item.totalTokens} tok
-                                    </Text>
-                                  </Tooltip>
-                                  <Text type="secondary" style={{ fontSize: 10, color: item.durationMs > 10000 ? '#ff4d4f' : '#666' }}>
-                                    {(item.durationMs / 1000).toFixed(1)}s
-                                  </Text>
-                                </Space>
-                              </Space>
-                            </Card>
-                          </Col>
-                        ))}
-                      </Row>
-                    </div>
+                    {/* 按节点类型汇总统计（列表形式，展示平均值） */}
+                    <Table
+                      dataSource={nodeTypeBreakdown}
+                      rowKey="name"
+                      size="small"
+                      pagination={false}
+                      style={{ marginBottom: 16 }}
+                      title={() => <Text strong style={{ fontSize: 12 }}>📈 按节点类型汇总（平均值）</Text>}
+                      columns={[
+                        {
+                          title: '节点类型',
+                          dataIndex: 'name',
+                          key: 'name',
+                          render: (name: string) => <Text strong style={{ fontSize: 12 }}>{name}</Text>
+                        },
+                        {
+                          title: '调用次数',
+                          dataIndex: 'calls',
+                          key: 'calls',
+                          width: 80,
+                          align: 'center' as const,
+                          render: (v: number) => <Tag color="blue">{v}次</Tag>
+                        },
+                        {
+                          title: '平均 Tokens',
+                          dataIndex: 'avgTokens',
+                          key: 'avgTokens',
+                          width: 120,
+                          align: 'right' as const,
+                          sorter: (a: any, b: any) => a.avgTokens - b.avgTokens,
+                          render: (v: number, record: any) => (
+                            <Tooltip title={`总计: ${record.totalTokens.toLocaleString()} (输入: ${record.promptTokens.toLocaleString()} / 输出: ${record.completionTokens.toLocaleString()})`}>
+                              <Text style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
+                            </Tooltip>
+                          )
+                        },
+                        {
+                          title: '平均耗时',
+                          dataIndex: 'avgDurationMs',
+                          key: 'avgDurationMs',
+                          width: 100,
+                          align: 'right' as const,
+                          defaultSortOrder: 'descend' as const,
+                          sorter: (a: any, b: any) => a.avgDurationMs - b.avgDurationMs,
+                          render: (v: number, record: any) => {
+                            const sec = v / 1000;
+                            const color = sec > 5 ? '#ff4d4f' : sec > 2 ? '#faad14' : '#52c41a';
+                            return (
+                              <Tooltip title={`总计: ${(record.durationMs / 1000).toFixed(1)}s`}>
+                                <Text style={{ fontSize: 12, color, fontWeight: 500 }}>
+                                  {sec < 1 ? `${v}ms` : `${sec.toFixed(2)}s`}
+                                </Text>
+                              </Tooltip>
+                            );
+                          }
+                        }
+                      ]}
+                    />
                     
                     <Table
                       dataSource={selectedTrial.llm_calls}
