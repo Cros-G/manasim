@@ -9,8 +9,88 @@ import { manasimEvalGraderService } from '../services/manasimEvalGraderService';
 import { manasimEvalDefinitionService } from '../services/manasimEvalDefinitionService';
 import { manasimEvalRunnerService } from '../services/manasimEvalRunnerService';
 import { manasimEvalExportService } from '../services/manasimEvalExportService';
+import {
+  getGraderVariables,
+  getDiagnoserVariables,
+  validateTemplate,
+  GraderType,
+  DiagnoserType
+} from '../constants/evalVariables';
 
 const router = Router();
+
+// ============================================================================
+// 变量定义相关路由
+// ============================================================================
+
+/**
+ * GET /variables/grader/:type - 获取指定类型 Grader 的可用变量
+ */
+router.get('/variables/grader/:type', (req: Request, res: Response) => {
+  const type = req.params['type'] as GraderType;
+  const validTypes = ['conversation', 'llm_node', 'evaluation'];
+  
+  if (!validTypes.includes(type)) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_TYPE', message: `无效的 Grader 类型: ${type}` }
+    });
+    return;
+  }
+  
+  const variables = getGraderVariables(type);
+  res.json({ success: true, data: variables });
+});
+
+/**
+ * GET /variables/diagnoser/:type - 获取指定类型 Diagnoser 的可用变量
+ */
+router.get('/variables/diagnoser/:type', (req: Request, res: Response) => {
+  const type = req.params['type'] as DiagnoserType;
+  const validTypes = ['conversation', 'analysis', 'outcome', 'scenario'];
+  
+  if (!validTypes.includes(type)) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_TYPE', message: `无效的 Diagnoser 类型: ${type}` }
+    });
+    return;
+  }
+  
+  const variables = getDiagnoserVariables(type);
+  res.json({ success: true, data: variables });
+});
+
+/**
+ * POST /variables/validate - 验证模板中的变量是否有效
+ */
+router.post('/variables/validate', (req: Request, res: Response) => {
+  const { template, type, category } = req.body;
+  
+  if (!template || !type || !category) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'MISSING_PARAMS', message: '缺少必要参数: template, type, category' }
+    });
+    return;
+  }
+  
+  let variables;
+  if (category === 'grader') {
+    variables = getGraderVariables(type as GraderType);
+  } else if (category === 'diagnoser') {
+    variables = getDiagnoserVariables(type as DiagnoserType);
+  } else {
+    res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_CATEGORY', message: `无效的类别: ${category}` }
+    });
+    return;
+  }
+  
+  const result = validateTemplate(template, variables);
+  res.json({ success: true, data: result });
+});
 
 // ============================================================================
 // Grader 相关路由

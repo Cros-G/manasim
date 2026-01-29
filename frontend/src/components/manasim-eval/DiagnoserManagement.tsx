@@ -5,19 +5,26 @@
  * - 展示所有诊断器（按类型分组）
  * - 编辑诊断器的 System Prompt 和 User Message Template
  * - 创建自定义诊断器
+ * - 按诊断器类型显示可用变量（点击插入）
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Card, Table, Button, Space, Tag, Modal, Form, Input, Select, message,
   Tabs, Typography, Tooltip, Popconfirm, Alert, Collapse
 } from 'antd';
 import {
   EditOutlined, PlusOutlined, DeleteOutlined, EyeOutlined,
-  BulbOutlined, FileSearchOutlined, LineChartOutlined, SettingOutlined
+  BulbOutlined, FileSearchOutlined, LineChartOutlined, SettingOutlined,
+  WarningOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { Diagnoser, DiagnoserType } from '../../types/manasimEval';
+import {
+  getDiagnoserVariables,
+  validateTemplate,
+  DiagnoserType as DiagnoserTypeEnum
+} from '../../constants/evalVariables';
 
 const { TextArea } = Input;
 const { Text, Title, Paragraph } = Typography;
@@ -74,6 +81,42 @@ const DiagnoserManagement: React.FC = () => {
   const [viewingDiagnoser, setViewingDiagnoser] = useState<Diagnoser | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [form] = Form.useForm();
+  
+  // 🔥 当前选择的诊断器类型（用于创建时）
+  const [currentDiagnoserType, setCurrentDiagnoserType] = useState<DiagnoserType>('conversation');
+  
+  // 🔥 模板验证状态
+  const [templateValidation, setTemplateValidation] = useState<{
+    valid: boolean;
+    unknownVariables: string[];
+  } | null>(null);
+  
+  // 🔥 引用 TextArea
+  const userMessageRef = useRef<any>(null);
+  
+  // 🔥 获取当前诊断器类型对应的可用变量
+  const currentVariables = useMemo(() => {
+    const type = editingDiagnoser?.diagnoser_type || currentDiagnoserType;
+    return getDiagnoserVariables(type as DiagnoserTypeEnum);
+  }, [editingDiagnoser, currentDiagnoserType]);
+  
+  // 🔥 插入变量到模板
+  const insertVariable = (variable: string) => {
+    const currentValue = form.getFieldValue('user_message_template') || '';
+    form.setFieldsValue({
+      user_message_template: currentValue + variable
+    });
+    // 触发验证
+    handleTemplateChange(currentValue + variable);
+  };
+  
+  // 🔥 实时验证模板
+  const handleTemplateChange = (template: string) => {
+    const type = editingDiagnoser?.diagnoser_type || currentDiagnoserType;
+    const variables = getDiagnoserVariables(type as DiagnoserTypeEnum);
+    const result = validateTemplate(template, variables);
+    setTemplateValidation(result);
+  };
 
   // 加载诊断器列表
   const loadDiagnosers = async () => {
@@ -131,6 +174,35 @@ const DiagnoserManagement: React.FC = () => {
 
   // 保存诊断器
   const handleSave = async (values: any) => {
+    // 🔥 保存前验证模板变量
+    const type = editingDiagnoser?.diagnoser_type || values.diagnoser_type || currentDiagnoserType;
+    const variables = getDiagnoserVariables(type as DiagnoserTypeEnum);
+    const validation = validateTemplate(values.user_message_template || '', variables);
+    
+    if (!validation.valid) {
+      Modal.confirm({
+        title: '⚠️ 模板包含未知变量',
+        content: (
+          <div>
+            <p>以下变量无法被渲染，可能导致诊断失败：</p>
+            <p style={{ color: '#ff4d4f', fontFamily: 'monospace' }}>
+              {validation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
+            </p>
+            <p>是否仍要保存？</p>
+          </div>
+        ),
+        okText: '仍然保存',
+        cancelText: '返回修改',
+        onOk: () => doSave(values),
+      });
+      return;
+    }
+    
+    await doSave(values);
+  };
+
+  // 🔥 实际保存逻辑
+  const doSave = async (values: any) => {
     try {
       const data = {
         name: values.name,
@@ -151,6 +223,7 @@ const DiagnoserManagement: React.FC = () => {
       }
 
       setEditModalVisible(false);
+      setTemplateValidation(null);
       loadDiagnosers();
     } catch (error: any) {
       message.error(error.response?.data?.error?.message || '保存失败');
@@ -359,6 +432,7 @@ const DiagnoserManagement: React.FC = () => {
                 >
                   <Select
                     placeholder="选择诊断器类型"
+                    onChange={(value) => setCurrentDiagnoserType(value as DiagnoserType)}
                     options={DIAGNOSER_TYPES.map(t => ({
                       value: t.value,
                       label: (
@@ -402,12 +476,55 @@ const DiagnoserManagement: React.FC = () => {
             name="user_message_template"
             label="User Message 模板"
             rules={[{ required: true, message: '请输入 User Message 模板' }]}
-            extra="使用 {{变量名}} 格式引用变量"
+            extra={
+              <div style={{ marginTop: 8 }}>
+                {/* 🔥 变量验证警告 */}
+                {templateValidation && !templateValidation.valid && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    icon={<WarningOutlined />}
+                    message={
+                      <span>
+                        未知变量：
+                        <Text code style={{ color: '#ff4d4f' }}>
+                          {templateValidation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
+                        </Text>
+                      </span>
+                    }
+                    style={{ marginBottom: 8 }}
+                  />
+                )}
+                
+                {/* 🔥 根据诊断器类型显示可用变量 */}
+                <Text type="secondary" strong>
+                  可用变量（{editingDiagnoser?.diagnoser_type || currentDiagnoserType}）- 点击插入：
+                </Text>
+                <div style={{ marginTop: 4, maxHeight: 150, overflowY: 'auto' }}>
+                  {currentVariables.map(v => (
+                    <Tooltip key={v.name} title={`${v.desc}${v.example ? ` (示例: ${v.example})` : ''}`}>
+                      <Tag 
+                        color="blue"
+                        style={{ cursor: 'pointer', marginBottom: 4 }}
+                        onClick={() => insertVariable(v.display)}
+                      >
+                        {v.display}
+                      </Tag>
+                    </Tooltip>
+                  ))}
+                </div>
+                <Text type="secondary" style={{ fontSize: 11, marginTop: 4, display: 'block' }}>
+                  💡 只有上述变量会在运行时被替换，其他 {'{{xxx}}'} 会原样保留
+                </Text>
+              </div>
+            }
           >
             <TextArea
+              ref={userMessageRef}
               rows={12}
               style={{ fontFamily: 'monospace', fontSize: 13 }}
               placeholder="包含诊断所需数据的模板..."
+              onChange={(e) => handleTemplateChange(e.target.value)}
             />
           </Form.Item>
 

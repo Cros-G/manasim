@@ -4,38 +4,29 @@
  * 功能：
  * - 预置 Grader 展示
  * - 自定义 Grader 创建/编辑/删除
+ * - 按 Grader 类型显示不同的可用变量
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Card, Button, Table, Modal, Form, Input, message, 
-  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs
+  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs, Alert
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
   CopyOutlined, EyeOutlined, ThunderboltOutlined,
-  DownloadOutlined, UploadOutlined
+  DownloadOutlined, UploadOutlined, WarningOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { ManasimEvalGrader, CreateGraderRequest } from '../../types/manasimEval';
+import { 
+  getGraderVariables, 
+  validateTemplate,
+  GraderType 
+} from '../../constants/evalVariables';
 
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
-
-// 可用变量列表
-const AVAILABLE_VARIABLES = [
-  { name: '{{scenario_title}}', desc: '场景标题' },
-  { name: '{{scenario_background}}', desc: '场景背景' },
-  { name: '{{learner_goal}}', desc: '学员目标' },
-  { name: '{{key_points}}', desc: '考点' },
-  { name: '{{partner_name}}', desc: 'AI 下属姓名' },
-  { name: '{{partner_bio}}', desc: 'AI 下属人设' },
-  { name: '{{first_line}}', desc: 'AI 下属开场白' },
-  { name: '{{dialog_history}}', desc: '完整对话历史' },
-  { name: '{{turn_count}}', desc: '实际对话轮数' },
-  { name: '{{final_tmi_state}}', desc: '最终 TMI 状态' },
-  { name: '{{simulator_name}}', desc: 'Simulator 名称' }
-];
 
 const GraderManagement: React.FC = () => {
   const [graders, setGraders] = useState<ManasimEvalGrader[]>([]);
@@ -82,8 +73,57 @@ const GraderManagement: React.FC = () => {
     }
   };
 
+  // 🔥 获取当前 Grader 类型对应的可用变量
+  const currentVariables = useMemo(() => {
+    const graderType = editingGrader?.grader_type || currentGraderType;
+    return getGraderVariables(graderType as GraderType);
+  }, [editingGrader, currentGraderType]);
+
+  // 🔥 模板验证状态
+  const [templateValidation, setTemplateValidation] = useState<{
+    valid: boolean;
+    unknownVariables: string[];
+  } | null>(null);
+
+  // 🔥 实时验证模板
+  const handleTemplateChange = (template: string) => {
+    const graderType = editingGrader?.grader_type || currentGraderType;
+    const variables = getGraderVariables(graderType as GraderType);
+    const result = validateTemplate(template, variables);
+    setTemplateValidation(result);
+  };
+
   // 创建/更新 Grader
   const handleSubmit = async (values: CreateGraderRequest) => {
+    // 🔥 保存前验证模板变量
+    const graderType = editingGrader?.grader_type || currentGraderType;
+    const variables = getGraderVariables(graderType as GraderType);
+    const validation = validateTemplate(values.prompt_template, variables);
+    
+    if (!validation.valid) {
+      Modal.confirm({
+        title: '⚠️ 模板包含未知变量',
+        content: (
+          <div>
+            <p>以下变量无法被渲染，可能导致评分失败：</p>
+            <p style={{ color: '#ff4d4f', fontFamily: 'monospace' }}>
+              {validation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
+            </p>
+            <p>是否仍要保存？</p>
+          </div>
+        ),
+        okText: '仍然保存',
+        cancelText: '返回修改',
+        onOk: () => doSave(values),
+      });
+      return;
+    }
+    
+    await doSave(values);
+  };
+
+  // 实际保存逻辑
+  const doSave = async (values: CreateGraderRequest) => {
     try {
       if (editingGrader) {
         // 更新时保持原有的 grader_type
@@ -102,6 +142,7 @@ const GraderManagement: React.FC = () => {
       }
       setModalVisible(false);
       setEditingGrader(null);
+      setTemplateValidation(null);
       form.resetFields();
       loadGraders();
     } catch (error) {
@@ -571,25 +612,51 @@ const GraderManagement: React.FC = () => {
             rules={[{ required: true, message: '请输入提示词模板' }]}
             extra={
               <div style={{ marginTop: '8px' }}>
-                <Text type="secondary">可用变量（点击插入）：</Text>
-                <div style={{ marginTop: '4px' }}>
-                  {AVAILABLE_VARIABLES.map(v => (
-                    <Tooltip key={v.name} title={v.desc}>
+                {/* 🔥 变量验证警告 */}
+                {templateValidation && !templateValidation.valid && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    icon={<WarningOutlined />}
+                    message={
+                      <span>
+                        未知变量：
+                        <Text code style={{ color: '#ff4d4f' }}>
+                          {templateValidation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
+                        </Text>
+                      </span>
+                    }
+                    style={{ marginBottom: 8 }}
+                  />
+                )}
+                
+                {/* 🔥 根据 Grader 类型显示可用变量 */}
+                <Text type="secondary" strong>
+                  可用变量（{currentGraderType === 'conversation' ? '对话级' : currentGraderType === 'llm_node' ? '节点级' : '评估级'}）- 点击插入：
+                </Text>
+                <div style={{ marginTop: '4px', maxHeight: '120px', overflowY: 'auto' }}>
+                  {currentVariables.map(v => (
+                    <Tooltip key={v.name} title={`${v.desc}${v.example ? ` (示例: ${v.example})` : ''}`}>
                       <Tag 
+                        color="blue"
                         style={{ cursor: 'pointer', marginBottom: '4px' }}
-                        onClick={() => insertVariable(v.name)}
+                        onClick={() => insertVariable(v.display)}
                       >
-                        {v.name}
+                        {v.display}
                       </Tag>
                     </Tooltip>
                   ))}
                 </div>
+                <Text type="secondary" style={{ fontSize: 11, marginTop: 4, display: 'block' }}>
+                  💡 只有上述变量会在运行时被替换，其他 {'{{xxx}}'} 会原样保留
+                </Text>
               </div>
             }
           >
             <TextArea 
               rows={12} 
               placeholder="输入评分提示词，使用 {{变量名}} 引用变量"
+              onChange={(e) => handleTemplateChange(e.target.value)}
             />
           </Form.Item>
         </Form>
