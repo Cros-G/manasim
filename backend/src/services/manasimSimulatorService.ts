@@ -278,18 +278,21 @@ class ManasimSimulatorService {
   }
 
   /**
-   * 执行一轮 Simulator 对话（流式）
+   * 执行一轮 Simulator 对话
    * 1. Simulator LLM 生成回复
    * 2. 保存 Simulator 消息
-   * 3. AI 下属 LLM 生成回复（流式）
+   * 3. AI 下属 LLM 生成回复（流式或非流式）
    * 4. 保存 AI 下属消息
+   * 
+   * @param useStreaming - 是否使用流式调用（默认 true）。Eval 场景下建议设为 false 以提升性能
    */
   async *runSimulatorTurn(
     conversationId: string,
     simulatorId: string,
     historyInfo: string[] = [],
     overrideModel?: string,
-    promptLanguage?: string
+    promptLanguage?: string,
+    useStreaming: boolean = true  // 🔥 新增：流式/非流式切换，默认流式
   ): AsyncGenerator<{
     type: 'simulator_start' | 'simulator_chunk' | 'simulator_done' | 'assistant_start' | 'chunk' | 'facilitator_done' | 'info_extracted' | 'done' | 'error' | 'intent_classified' | 'llm_call';
     content?: string;
@@ -416,23 +419,63 @@ class ManasimSimulatorService {
       // 6. 保存 Simulator 消息（role = 'simulator'）
       await this.saveSimulatorMessage(conversationId, simulatorReply);
 
-      // 7. 调用 AI 下属（复用现有的流式处理）
+      // 7. 调用 AI 下属
       console.log('📝 [Simulator] 生成 AI 下属回复...');
       yield { type: 'assistant_start' };
 
-      // 使用现有的 V3 流式处理
-      // 注意：skipSaveUserMessage = true，因为消息已由 saveSimulatorMessage 保存
-      const aiStream = manasimConversationService.streamMessageV3(
-        conversationId,
-        simulatorReply,  // Simulator 的回复作为用户输入
-        overrideModel,   // 使用指定的模型（或默认模型）
-        historyInfo,
-        true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
-        promptLanguage   // 提示词语言
-      );
+      if (useStreaming) {
+        // 🔥 流式模式：用于正常对话，实时显示回复
+        console.log('📝 [Simulator] 使用流式调用 AI 下属');
+        const aiStream = manasimConversationService.streamMessageV3(
+          conversationId,
+          simulatorReply,  // Simulator 的回复作为用户输入
+          overrideModel,   // 使用指定的模型（或默认模型）
+          historyInfo,
+          true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
+          promptLanguage   // 提示词语言
+        );
 
-      for await (const event of aiStream) {
-        yield event;
+        for await (const event of aiStream) {
+          yield event;
+        }
+      } else {
+        // 🔥 非流式模式：用于 Eval 场景，性能更好
+        console.log('📝 [Simulator] 使用非流式调用 AI 下属 (Eval 优化)');
+        const result = await manasimConversationService.processMessageV3NumericNonStreaming(
+          conversationId,
+          simulatorReply,  // Simulator 的回复作为用户输入
+          overrideModel,   // 使用指定的模型（或默认模型）
+          historyInfo,
+          true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
+          promptLanguage   // 提示词语言
+        );
+
+        if (!result.success) {
+          throw new Error(result.error || '非流式调用失败');
+        }
+
+        // 模拟流式事件输出（保持接口一致）
+        if (result.facilitator_output) {
+          yield {
+            type: 'facilitator_done' as const,
+            facilitator_output: result.facilitator_output,
+            updated_tmi_state: result.updated_tmi_state,
+            new_info: result.new_info || []  // 确保不是 undefined
+          };
+        }
+
+        // 输出完整内容（非流式，所以一次性输出）
+        if (result.content) {
+          yield { type: 'chunk' as const, content: result.content };
+        }
+
+        // 完成事件
+        yield {
+          type: 'done' as const,
+          facilitator_output: result.facilitator_output,
+          updated_tmi_state: result.updated_tmi_state,
+          model_used: result.model_used || ''  // 确保不是 undefined
+        };
       }
 
       console.log('🎉 [Simulator] 一轮对话完成');
