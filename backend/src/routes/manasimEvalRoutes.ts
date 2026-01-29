@@ -96,7 +96,8 @@ router.get('/graders/:id', async (req: Request, res: Response, next: NextFunctio
  */
 router.post('/graders', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { name, description, prompt_template } = req.body;
+    // 🔥 修复：添加 grader_type 和 applicable_node_types 参数
+    const { name, description, prompt_template, grader_type, applicable_node_types } = req.body;
     
     // 验证必填字段
     if (!name || !prompt_template) {
@@ -110,7 +111,9 @@ router.post('/graders', async (req: Request, res: Response, next: NextFunction) 
     const grader = await manasimEvalGraderService.createGrader({
       name,
       description,
-      prompt_template
+      prompt_template,
+      grader_type,           // 🔥 传递 grader_type
+      applicable_node_types  // 🔥 传递 applicable_node_types
     });
     res.status(201).json({ success: true, data: grader });
   } catch (error) {
@@ -132,7 +135,8 @@ router.put('/graders/:id', async (req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    const { name, description, prompt_template, is_active } = req.body;
+    // 🔥 修复：添加 grader_type 和 applicable_node_types 参数
+    const { name, description, prompt_template, is_active, grader_type, applicable_node_types } = req.body;
     
     // 检查 Grader 是否存在
     const existing = await manasimEvalGraderService.getGraderById(id);
@@ -148,7 +152,9 @@ router.put('/graders/:id', async (req: Request, res: Response, next: NextFunctio
       name,
       description,
       prompt_template,
-      is_active
+      is_active,
+      grader_type,           // 🔥 传递 grader_type
+      applicable_node_types  // 🔥 传递 applicable_node_types
     });
 
     const updated = await manasimEvalGraderService.getGraderById(id);
