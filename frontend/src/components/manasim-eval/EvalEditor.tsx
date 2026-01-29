@@ -398,8 +398,20 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
   // 🔥 保存节点级 Grader 配置（扩展 1）
   const handleSaveNodeGraders = async () => {
     if (!currentTaskId) return;
+    
+    // 🔥 过滤掉未完成的配置（grader_id 或 node_type 为空）
+    const validNodeGraders = currentNodeGraders.filter(
+      ng => ng.grader_id && ng.grader_id.trim() !== '' && ng.node_type && ng.node_type.trim() !== ''
+    );
+    
+    // 检查是否有未完成的配置被过滤掉
+    if (validNodeGraders.length < currentNodeGraders.length) {
+      const filtered = currentNodeGraders.length - validNodeGraders.length;
+      message.warning(`已过滤 ${filtered} 条未完成的配置（需要同时选择节点类型和 Grader）`);
+    }
+    
     try {
-      await manasimEvalApi.tasks.setNodeGraders(currentTaskId, currentNodeGraders);
+      await manasimEvalApi.tasks.setNodeGraders(currentTaskId, validNodeGraders);
       message.success('节点级 Grader 保存成功');
       setNodeGraderModalVisible(false);
       loadData();

@@ -654,9 +654,14 @@ class ManasimEvalDefinitionService {
     // 删除现有关联
     await db.run('DELETE FROM manasim_eval_task_node_graders WHERE task_id = ?', [taskId]);
 
+    // 🔥 过滤掉无效的配置（grader_id 或 node_type 为空）
+    const validNodeGraders = nodeGraders.filter(
+      ng => ng.grader_id && ng.grader_id.trim() !== '' && ng.node_type && ng.node_type.trim() !== ''
+    );
+
     // 添加新关联
     const now = new Date().toISOString();
-    for (const ng of nodeGraders) {
+    for (const ng of validNodeGraders) {
       const id = uuidv4();
       await db.run(
         `INSERT INTO manasim_eval_task_node_graders 
