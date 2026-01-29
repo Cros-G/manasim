@@ -816,12 +816,22 @@ router.get('/runs/:id', async (req: Request, res: Response, next: NextFunction) 
     // 获取所有 Trial
     const trials = await manasimEvalRunnerService.getTrialsByRunId(id);
 
-    // 为每个 Trial 获取评分（包括对话级和节点级）
+    // 为每个 Trial 获取评分（包括对话级和节点级）+ 业务过程 LLM 调用汇总
     const trialsWithGrades = await Promise.all(
       trials.map(async (trial) => {
         const grades = await manasimEvalRunnerService.getGradesByTrialId(trial.id);
         const nodeGrades = await manasimEvalRunnerService.getNodeGradesByTrialId(trial.id);
-        return { ...trial, grades, node_grades: nodeGrades };
+        
+        // 🔥 获取业务过程的 LLM 调用汇总（不包括 Grader 调用）
+        const llmCalls = await manasimEvalRunnerService.getLLMCallsByTrialId(trial.id);
+        const llmCallsSummary = {
+          totalCalls: llmCalls.length,
+          totalPromptTokens: llmCalls.reduce((sum: number, c: any) => sum + (c.prompt_tokens || 0), 0),
+          totalCompletionTokens: llmCalls.reduce((sum: number, c: any) => sum + (c.completion_tokens || 0), 0),
+          totalDurationMs: llmCalls.reduce((sum: number, c: any) => sum + (c.duration_ms || 0), 0),
+        };
+        
+        return { ...trial, grades, node_grades: nodeGrades, llm_calls_summary: llmCallsSummary };
       })
     );
 

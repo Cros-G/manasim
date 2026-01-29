@@ -108,58 +108,28 @@ const calculateKeyMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
 };
 
 /**
- * 计算 LLM 成本指标
- * - 基于 Grader 调用的 tokens 和耗时
- * - 按节点类型汇总
+ * 计算业务过程 LLM 成本指标
+ * - 基于对话节点（Simulator、AI 下属、Intent Classifier 等）的调用
+ * - 不包括 Grader 评估调用
  */
-const calculateLLMCostMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
+const calculateBusinessLLMCostMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
   let totalCalls = 0;
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
   let totalDurationMs = 0;
-  
-  // 按 Grader 汇总
-  const graderStats = new Map<string, { 
-    calls: number; 
-    promptTokens: number; 
-    completionTokens: number; 
-    durationMs: number;
-  }>();
 
   for (const trial of trials) {
-    for (const grade of trial.grades) {
-      // 只统计已完成的评分
-      if (grade.status !== 'completed') continue;
-      
-      totalCalls++;
-      totalPromptTokens += grade.prompt_tokens || 0;
-      totalCompletionTokens += grade.completion_tokens || 0;
-      totalDurationMs += grade.duration_ms || 0;
-      
-      // 按 Grader 汇总
-      const graderName = grade.grader_name_snapshot || '未知';
-      if (!graderStats.has(graderName)) {
-        graderStats.set(graderName, { calls: 0, promptTokens: 0, completionTokens: 0, durationMs: 0 });
-      }
-      const stats = graderStats.get(graderName)!;
-      stats.calls++;
-      stats.promptTokens += grade.prompt_tokens || 0;
-      stats.completionTokens += grade.completion_tokens || 0;
-      stats.durationMs += grade.duration_ms || 0;
+    // 使用后端返回的业务过程 LLM 调用汇总
+    if (trial.llm_calls_summary) {
+      totalCalls += trial.llm_calls_summary.totalCalls;
+      totalPromptTokens += trial.llm_calls_summary.totalPromptTokens;
+      totalCompletionTokens += trial.llm_calls_summary.totalCompletionTokens;
+      totalDurationMs += trial.llm_calls_summary.totalDurationMs;
     }
   }
 
   const totalTokens = totalPromptTokens + totalCompletionTokens;
   const avgDurationMs = totalCalls > 0 ? Math.round(totalDurationMs / totalCalls) : 0;
-
-  // 转换为数组并排序（按总 tokens 降序）
-  const graderBreakdown = Array.from(graderStats.entries())
-    .map(([name, stats]) => ({
-      name,
-      ...stats,
-      totalTokens: stats.promptTokens + stats.completionTokens
-    }))
-    .sort((a, b) => b.totalTokens - a.totalTokens);
 
   return {
     totalCalls,
@@ -168,8 +138,7 @@ const calculateLLMCostMetrics = (trials: ManasimEvalTrialWithGrades[]) => {
     totalTokens,
     totalDurationMs,
     avgDurationMs,
-    totalDurationSec: Math.round(totalDurationMs / 1000 * 10) / 10,
-    graderBreakdown
+    totalDurationSec: Math.round(totalDurationMs / 1000 * 10) / 10
   };
 };
 
@@ -527,19 +496,10 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
       const scores: Record<string, number | null> = {};
       graderList.forEach(g => { scores[g] = null; });
       
-      // 汇总该 Trial 的 LLM 成本（从 grades 中）
-      let trialPromptTokens = 0;
-      let trialCompletionTokens = 0;
-      let trialDurationMs = 0;
-      
       trial.grades.forEach(grade => {
         if (grade.grader_name_snapshot) {
           scores[grade.grader_name_snapshot] = grade.score;
         }
-        // 汇总 tokens 和耗时
-        trialPromptTokens += grade.prompt_tokens || 0;
-        trialCompletionTokens += grade.completion_tokens || 0;
-        trialDurationMs += grade.duration_ms || 0;
       });
       
       // 计算该 Trial 的平均分
@@ -548,6 +508,9 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
         ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
         : null;
       
+      // 🔥 使用业务过程 LLM 调用汇总（来自后端）
+      const llmSummary = trial.llm_calls_summary;
+      
       return {
         key: trial.id,
         trialId: trial.id,
@@ -555,11 +518,12 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
         status: trial.status,
         currentTurn: trial.current_turn,
         maxTurns: trial.max_turns,
-        // 🔥 LLM 成本汇总
-        promptTokens: trialPromptTokens,
-        completionTokens: trialCompletionTokens,
-        totalTokens: trialPromptTokens + trialCompletionTokens,
-        durationMs: trialDurationMs,
+        // 🔥 业务过程 LLM 成本
+        promptTokens: llmSummary?.totalPromptTokens || 0,
+        completionTokens: llmSummary?.totalCompletionTokens || 0,
+        totalTokens: (llmSummary?.totalPromptTokens || 0) + (llmSummary?.totalCompletionTokens || 0),
+        durationMs: llmSummary?.totalDurationMs || 0,
+        llmCalls: llmSummary?.totalCalls || 0,
         ...scores,
         average: avg
       };
@@ -810,7 +774,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   
   // 🎯 新版关键指标和重灾区数据
   const keyMetrics = useMemo(() => calculateKeyMetrics(run.trials), [run.trials]);
-  const llmCostMetrics = useMemo(() => calculateLLMCostMetrics(run.trials), [run.trials]);
+  const llmCostMetrics = useMemo(() => calculateBusinessLLMCostMetrics(run.trials), [run.trials]);
   const scenarioSimRanking = useMemo(() => calculateScenarioSimRanking(run.trials), [run.trials]);
   const dialogueGraderRanking = useMemo(() => calculateDialogueGraderRanking(run.trials), [run.trials]);
   const nodeGraderRanking = useMemo(() => calculateNodeGraderRanking(run.trials), [run.trials]);
@@ -1105,17 +1069,17 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
         </Text>
       )
     },
-    // 🔥 LLM 成本列
+    // 🔥 业务过程 LLM 成本列
     {
-      title: <Tooltip title="Grader 调用的总 Tokens（输入/输出）">Tokens</Tooltip>,
+      title: <Tooltip title="业务节点调用 Tokens（Simulator、AI下属等）">Tokens</Tooltip>,
       key: 'tokens',
       width: 90,
       render: (_: any, record: any) => {
-        const { totalTokens, promptTokens, completionTokens, status } = record;
+        const { totalTokens, promptTokens, completionTokens, llmCalls, status } = record;
         if (status === 'pending' || status === 'running') return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
         if (!totalTokens) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
         return (
-          <Tooltip title={`输入: ${promptTokens?.toLocaleString() || 0} / 输出: ${completionTokens?.toLocaleString() || 0}`}>
+          <Tooltip title={`${llmCalls || '-'}次调用 | 输入: ${promptTokens?.toLocaleString() || 0} / 输出: ${completionTokens?.toLocaleString() || 0}`}>
             <Text type="secondary" style={{ fontSize: 10 }}>
               {totalTokens > 1000 ? `${(totalTokens / 1000).toFixed(1)}k` : totalTokens}
             </Text>
@@ -1124,7 +1088,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       }
     },
     {
-      title: <Tooltip title="Grader 调用的总耗时">耗时</Tooltip>,
+      title: <Tooltip title="业务节点调用总耗时">耗时</Tooltip>,
       key: 'duration',
       width: 70,
       render: (_: any, record: any) => {
@@ -1132,7 +1096,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
         if (status === 'pending' || status === 'running') return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
         if (!durationMs) return <Text type="secondary" style={{ fontSize: 10 }}>-</Text>;
         const sec = durationMs / 1000;
-        const color = sec > 30 ? '#ff4d4f' : sec > 15 ? '#faad14' : '#666';
+        const color = sec > 60 ? '#ff4d4f' : sec > 30 ? '#faad14' : '#666';
         return (
           <Text style={{ fontSize: 10, color }}>
             {sec.toFixed(1)}s
@@ -1265,12 +1229,17 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
           </Col>
         </Row>
         
-        {/* 🔥 LLM 成本指标 */}
+        {/* 🔥 业务过程 LLM 成本指标（对话节点调用） */}
         <Divider style={{ margin: '16px 0' }} />
+        <div style={{ marginBottom: 8 }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            💡 业务过程成本（Simulator、AI下属、意图分类器等对话节点的 LLM 调用，不含 Grader 评估）
+          </Text>
+        </div>
         <Row gutter={24}>
           <Col span={6}>
             <Statistic
-              title={<Text strong style={{ fontSize: 14 }}>⚡ Grader 调用次数</Text>}
+              title={<Text strong style={{ fontSize: 14 }}>⚡ 节点调用次数</Text>}
               value={llmCostMetrics.totalCalls}
               suffix="次"
               valueStyle={{ fontSize: 24 }}
@@ -1310,7 +1279,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
           </Col>
           <Col span={6}>
             <Statistic
-              title={<Text strong style={{ fontSize: 14 }}>⚡ 平均耗时/调用</Text>}
+              title={<Text strong style={{ fontSize: 14 }}>⚡ 平均耗时/节点</Text>}
               value={llmCostMetrics.avgDurationMs}
               suffix="ms"
               valueStyle={{ 
@@ -1320,77 +1289,6 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
             />
           </Col>
         </Row>
-        
-        {/* Grader 成本明细（可折叠） */}
-        {llmCostMetrics.graderBreakdown.length > 0 && (
-          <Collapse ghost style={{ marginTop: 12 }}>
-            <Collapse.Panel 
-              header={
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  📈 按 Grader 展开明细 ({llmCostMetrics.graderBreakdown.length} 个 Grader)
-                </Text>
-              } 
-              key="grader-breakdown"
-            >
-              <Table
-                dataSource={llmCostMetrics.graderBreakdown}
-                rowKey="name"
-                size="small"
-                pagination={false}
-                columns={[
-                  { 
-                    title: 'Grader', 
-                    dataIndex: 'name', 
-                    key: 'name',
-                    render: (name: string) => <Text style={{ fontSize: 12 }}>{name}</Text>
-                  },
-                  { 
-                    title: '调用次数', 
-                    dataIndex: 'calls', 
-                    key: 'calls',
-                    width: 80,
-                    align: 'right' as const,
-                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v}</Text>
-                  },
-                  { 
-                    title: '输入 Tokens', 
-                    dataIndex: 'promptTokens', 
-                    key: 'promptTokens',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
-                  },
-                  { 
-                    title: '输出 Tokens', 
-                    dataIndex: 'completionTokens', 
-                    key: 'completionTokens',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
-                  },
-                  { 
-                    title: '总 Tokens', 
-                    dataIndex: 'totalTokens', 
-                    key: 'totalTokens',
-                    width: 100,
-                    align: 'right' as const,
-                    sorter: (a: any, b: any) => a.totalTokens - b.totalTokens,
-                    defaultSortOrder: 'descend' as const,
-                    render: (v: number) => <Text strong style={{ fontSize: 12 }}>{v.toLocaleString()}</Text>
-                  },
-                  { 
-                    title: '总耗时', 
-                    dataIndex: 'durationMs', 
-                    key: 'durationMs',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (v: number) => <Text type="secondary" style={{ fontSize: 12 }}>{(v / 1000).toFixed(1)}s</Text>
-                  },
-                ]}
-              />
-            </Collapse.Panel>
-          </Collapse>
-        )}
       </Card>
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}

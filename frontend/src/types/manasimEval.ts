@@ -222,6 +222,13 @@ export interface ManasimEvalTrialWithGrades extends ManasimEvalTrial {
   max_turns?: number;
   current_turn?: number;
   grading_status?: 'grading' | 'done' | null;
+  // 🔥 业务过程 LLM 调用汇总
+  llm_calls_summary?: {
+    totalCalls: number;
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+    totalDurationMs: number;
+  };
 }
 
 // TMI 状态（数值式）
