@@ -852,6 +852,23 @@ else
 fi
 
 # ============================================================================
+# 117. 添加智能诊断器模型设置
+# ============================================================================
+echo ""
+echo "📝 117. 添加智能诊断器模型设置..."
+
+has_diagnoser_model=$(sqlite3 chatbot.db "PRAGMA table_info(system_settings);" 2>/dev/null | grep -c "eval_diagnoser_model")
+has_diagnoser_model=${has_diagnoser_model:-0}
+if [ "$has_diagnoser_model" -eq 0 ]; then
+    echo "   添加 eval_diagnoser_model 字段..."
+    sqlite3 chatbot.db "ALTER TABLE system_settings ADD COLUMN eval_diagnoser_model TEXT DEFAULT 'gpt-4o';" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "UPDATE system_settings SET eval_diagnoser_model = 'gpt-4o' WHERE eval_diagnoser_model IS NULL;" 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 字段已存在"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
