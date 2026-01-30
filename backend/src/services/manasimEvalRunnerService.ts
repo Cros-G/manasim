@@ -740,28 +740,81 @@ class ManasimEvalRunnerService {
 
     console.log(`[EvalRunner] 开始节点级评分，共 ${nodeGraders.length} 个 Grader 配置`);
 
-    // 🔥 获取场景信息（用于填充节点级 Grader 的上下文变量）
+    // 🔥 获取完整场景和人设信息（用于节点级 Grader）
     const trial = await db.get<{ conversation_id: string }>(
       `SELECT conversation_id FROM manasim_eval_trials WHERE id = ?`,
       [trialId]
     );
-    let scenarioInfo = { scenario_title: '', scenario_background: '', dialog_history: '' };
+    
+    // 默认空值
+    let scenarioInfo: {
+      scenario_title: string;
+      scenario_background: string;
+      background_thirdperson: string;
+      learner_goal: string;
+      key_points: string;
+      dialog_history: string;
+      // Partner 信息
+      partner_name: string;
+      partner_bio: string;
+      bio: string;
+      first_line: string;
+      hidden_info: string;
+      name: string;
+      age: string;
+      position: string;
+      career_length: string;
+      tenure: string;
+    } = {
+      scenario_title: '',
+      scenario_background: '',
+      background_thirdperson: '',
+      learner_goal: '',
+      key_points: '',
+      dialog_history: '',
+      partner_name: '',
+      partner_bio: '',
+      bio: '',
+      first_line: '',
+      hidden_info: '',
+      name: '',
+      age: '',
+      position: '',
+      career_length: '',
+      tenure: ''
+    };
     
     if (trial?.conversation_id) {
       try {
         const { conversation, messages } = await manasimConversationService.getConversation(trial.conversation_id);
-        const { scenario } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+        const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
         
-        scenarioInfo = {
-          scenario_title: scenario?.task_title || '未知场景',
-          scenario_background: scenario?.background || '',
-          dialog_history: messages
-            .map(m => {
-              const role = m.role === 'assistant' ? '下属' : '领导';
-              return `${role}: ${m.content}`;
-            })
-            .join('\n')
-        };
+        // 场景信息
+        scenarioInfo.scenario_title = scenario?.task_title || '未知场景';
+        scenarioInfo.scenario_background = scenario?.background || '';
+        scenarioInfo.background_thirdperson = scenario?.background_thirdperson || '';
+        scenarioInfo.learner_goal = scenario?.learner_goal || '';
+        scenarioInfo.key_points = scenario?.key_points || '';
+        scenarioInfo.dialog_history = messages
+          .map(m => {
+            const role = m.role === 'assistant' ? '下属' : '领导';
+            return `${role}: ${m.content}`;
+          })
+          .join('\n');
+        
+        // Partner 信息
+        if (partner) {
+          scenarioInfo.partner_name = partner.name || '';
+          scenarioInfo.partner_bio = partner.bio || '';
+          scenarioInfo.bio = partner.bio || '';
+          scenarioInfo.first_line = partner.first_line || '';
+          scenarioInfo.hidden_info = partner.hidden_info || '';
+          scenarioInfo.name = partner.name || '';
+          scenarioInfo.age = partner.age ? String(partner.age) : '';
+          scenarioInfo.position = partner.position || '';
+          scenarioInfo.career_length = partner.career_length || '';
+          scenarioInfo.tenure = partner.tenure || '';
+        }
       } catch (e) {
         console.warn(`[EvalRunner] 获取节点级 Grader 上下文信息失败:`, e);
       }
@@ -822,12 +875,25 @@ class ManasimEvalRunnerService {
     },
     grader: ManasimEvalGrader,
     model: string,
-    // 🔥 新增：场景上下文信息
+    // 🔥 完整场景和人设上下文
     scenarioContext: {
       scenario_title: string;
       scenario_background: string;
+      background_thirdperson: string;
+      learner_goal: string;
+      key_points: string;
       dialog_history: string;
-    } = { scenario_title: '', scenario_background: '', dialog_history: '' }
+      partner_name: string;
+      partner_bio: string;
+      bio: string;
+      first_line: string;
+      hidden_info: string;
+      name: string;
+      age: string;
+      position: string;
+      career_length: string;
+      tenure: string;
+    }
   ): Promise<void> {
     const gradeId = uuidv4();
     const now = new Date().toISOString();
@@ -841,22 +907,37 @@ class ManasimEvalRunnerService {
         [gradeId, trialId, llmCall.id, grader.id, grader.name, llmCall.node_type, llmCall.turn_number, now]
       );
 
-      // 🔥 准备节点级变量（现在包含真实的场景上下文）
-      // 同时传递两种变量名以兼容不同写法的模板
+      // 🔥 准备节点级变量（包含完整场景和人设信息）
       const variables: NodeGraderVariables = {
+        // 节点信息
         node_type: llmCall.node_type,
         turn_number: llmCall.turn_number,
-        // 同时支持 llm_system_prompt 和 system_prompt
+        // LLM 输入输出（支持两种写法）
         llm_system_prompt: llmCall.system_prompt,
-        system_prompt: llmCall.system_prompt,  // 🔥 别名，兼容旧模板
-        // 同时支持 llm_user_message 和 user_message
+        system_prompt: llmCall.system_prompt,
         llm_user_message: llmCall.user_message,
-        user_message: llmCall.user_message,    // 🔥 别名，兼容旧模板
+        user_message: llmCall.user_message,
         llm_output: llmCall.llm_output,
+        // 对话上下文
         dialog_history: scenarioContext.dialog_history,
         current_user_message: llmCall.user_message,
+        // 🔥 完整场景信息
         scenario_title: scenarioContext.scenario_title,
-        scenario_background: scenarioContext.scenario_background
+        scenario_background: scenarioContext.scenario_background,
+        background_thirdperson: scenarioContext.background_thirdperson,
+        learner_goal: scenarioContext.learner_goal,
+        key_points: scenarioContext.key_points,
+        // 🔥 完整角色信息
+        partner_name: scenarioContext.partner_name,
+        partner_bio: scenarioContext.partner_bio,
+        bio: scenarioContext.bio,
+        first_line: scenarioContext.first_line,
+        hidden_info: scenarioContext.hidden_info,
+        name: scenarioContext.name,
+        age: scenarioContext.age,
+        position: scenarioContext.position,
+        career_length: scenarioContext.career_length,
+        tenure: scenarioContext.tenure
       };
 
       // 渲染模板

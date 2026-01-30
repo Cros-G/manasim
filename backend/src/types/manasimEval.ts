@@ -713,17 +713,32 @@ export interface NodeGraderVariables {
   
   // LLM 输入输出（核心，支持两种写法）
   llm_system_prompt: string;
-  system_prompt: string;      // 🔥 别名，兼容旧模板
+  system_prompt: string;      // 别名，兼容旧模板
   llm_user_message: string;
-  user_message: string;       // 🔥 别名，兼容旧模板
+  user_message: string;       // 别名，兼容旧模板
   llm_output: string;
   
-  // 上下文
+  // 对话上下文
   dialog_history: string;
   current_user_message: string;
   
-  // 场景信息
+  // 🔥 场景信息（完整）
   scenario_title: string;
   scenario_background: string;
+  background_thirdperson: string;
+  learner_goal: string;
+  key_points: string;
+  
+  // 🔥 角色信息（完整）
+  partner_name: string;
+  partner_bio: string;
+  bio: string;                // 别名
+  first_line: string;
+  hidden_info: string;
+  name: string;
+  age: string;
+  position: string;
+  career_length: string;
+  tenure: string;
 }
 

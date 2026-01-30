@@ -93,12 +93,35 @@ export const NODE_GRADER_VARIABLES: VariableGroup[] = [
     ]
   },
   {
-    category: '上下文信息',
+    category: '对话上下文',
     variables: [
       { name: 'dialog_history', label: '截至当前的对话历史', source: 'scenarioContext.dialog_history' },
       { name: 'current_user_message', label: '当前用户消息', source: 'llmCall.user_message' },
-      { name: 'scenario_title', label: '场景标题', source: 'scenarioContext.scenario_title' },
-      { name: 'scenario_background', label: '场景背景', source: 'scenarioContext.scenario_background' },
+    ]
+  },
+  {
+    category: '场景信息',
+    variables: [
+      { name: 'scenario_title', label: '场景标题', source: 'scenario.task_title' },
+      { name: 'scenario_background', label: '场景背景（给学员）', source: 'scenario.background' },
+      { name: 'background_thirdperson', label: '场景背景（给AI）', source: 'scenario.background_thirdperson' },
+      { name: 'learner_goal', label: '学员目标', source: 'scenario.learner_goal' },
+      { name: 'key_points', label: '考点', source: 'scenario.key_points' },
+    ]
+  },
+  {
+    category: '角色信息',
+    variables: [
+      { name: 'partner_name', label: 'AI 下属姓名', source: 'partner.name' },
+      { name: 'partner_bio', label: 'AI 下属人设', source: 'partner.bio' },
+      { name: 'bio', label: 'AI 下属人设（别名）', source: '与 partner_bio 相同' },
+      { name: 'first_line', label: '开场白', source: 'partner.first_line' },
+      { name: 'hidden_info', label: '隐藏信息', source: 'partner.hidden_info' },
+      { name: 'name', label: '角色姓名', source: 'partner.name' },
+      { name: 'age', label: '角色年龄', source: 'partner.age' },
+      { name: 'position', label: '角色职位', source: 'partner.position' },
+      { name: 'career_length', label: '从业年限', source: 'partner.career_length' },
+      { name: 'tenure', label: '任期', source: 'partner.tenure' },
     ]
   }
 ];

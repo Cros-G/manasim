@@ -90,12 +90,35 @@ export const NODE_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
     ]
   },
   {
-    category: '上下文信息',
+    category: '对话上下文',
     variables: [
       { name: 'dialog_history', label: '截至当前的对话历史' },
       { name: 'current_user_message', label: '当前用户消息' },
+    ]
+  },
+  {
+    category: '场景信息',
+    variables: [
       { name: 'scenario_title', label: '场景标题' },
-      { name: 'scenario_background', label: '场景背景' },
+      { name: 'scenario_background', label: '场景背景（给学员）' },
+      { name: 'background_thirdperson', label: '场景背景（给AI）' },
+      { name: 'learner_goal', label: '学员目标' },
+      { name: 'key_points', label: '考点' },
+    ]
+  },
+  {
+    category: '角色信息',
+    variables: [
+      { name: 'partner_name', label: 'AI 下属姓名' },
+      { name: 'partner_bio', label: 'AI 下属人设' },
+      { name: 'bio', label: 'AI 下属人设（别名）' },
+      { name: 'first_line', label: '开场白' },
+      { name: 'hidden_info', label: '隐藏信息' },
+      { name: 'name', label: '角色姓名' },
+      { name: 'age', label: '角色年龄' },
+      { name: 'position', label: '角色职位' },
+      { name: 'career_length', label: '从业年限' },
+      { name: 'tenure', label: '任期' },
     ]
   }
 ];
