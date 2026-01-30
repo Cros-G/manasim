@@ -2382,6 +2382,59 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                             <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
                                               {grade.reason || '无评分理由'}
                                             </div>
+                                            {/* 🔥 显示 Grader 调用 LLM 的原始输入输出 */}
+                                            {(grade.grader_prompt || grade.grader_output) && (
+                                              <Collapse 
+                                                size="small" 
+                                                style={{ marginTop: '8px' }}
+                                                items={[
+                                                  {
+                                                    key: 'grader_io',
+                                                    label: <span style={{ fontSize: '11px' }}>📋 Grader LLM 调用详情</span>,
+                                                    children: (
+                                                      <div style={{ fontSize: '11px' }}>
+                                                        {grade.grader_prompt && (
+                                                          <>
+                                                            <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#1890ff' }}>Grader Prompt:</div>
+                                                            <pre style={{ 
+                                                              background: '#f5f5f5', 
+                                                              padding: '6px', 
+                                                              borderRadius: '4px',
+                                                              maxHeight: '150px',
+                                                              overflow: 'auto',
+                                                              whiteSpace: 'pre-wrap',
+                                                              wordBreak: 'break-word',
+                                                              fontSize: '10px',
+                                                              margin: '0 0 8px 0'
+                                                            }}>
+                                                              {grade.grader_prompt}
+                                                            </pre>
+                                                          </>
+                                                        )}
+                                                        {grade.grader_output && (
+                                                          <>
+                                                            <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#52c41a' }}>Grader Output:</div>
+                                                            <pre style={{ 
+                                                              background: '#f6ffed', 
+                                                              padding: '6px', 
+                                                              borderRadius: '4px',
+                                                              maxHeight: '100px',
+                                                              overflow: 'auto',
+                                                              whiteSpace: 'pre-wrap',
+                                                              wordBreak: 'break-word',
+                                                              fontSize: '10px',
+                                                              margin: 0
+                                                            }}>
+                                                              {grade.grader_output}
+                                                            </pre>
+                                                          </>
+                                                        )}
+                                                      </div>
+                                                    )
+                                                  }
+                                                ]}
+                                              />
+                                            )}
                                           </div>
                                         ))}
                                       </>

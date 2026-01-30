@@ -961,11 +961,12 @@ class ManasimEvalRunnerService {
       // 解析输出
       const output = this.parseGraderOutput(rawOutput);
 
-      // 更新评分记录
+      // 更新评分记录（包含 Grader 的 LLM 输入输出）
       await db.run(
         `UPDATE manasim_eval_trial_node_grades 
          SET status = 'completed', score = ?, reason = ?, model_used = ?,
-             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?
+             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?,
+             grader_prompt = ?, grader_output = ?
          WHERE id = ?`,
         [
           output.score,
@@ -974,6 +975,8 @@ class ManasimEvalRunnerService {
           completion.usage?.prompt_tokens || 0,
           completion.usage?.completion_tokens || 0,
           durationMs,
+          prompt,       // 🔥 保存 Grader 发送给 LLM 的完整 prompt
+          rawOutput,    // 🔥 保存 LLM 返回的原始输出
           gradeId
         ]
       );
