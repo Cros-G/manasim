@@ -16,7 +16,8 @@ import {
   HistoryOutlined,
   MedicineBoxOutlined,
   RobotOutlined,
-  SettingOutlined
+  SettingOutlined,
+  DashboardOutlined
 } from '@ant-design/icons';
 import EvalManagement from '../components/manasim-eval/EvalManagement';
 import GraderManagement from '../components/manasim-eval/GraderManagement';
@@ -31,6 +32,7 @@ const ManasimEvaluationPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState('evals');
 
   const tabItems = [
+    // ========== 配置管理 ==========
     {
       key: 'evals',
       label: (
@@ -62,16 +64,6 @@ const ManasimEvaluationPage: React.FC = () => {
       children: <SimulatorManagement />
     },
     {
-      key: 'history',
-      label: (
-        <span>
-          <HistoryOutlined />
-          执行历史
-        </span>
-      ),
-      children: <RunHistory />
-    },
-    {
       key: 'diagnosers',
       label: (
         <span>
@@ -81,12 +73,23 @@ const ManasimEvaluationPage: React.FC = () => {
       ),
       children: <DiagnoserManagement />
     },
+    // ========== 运行监控 ==========
+    {
+      key: 'history',
+      label: (
+        <span style={{ borderLeft: '2px solid #1890ff', paddingLeft: 8, marginLeft: 8 }}>
+          <DashboardOutlined style={{ color: '#1890ff' }} />
+          <span style={{ marginLeft: 4 }}>执行历史</span>
+        </span>
+      ),
+      children: <RunHistory />
+    },
     {
       key: 'settings',
       label: (
         <span>
-          <SettingOutlined />
-          设置
+          <SettingOutlined style={{ color: '#1890ff' }} />
+          <span style={{ marginLeft: 4 }}>设置</span>
         </span>
       ),
       children: <EvalSettings />
