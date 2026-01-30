@@ -911,23 +911,25 @@ class ManasimEvalRunnerService {
 
       // 🔥 根据 turn_number 动态计算对话历史和当前轮消息
       // 
-      // 【重要】Eval 场景中的对话结构：
-      // - assistant = AI 下属（被评估对象，先说话）
-      // - simulator = 领导（由 Simulator 扮演学员/领导，后回复）
+      // 【重要】Eval 场景中的实际消息结构（有开场白！）：
       // 
-      // 对话顺序：
-      // Turn 1: [assistant(0), simulator(1)]  → AI下属开场白 + 领导回复
-      // Turn 2: [assistant(2), simulator(3)]  → AI下属回复 + 领导回复
-      // Turn 3: [assistant(4), simulator(5)]  → ...
+      // 索引 0: assistant (开场白，不属于任何 Turn)
+      // 索引 1: simulator (Turn 1 领导发言)
+      // 索引 2: assistant (Turn 1 AI 下属回复) ← Turn 1 的核心评估内容
+      // 索引 3: simulator (Turn 2 领导发言)
+      // 索引 4: assistant (Turn 2 AI 下属回复) ← Turn 2 的核心评估内容
+      // ...
       //
-      // 当前轮的 AI 下属消息索引 = (turn_number - 1) * 2
-      // 当前轮的领导消息索引 = (turn_number - 1) * 2 + 1
-      const currentTurnAssistantIdx = (llmCall.turn_number - 1) * 2;
-      const currentTurnLeaderIdx = currentTurnAssistantIdx + 1;
+      // 规律（考虑开场白偏移）：
+      // - Turn N 的领导发言索引 = 2*N - 1
+      // - Turn N 的 AI 下属回复索引 = 2*N
+      //
+      const turnNumber = llmCall.turn_number;
+      const currentTurnLeaderIdx = 2 * turnNumber - 1;      // Turn 1 → 1, Turn 2 → 3
+      const currentTurnAssistantIdx = 2 * turnNumber;       // Turn 1 → 2, Turn 2 → 4
       
-      // 🔥 dialog_history：截至当前 LLM 调用之前的对话
-      // 节点级 Grader 评估的是某个 LLM 调用的输出，所以历史应该包含到该调用之前的所有消息
-      // 对于 behavior_driver（AI下属回复）节点，历史应该包含到上一轮结束
+      // 🔥 dialog_history：截至当前轮 AI 下属回复之前的所有对话
+      // 包含：开场白 + 前 N-1 轮完整对话 + 当前轮领导发言
       const historyEndIdx = currentTurnAssistantIdx;  // 不包含当前轮的 AI 下属消息
       const historyMessages = scenarioContext.messages.slice(0, historyEndIdx);
       const dialogHistory = historyMessages
@@ -937,11 +939,11 @@ class ManasimEvalRunnerService {
         })
         .join('\n') || '（第一轮，无历史对话）';
       
+      // 🔥 当前轮领导说的话（在 AI 下属回复之前）
+      const currentLeaderMessage = scenarioContext.messages[currentTurnLeaderIdx]?.content || '';
+      
       // 🔥 当前轮 AI 下属说的话（这是被评估的核心内容！）
       const currentAssistantMessage = scenarioContext.messages[currentTurnAssistantIdx]?.content || '';
-      
-      // 🔥 当前轮领导说的话（如果已生成，在 AI 下属回复之后）
-      const currentLeaderMessage = scenarioContext.messages[currentTurnLeaderIdx]?.content || '';
 
       // 🔥 准备节点级变量（包含完整场景和人设信息）
       const variables: NodeGraderVariables = {

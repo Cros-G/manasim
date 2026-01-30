@@ -95,9 +95,9 @@ export const NODE_GRADER_VARIABLES: VariableGroup[] = [
   {
     category: '对话上下文',
     variables: [
-      { name: 'dialog_history', label: '截至当前 LLM 调用之前的对话历史', source: '根据 turn_number 动态截取' },
-      { name: 'current_assistant_message', label: '当前轮 AI 下属说的话', source: 'messages[(turn-1)*2].content（被评估的核心内容）' },
-      { name: 'current_leader_message', label: '当前轮领导说的话', source: 'messages[(turn-1)*2+1].content（在 AI 下属回复之后）' },
+      { name: 'dialog_history', label: '截至当前 AI 下属回复之前的对话历史', source: 'messages[0:2*turn]（包含开场白和领导当前发言）' },
+      { name: 'current_leader_message', label: '当前轮领导说的话', source: 'messages[2*turn-1]（在 AI 下属回复之前）' },
+      { name: 'current_assistant_message', label: '当前轮 AI 下属说的话', source: 'messages[2*turn]（被评估的核心内容）' },
     ]
   },
   {
