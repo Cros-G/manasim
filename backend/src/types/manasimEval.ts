@@ -481,18 +481,29 @@ export interface GraderOutput {
  * Grader 模板可用变量
  */
 export interface GraderTemplateVariables {
+  // 场景信息
   scenario_title: string;
   scenario_background: string;
+  background_thirdperson: string;   // 🔥 场景背景（第三人称）
   learner_goal: string;
   key_points: string;
+  // 角色信息（完整版）
   partner_name: string;
   partner_bio: string;
+  bio: string;                      // 🔥 partner_bio 的别名
   first_line: string;
-  hidden_info: string;              // 🔥 角色隐藏信息
+  hidden_info: string;
+  name: string;                     // 🔥 角色姓名
+  age: string;                      // 🔥 角色年龄
+  position: string;                 // 🔥 角色职位
+  career_length: string;            // 🔥 从业年限
+  tenure: string;                   // 🔥 任期
+  // 对话数据
   dialog_history: string;
   turn_count: number;
   final_tmi_state: string;
-  numeric_tmi_definition: string;   // 🔥 数值式 TMI 定义
+  numeric_tmi_definition: string;
+  // 其他
   simulator_name: string;
 }
 
@@ -700,9 +711,11 @@ export interface NodeGraderVariables {
   node_type: string;
   turn_number: number;
   
-  // LLM 输入输出（核心）
+  // LLM 输入输出（核心，支持两种写法）
   llm_system_prompt: string;
+  system_prompt: string;      // 🔥 别名，兼容旧模板
   llm_user_message: string;
+  user_message: string;       // 🔥 别名，兼容旧模板
   llm_output: string;
   
   // 上下文
