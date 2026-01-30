@@ -4,24 +4,26 @@
  * 功能：
  * - 预置 Grader 展示
  * - 自定义 Grader 创建/编辑/删除
- * - 按 Grader 类型显示不同的可用变量
+ * - 左右分栏布局：左侧编辑器，右侧变量面板（参照 ManaSim 提示词管理）
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Card, Button, Table, Modal, Form, Input, message, 
-  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs, Alert
+  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
   CopyOutlined, EyeOutlined, ThunderboltOutlined,
-  DownloadOutlined, UploadOutlined, WarningOutlined
+  DownloadOutlined, UploadOutlined, CheckCircleOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { ManasimEvalGrader, CreateGraderRequest } from '../../types/manasimEval';
 import { 
+  getGraderVariableGroups,
   getGraderVariables, 
   validateTemplate,
+  extractUsedVariables,
   GraderType 
 } from '../../constants/evalVariables';
 
@@ -36,8 +38,16 @@ const GraderManagement: React.FC = () => {
   const [viewModalVisible, setViewModalVisible] = useState(false);
   const [viewingGrader, setViewingGrader] = useState<ManasimEvalGrader | null>(null);
   const [form] = Form.useForm();
-  // 🔥 记录当前创建的 Grader 类型
+  // 记录当前创建的 Grader 类型
   const [currentGraderType, setCurrentGraderType] = useState<'conversation' | 'llm_node' | 'evaluation'>('conversation');
+  // 🔥 模板内容（用于实时检测已使用变量）
+  const [templateContent, setTemplateContent] = useState('');
+  // 🔥 光标位置记忆（点击变量时编辑器已失焦，需要记住）
+  const cursorPosRef = useRef({ start: 0, end: 0 });
+  // 🔥 滚动位置记忆
+  const scrollPosRef = useRef(0);
+  // 🔥 TextArea 引用
+  const textAreaRef = useRef<any>(null);
 
   // 加载 Grader 列表
   const loadGraders = async () => {
@@ -73,24 +83,46 @@ const GraderManagement: React.FC = () => {
     }
   };
 
-  // 🔥 获取当前 Grader 类型对应的可用变量
-  const currentVariables = useMemo(() => {
+  // 🔥 获取当前 Grader 类型对应的变量分组
+  const currentVariableGroups = useMemo(() => {
     const graderType = editingGrader?.grader_type || currentGraderType;
-    return getGraderVariables(graderType as GraderType);
+    return getGraderVariableGroups(graderType as GraderType);
   }, [editingGrader, currentGraderType]);
 
-  // 🔥 模板验证状态
-  const [templateValidation, setTemplateValidation] = useState<{
-    valid: boolean;
-    unknownVariables: string[];
-  } | null>(null);
+  // 🔥 已使用的变量集合
+  const usedVariables = useMemo(() => {
+    return extractUsedVariables(templateContent);
+  }, [templateContent]);
 
-  // 🔥 实时验证模板
-  const handleTemplateChange = (template: string) => {
-    const graderType = editingGrader?.grader_type || currentGraderType;
-    const variables = getGraderVariables(graderType as GraderType);
-    const result = validateTemplate(template, variables);
-    setTemplateValidation(result);
+  // 🔥 在光标位置插入变量（参照 ManaSim 提示词管理）
+  const insertVariable = (varName: string, label: string) => {
+    const textArea = textAreaRef.current?.resizableTextArea?.textArea;
+    if (!textArea) {
+      message.warning('请先点击编辑器');
+      return;
+    }
+
+    const currentValue = form.getFieldValue('prompt_template') || '';
+    const start = cursorPosRef.current.start;
+    const end = cursorPosRef.current.end;
+    const insertText = `{{${varName}}}`;
+    
+    const newValue = currentValue.substring(0, start) + insertText + currentValue.substring(end);
+    form.setFieldsValue({ prompt_template: newValue });
+    setTemplateContent(newValue);
+    
+    const newCursorPos = start + insertText.length;
+    cursorPosRef.current = { start: newCursorPos, end: newCursorPos };
+    
+    const savedScrollTop = scrollPosRef.current;
+    
+    setTimeout(() => {
+      textArea.focus({ preventScroll: true });
+      textArea.setSelectionRange(newCursorPos, newCursorPos);
+      textArea.scrollTop = savedScrollTop;
+    }, 50);
+    
+    message.success(`已插入「${label}」`);
   };
 
   // 创建/更新 Grader
@@ -142,7 +174,7 @@ const GraderManagement: React.FC = () => {
       }
       setModalVisible(false);
       setEditingGrader(null);
-      setTemplateValidation(null);
+      setTemplateContent('');
       form.resetFields();
       loadGraders();
     } catch (error) {
@@ -166,8 +198,9 @@ const GraderManagement: React.FC = () => {
   // 复制 Grader
   const handleCopy = (grader: ManasimEvalGrader) => {
     setEditingGrader(null);
-    // 🔥 复制时保留原 Grader 的类型
     setCurrentGraderType(grader.grader_type || 'conversation');
+    setTemplateContent(grader.prompt_template || '');
+    cursorPosRef.current = { start: 0, end: 0 };
     form.setFieldsValue({
       name: `${grader.name} (副本)`,
       description: grader.description,
@@ -185,6 +218,8 @@ const GraderManagement: React.FC = () => {
   // 编辑 Grader
   const handleEdit = (grader: ManasimEvalGrader) => {
     setEditingGrader(grader);
+    setTemplateContent(grader.prompt_template || '');
+    cursorPosRef.current = { start: 0, end: 0 };
     form.setFieldsValue({
       name: grader.name,
       description: grader.description,
@@ -193,41 +228,6 @@ const GraderManagement: React.FC = () => {
     setModalVisible(true);
   };
 
-  // 🔥 引用 TextArea 的 DOM 元素
-  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  // 🔥 插入变量到光标位置
-  const insertVariable = (variable: string) => {
-    const textArea = textAreaRef.current;
-    const currentValue = form.getFieldValue('prompt_template') || '';
-    
-    if (textArea) {
-      // 获取光标位置
-      const start = textArea.selectionStart || 0;
-      const end = textArea.selectionEnd || 0;
-      
-      // 在光标位置插入变量
-      const newValue = currentValue.substring(0, start) + variable + currentValue.substring(end);
-      
-      // 更新表单值
-      form.setFieldsValue({ prompt_template: newValue });
-      
-      // 触发验证
-      handleTemplateChange(newValue);
-      
-      // 恢复焦点并设置光标到插入文本之后
-      setTimeout(() => {
-        textArea.focus();
-        const newCursorPos = start + variable.length;
-        textArea.setSelectionRange(newCursorPos, newCursorPos);
-      }, 0);
-    } else {
-      // 降级：追加到末尾
-      const newValue = currentValue + variable;
-      form.setFieldsValue({ prompt_template: newValue });
-      handleTemplateChange(newValue);
-    }
-  };
 
   // ========== 导出功能 ==========
   const handleExportAll = (graderList: ManasimEvalGrader[], filename: string) => {
@@ -444,7 +444,9 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
-                        setCurrentGraderType('conversation');  // 🔥 对话级
+                        setCurrentGraderType('conversation');
+                        setTemplateContent('');
+                        cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
                       }}
@@ -510,7 +512,9 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
-                        setCurrentGraderType('llm_node');  // 🔥 节点级
+                        setCurrentGraderType('llm_node');
+                        setTemplateContent('');
+                        cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
                       }}
@@ -576,7 +580,9 @@ const GraderManagement: React.FC = () => {
                       icon={<PlusOutlined />}
                       onClick={() => {
                         setEditingGrader(null);
-                        setCurrentGraderType('evaluation');  // 🔥 评估级
+                        setCurrentGraderType('evaluation');
+                        setTemplateContent('');
+                        cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
                       }}
@@ -602,94 +608,182 @@ const GraderManagement: React.FC = () => {
         ]}
       />
 
-      {/* 创建/编辑 Grader 弹窗 */}
+      {/* 创建/编辑 Grader 弹窗 - 左右分栏布局 */}
       <Modal
-        title={editingGrader ? '编辑 Grader' : '新建 Grader'}
+        title={editingGrader ? `编辑 Grader - ${editingGrader.name}` : '新建 Grader'}
         open={modalVisible}
         onCancel={() => {
           setModalVisible(false);
           setEditingGrader(null);
+          setTemplateContent('');
           form.resetFields();
         }}
-        onOk={() => form.submit()}
-        okText={editingGrader ? '保存' : '创建'}
-        cancelText="取消"
-        width={800}
+        footer={null}
+        width={1200}
+        styles={{ body: { padding: '16px 24px' } }}
       >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-        >
-          <Form.Item
-            name="name"
-            label="Grader 名称"
-            rules={[{ required: true, message: '请输入名称' }]}
-          >
-            <Input placeholder="例如：对话自然度" />
-          </Form.Item>
-          <Form.Item
-            name="description"
-            label="描述"
-          >
-            <Input placeholder="简要描述这个 Grader 的评估目的" />
-          </Form.Item>
-          <Form.Item
-            name="prompt_template"
-            label="提示词模板"
-            rules={[{ required: true, message: '请输入提示词模板' }]}
-            extra={
-              <div style={{ marginTop: '8px' }}>
-                {/* 🔥 变量验证警告 */}
-                {templateValidation && !templateValidation.valid && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    icon={<WarningOutlined />}
-                    message={
-                      <span>
-                        未知变量：
-                        <Text code style={{ color: '#ff4d4f' }}>
-                          {templateValidation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
-                        </Text>
+        <div style={{ display: 'flex', gap: 20 }}>
+          {/* 左侧：编辑区域 */}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Form form={form} layout="vertical" onFinish={handleSubmit}>
+              <Form.Item
+                name="name"
+                label="Grader 名称"
+                rules={[{ required: true, message: '请输入名称' }]}
+              >
+                <Input placeholder="例如：对话自然度" />
+              </Form.Item>
+              <Form.Item name="description" label="描述">
+                <Input placeholder="简要描述这个 Grader 的评估目的" />
+              </Form.Item>
+              <Form.Item
+                name="prompt_template"
+                label="提示词模板"
+                rules={[{ required: true, message: '请输入提示词模板' }]}
+              >
+                <TextArea 
+                  ref={textAreaRef}
+                  rows={18} 
+                  style={{ 
+                    fontFamily: '"SF Mono", "Monaco", "Inconsolata", monospace',
+                    fontSize: 13,
+                    lineHeight: 1.6,
+                  }}
+                  placeholder="输入评分提示词，使用 {{变量名}} 引用变量"
+                  onChange={(e) => setTemplateContent(e.target.value)}
+                  onSelect={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onKeyUp={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onClick={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onScroll={(e) => {
+                    scrollPosRef.current = (e.target as HTMLTextAreaElement).scrollTop;
+                  }}
+                />
+              </Form.Item>
+              <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+                <Space>
+                  <Button onClick={() => {
+                    setModalVisible(false);
+                    setEditingGrader(null);
+                    setTemplateContent('');
+                    form.resetFields();
+                  }}>取消</Button>
+                  <Button type="primary" htmlType="submit">
+                    {editingGrader ? '保存' : '创建'}
+                  </Button>
+                </Space>
+              </Form.Item>
+            </Form>
+          </div>
+
+          {/* 右侧：变量面板 */}
+          <div style={{ 
+            width: 280, 
+            flexShrink: 0,
+            background: '#fafafa',
+            borderRadius: 8,
+            padding: 12,
+            maxHeight: 550,
+            overflowY: 'auto',
+          }}>
+            <div style={{ 
+              fontSize: 13, 
+              fontWeight: 600, 
+              color: '#333',
+              marginBottom: 8,
+              paddingBottom: 8,
+              borderBottom: '1px solid #e8e8e8',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}>
+              <span>📋 点击插入变量</span>
+              <span style={{ fontSize: 11, fontWeight: 400, color: '#52c41a' }}>
+                已用 {usedVariables.size} 个
+              </span>
+            </div>
+            
+            {currentVariableGroups.map(group => {
+              const usedInGroup = group.variables.filter(v => usedVariables.has(v.name)).length;
+              return (
+                <div key={group.category} style={{ marginBottom: 14 }}>
+                  <div style={{ 
+                    fontSize: 12, 
+                    color: '#666', 
+                    marginBottom: 6,
+                    fontWeight: 500,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                  }}>
+                    <span>{group.category}</span>
+                    {usedInGroup > 0 && (
+                      <span style={{ fontSize: 10, color: '#52c41a' }}>
+                        {usedInGroup}/{group.variables.length}
                       </span>
-                    }
-                    style={{ marginBottom: 8 }}
-                  />
-                )}
-                
-                {/* 🔥 根据 Grader 类型显示可用变量 */}
-                <Text type="secondary" strong>
-                  可用变量（{currentGraderType === 'conversation' ? '对话级' : currentGraderType === 'llm_node' ? '节点级' : '评估级'}）- 点击插入：
-                </Text>
-                <div style={{ marginTop: '4px', maxHeight: '120px', overflowY: 'auto' }}>
-                  {currentVariables.map(v => (
-                    <Tooltip key={v.name} title={`${v.desc}${v.example ? ` (示例: ${v.example})` : ''}`}>
-                      <Tag 
-                        color="blue"
-                        style={{ cursor: 'pointer', marginBottom: '4px' }}
-                        onClick={() => insertVariable(v.display)}
-                      >
-                        {v.display}
-                      </Tag>
-                    </Tooltip>
-                  ))}
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {group.variables.map(v => {
+                      const isUsed = usedVariables.has(v.name);
+                      return (
+                        <Tooltip key={v.name} title={`{{${v.name}}}`} placement="left">
+                          <div
+                            onClick={() => insertVariable(v.name, v.label)}
+                            style={{ 
+                              cursor: 'pointer',
+                              fontSize: 12,
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              background: isUsed ? '#f6ffed' : '#fff',
+                              border: isUsed ? '1px solid #b7eb8f' : '1px solid #e8e8e8',
+                              transition: 'all 0.15s',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#d9f7be' : '#e6f4ff';
+                              e.currentTarget.style.borderColor = isUsed ? '#95de64' : '#91caff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#f6ffed' : '#fff';
+                              e.currentTarget.style.borderColor = isUsed ? '#b7eb8f' : '#e8e8e8';
+                            }}
+                          >
+                            <span style={{ color: '#333' }}>{v.label}</span>
+                            {isUsed && (
+                              <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 12 }} />
+                            )}
+                          </div>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
                 </div>
-                <Text type="secondary" style={{ fontSize: 11, marginTop: 4, display: 'block' }}>
-                  💡 只有上述变量会在运行时被替换，其他 {'{{xxx}}'} 会原样保留
-                </Text>
-              </div>
-            }
-          >
-            <TextArea 
-              rows={12} 
-              placeholder="输入评分提示词，使用 {{变量名}} 引用变量"
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              onFocus={(e) => { textAreaRef.current = e.target as HTMLTextAreaElement; }}
-              onClick={(e) => { textAreaRef.current = e.target as HTMLTextAreaElement; }}
-            />
-          </Form.Item>
-        </Form>
+              );
+            })}
+            
+            <div style={{ 
+              marginTop: 12, 
+              padding: 8, 
+              background: '#fff',
+              borderRadius: 4,
+              border: '1px dashed #d9d9d9',
+              fontSize: 11,
+              color: '#999',
+            }}>
+              💡 只有上述变量会在运行时被替换
+            </div>
+          </div>
+        </div>
       </Modal>
 
       {/* 查看 Grader 弹窗 */}

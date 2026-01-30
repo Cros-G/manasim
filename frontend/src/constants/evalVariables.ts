@@ -1,8 +1,10 @@
 /**
  * Eval 系统变量定义 - 前端版本
  * 
- * 🔴 重要：这些变量定义与后端保持一致
- * 用于在 Grader 和 Diagnoser 编辑界面显示可用变量
+ * 参照 ManaSim 提示词管理的设计：
+ * - 变量按类别分组
+ * - 每个变量有中文标签
+ * - 支持已使用变量高亮
  */
 
 // ============================================================================
@@ -11,149 +13,263 @@
 
 export interface VariableDefinition {
   name: string;       // 变量名（不含 {{}}）
-  display: string;    // 显示名（含 {{}}）
-  desc: string;       // 描述
-  example?: string;   // 示例值
+  label: string;      // 中文标签
+  desc?: string;      // 详细描述（可选）
+}
+
+export interface VariableGroup {
+  category: string;   // 分类名称
+  variables: VariableDefinition[];
 }
 
 // ============================================================================
-// 对话级 Grader 变量
+// 对话级 Grader 变量（按分类组织）
 // ============================================================================
 
-export const CONVERSATION_GRADER_VARIABLES: VariableDefinition[] = [
-  { name: 'scenario_title', display: '{{scenario_title}}', desc: '场景标题', example: '项目进度沟通' },
-  { name: 'scenario_background', display: '{{scenario_background}}', desc: '场景背景描述', example: '你是一名项目经理...' },
-  { name: 'learner_goal', display: '{{learner_goal}}', desc: '学员目标', example: '帮助下属理清思路' },
-  { name: 'key_points', display: '{{key_points}}', desc: '考点/关键点', example: '倾听、引导、反馈' },
-  { name: 'partner_name', display: '{{partner_name}}', desc: 'AI 下属姓名', example: '小王' },
-  { name: 'partner_bio', display: '{{partner_bio}}', desc: 'AI 下属人设介绍', example: '性格内向...' },
-  { name: 'first_line', display: '{{first_line}}', desc: 'AI 下属开场白', example: '领导，您找我？' },
-  { name: 'hidden_info', display: '{{hidden_info}}', desc: 'AI 下属隐藏信息', example: '实际上他最近家里有事...' },
-  { name: 'dialog_history', display: '{{dialog_history}}', desc: '完整对话历史', example: '领导: ...\n下属: ...' },
-  { name: 'turn_count', display: '{{turn_count}}', desc: '实际对话轮数', example: '8' },
-  { name: 'final_tmi_state', display: '{{final_tmi_state}}', desc: '最终 TMI 状态 (JSON)', example: '{"trust": 4, ...}' },
-  { name: 'numeric_tmi_definition', display: '{{numeric_tmi_definition}}', desc: '数值式 TMI 定义 (JSON)', example: '...' },
-  { name: 'simulator_name', display: '{{simulator_name}}', desc: 'Simulator 名称', example: '沉默寡言型' },
+export const CONVERSATION_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
+  {
+    category: '场景信息',
+    variables: [
+      { name: 'scenario_title', label: '场景标题' },
+      { name: 'scenario_background', label: '场景背景' },
+      { name: 'learner_goal', label: '学员目标' },
+      { name: 'key_points', label: '考点/关键点' },
+    ]
+  },
+  {
+    category: '角色信息',
+    variables: [
+      { name: 'partner_name', label: 'AI 下属姓名' },
+      { name: 'partner_bio', label: 'AI 下属人设' },
+      { name: 'first_line', label: '开场白' },
+      { name: 'hidden_info', label: '隐藏信息' },
+    ]
+  },
+  {
+    category: '对话数据',
+    variables: [
+      { name: 'dialog_history', label: '完整对话历史' },
+      { name: 'turn_count', label: '对话轮数' },
+      { name: 'final_tmi_state', label: '最终 TMI 状态' },
+      { name: 'numeric_tmi_definition', label: '数值式 TMI 定义' },
+    ]
+  },
+  {
+    category: '其他',
+    variables: [
+      { name: 'simulator_name', label: 'Simulator 名称' },
+    ]
+  }
 ];
 
 // ============================================================================
-// 节点级 Grader 变量
+// 节点级 Grader 变量（按分类组织）
 // ============================================================================
 
-export const NODE_GRADER_VARIABLES: VariableDefinition[] = [
-  { name: 'node_type', display: '{{node_type}}', desc: '节点类型', example: 'subordinate_response' },
-  { name: 'turn_number', display: '{{turn_number}}', desc: '当前轮次', example: '3' },
-  { name: 'llm_system_prompt', display: '{{llm_system_prompt}}', desc: 'LLM 系统提示词', example: '你是一个AI下属...' },
-  { name: 'llm_user_message', display: '{{llm_user_message}}', desc: 'LLM 用户输入', example: '领导说的话...' },
-  { name: 'llm_output', display: '{{llm_output}}', desc: 'LLM 输出内容', example: 'AI 下属的回复...' },
-  { name: 'dialog_history', display: '{{dialog_history}}', desc: '截至当前的对话历史', example: '领导: ...\n下属: ...' },
-  { name: 'current_user_message', display: '{{current_user_message}}', desc: '当前轮次用户消息', example: '领导最新说的话' },
-  { name: 'scenario_title', display: '{{scenario_title}}', desc: '场景标题', example: '项目进度沟通' },
-  { name: 'scenario_background', display: '{{scenario_background}}', desc: '场景背景描述', example: '你是一名项目经理...' },
+export const NODE_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
+  {
+    category: 'LLM 调用信息',
+    variables: [
+      { name: 'node_type', label: '节点类型' },
+      { name: 'turn_number', label: '当前轮次' },
+      { name: 'llm_system_prompt', label: 'LLM 系统提示词' },
+      { name: 'llm_user_message', label: 'LLM 用户输入' },
+      { name: 'llm_output', label: 'LLM 输出内容' },
+    ]
+  },
+  {
+    category: '上下文信息',
+    variables: [
+      { name: 'dialog_history', label: '截至当前的对话历史' },
+      { name: 'current_user_message', label: '当前用户消息' },
+      { name: 'scenario_title', label: '场景标题' },
+      { name: 'scenario_background', label: '场景背景' },
+    ]
+  }
 ];
 
 // ============================================================================
-// 评估级 Grader 变量
+// 评估级 Grader 变量（按分类组织）
 // ============================================================================
 
-export const EVALUATION_GRADER_VARIABLES: VariableDefinition[] = [
-  { name: 'scenario_title', display: '{{scenario_title}}', desc: '场景标题', example: '项目进度沟通' },
-  { name: 'scenario_background', display: '{{scenario_background}}', desc: '场景背景描述', example: '你是一名项目经理...' },
-  { name: 'background_thirdperson', display: '{{background_thirdperson}}', desc: '场景背景（第三人称）', example: '学员是一名项目经理...' },
-  { name: 'learner_goal', display: '{{learner_goal}}', desc: '学员目标', example: '帮助下属理清思路' },
-  { name: 'key_strategies', display: '{{key_strategies}}', desc: '关键策略', example: '先倾听再引导' },
-  { name: 'key_points', display: '{{key_points}}', desc: '考点/关键点', example: '倾听、引导、反馈' },
-  { name: 'ai_partner_intro', display: '{{ai_partner_intro}}', desc: 'AI 陪练介绍', example: '小王，性格内向...' },
-  { name: 'dialog_history', display: '{{dialog_history}}', desc: '完整对话历史', example: '学员: ...\nAI: ...' },
-  { name: 'sub_capabilities_with_criteria', display: '{{sub_capabilities_with_criteria}}', desc: '子能力及评分标准', example: '### 子能力1: 倾听...' },
-  { name: 'partner_name', display: '{{partner_name}}', desc: 'AI 下属姓名', example: '小王' },
-  { name: 'partner_bio', display: '{{partner_bio}}', desc: 'AI 下属人设', example: '性格内向...' },
-  { name: 'hidden_info', display: '{{hidden_info}}', desc: 'AI 下属隐藏信息', example: '实际上他最近...' },
-  { name: 'evaluation_analysis_result', display: '{{evaluation_analysis_result}}', desc: '能力分析结果 (JSON)', example: '{"sub_capabilities": [...]}' },
-  { name: 'evaluation_outcome_result', display: '{{evaluation_outcome_result}}', desc: '可能结果预测', example: '该员工可能会...' },
+export const EVALUATION_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
+  {
+    category: '场景信息',
+    variables: [
+      { name: 'scenario_title', label: '场景标题' },
+      { name: 'scenario_background', label: '场景背景（学员视角）' },
+      { name: 'background_thirdperson', label: '场景背景（第三人称）' },
+      { name: 'learner_goal', label: '学员目标' },
+      { name: 'key_strategies', label: '关键策略' },
+      { name: 'key_points', label: '考点' },
+    ]
+  },
+  {
+    category: '角色信息',
+    variables: [
+      { name: 'ai_partner_intro', label: 'AI 陪练介绍' },
+      { name: 'partner_name', label: 'AI 下属姓名' },
+      { name: 'partner_bio', label: 'AI 下属人设' },
+      { name: 'hidden_info', label: '隐藏信息' },
+    ]
+  },
+  {
+    category: '对话数据',
+    variables: [
+      { name: 'dialog_history', label: '完整对话历史' },
+      { name: 'sub_capabilities_with_criteria', label: '子能力及评分标准' },
+    ]
+  },
+  {
+    category: '评估结果',
+    variables: [
+      { name: 'evaluation_analysis_result', label: '能力分析结果' },
+      { name: 'evaluation_outcome_result', label: '可能结果预测' },
+    ]
+  }
 ];
 
 // ============================================================================
 // Diagnoser 变量 - 对话诊断器
 // ============================================================================
 
-export const DIAGNOSER_CONVERSATION_VARIABLES: VariableDefinition[] = [
-  { name: 'scenario_title', display: '{{scenario_title}}', desc: '场景标题', example: '项目进度沟通' },
-  { name: 'scenario_background', display: '{{scenario_background}}', desc: '场景背景', example: '你是一名项目经理...' },
-  { name: 'scenario_goal', display: '{{scenario_goal}}', desc: '场景目标', example: '帮助下属理清思路' },
-  { name: 'scenario_key_points', display: '{{scenario_key_points}}', desc: '考点/关键点', example: '倾听、引导、反馈' },
-  { name: 'partner_bio', display: '{{partner_bio}}', desc: 'AI 下属人设', example: '性格内向...' },
-  { name: 'tmi_mode', display: '{{tmi_mode}}', desc: 'TMI 模式', example: '数值式 TMI' },
-  { name: 'simulator_name', display: '{{simulator_name}}', desc: 'Simulator 名称', example: '沉默寡言型' },
-  { name: 'dialog_history', display: '{{dialog_history}}', desc: '完整对话历史', example: '【领导】: ...\n【AI下属】: ...' },
-  { name: 'tmi_trajectory', display: '{{tmi_trajectory}}', desc: 'TMI 变化轨迹', example: '轮次1: T=3 M=2 I=4...' },
-  { name: 'key_node_outputs', display: '{{key_node_outputs}}', desc: '关键节点输出', example: '意图分类: ...\n信息提取: ...' },
-  { name: 'grader_info', display: '{{grader_info}}', desc: 'Grader 评分信息', example: '- Grader: 话题控制\n- 评分: 3/5...' },
-  { name: 'node_grade_info', display: '{{node_grade_info}}', desc: '节点级低分信息', example: '- 意图分类: 2分 - 判断错误' },
+export const DIAGNOSER_CONVERSATION_VARIABLE_GROUPS: VariableGroup[] = [
+  {
+    category: '场景信息',
+    variables: [
+      { name: 'scenario_title', label: '场景标题' },
+      { name: 'scenario_background', label: '场景背景' },
+      { name: 'scenario_goal', label: '场景目标' },
+      { name: 'scenario_key_points', label: '考点' },
+      { name: 'partner_bio', label: 'AI 下属人设' },
+      { name: 'tmi_mode', label: 'TMI 模式' },
+      { name: 'simulator_name', label: 'Simulator 名称' },
+    ]
+  },
+  {
+    category: '对话数据',
+    variables: [
+      { name: 'dialog_history', label: '完整对话历史' },
+      { name: 'tmi_trajectory', label: 'TMI 变化轨迹' },
+      { name: 'key_node_outputs', label: '关键节点输出' },
+    ]
+  },
+  {
+    category: '评分信息',
+    variables: [
+      { name: 'grader_info', label: 'Grader 评分信息' },
+      { name: 'node_grade_info', label: '节点级低分信息' },
+    ]
+  }
 ];
 
 // ============================================================================
 // Diagnoser 变量 - 能力分析诊断器
 // ============================================================================
 
-export const DIAGNOSER_ANALYSIS_VARIABLES: VariableDefinition[] = [
-  ...DIAGNOSER_CONVERSATION_VARIABLES,
-  { name: 'analysis_result', display: '{{analysis_result}}', desc: '能力分析结果', example: '{"sub_capabilities": [...]}' },
-  { name: 'outcome_result', display: '{{outcome_result}}', desc: '可能结果预测', example: '该员工可能会...' },
-  { name: 'sub_capabilities', display: '{{sub_capabilities}}', desc: '关联的子能力名称', example: '倾听、引导、反馈' },
+export const DIAGNOSER_ANALYSIS_VARIABLE_GROUPS: VariableGroup[] = [
+  ...DIAGNOSER_CONVERSATION_VARIABLE_GROUPS,
+  {
+    category: '评估结果',
+    variables: [
+      { name: 'analysis_result', label: '能力分析结果' },
+      { name: 'outcome_result', label: '可能结果预测' },
+      { name: 'sub_capabilities', label: '关联的子能力' },
+    ]
+  }
 ];
 
 // ============================================================================
 // Diagnoser 变量 - 场景诊断器
 // ============================================================================
 
-export const DIAGNOSER_SCENARIO_VARIABLES: VariableDefinition[] = [
-  { name: 'scenario_title', display: '{{scenario_title}}', desc: '场景标题', example: '项目进度沟通' },
-  { name: 'scenario_background', display: '{{scenario_background}}', desc: '场景背景', example: '你是一名项目经理...' },
-  { name: 'scenario_goal', display: '{{scenario_goal}}', desc: '场景目标', example: '帮助下属理清思路' },
-  { name: 'scenario_key_points', display: '{{scenario_key_points}}', desc: '考点/关键点', example: '倾听、引导、反馈' },
-  { name: 'partner_bio', display: '{{partner_bio}}', desc: 'AI 下属人设', example: '性格内向...' },
-  { name: 'tmi_mode', display: '{{tmi_mode}}', desc: 'TMI 模式', example: '数值式 TMI' },
-  { name: 'first_line', display: '{{first_line}}', desc: '开场白', example: '领导，您找我？' },
-  { name: 'trial_count', display: '{{trial_count}}', desc: 'Trial 总数', example: '10' },
-  { name: 'avg_score', display: '{{avg_score}}', desc: '平均分', example: '3.75' },
-  { name: 'success_rate', display: '{{success_rate}}', desc: '成功率', example: '70%（7/10 无低分）' },
-  { name: 'trial_summaries', display: '{{trial_summaries}}', desc: 'Trial 摘要', example: 'Trial #1 (completed): ...' },
-  { name: 'common_issues', display: '{{common_issues}}', desc: '常见问题', example: '[话题控制] 未能将话题引回...' },
+export const DIAGNOSER_SCENARIO_VARIABLE_GROUPS: VariableGroup[] = [
+  {
+    category: '场景信息',
+    variables: [
+      { name: 'scenario_title', label: '场景标题' },
+      { name: 'scenario_background', label: '场景背景' },
+      { name: 'scenario_goal', label: '场景目标' },
+      { name: 'scenario_key_points', label: '考点' },
+      { name: 'partner_bio', label: 'AI 下属人设' },
+      { name: 'tmi_mode', label: 'TMI 模式' },
+      { name: 'first_line', label: '开场白' },
+    ]
+  },
+  {
+    category: '统计数据',
+    variables: [
+      { name: 'trial_count', label: 'Trial 总数' },
+      { name: 'avg_score', label: '平均分' },
+      { name: 'success_rate', label: '成功率' },
+      { name: 'trial_summaries', label: 'Trial 摘要' },
+      { name: 'common_issues', label: '常见问题' },
+    ]
+  }
 ];
 
 // ============================================================================
-// 按类型获取变量的工具函数
+// 按类型获取变量分组
 // ============================================================================
 
 export type GraderType = 'conversation' | 'llm_node' | 'evaluation';
 export type DiagnoserType = 'conversation' | 'analysis' | 'outcome' | 'scenario';
 
-export function getGraderVariables(graderType: GraderType): VariableDefinition[] {
+export function getGraderVariableGroups(graderType: GraderType): VariableGroup[] {
   switch (graderType) {
     case 'conversation':
-      return CONVERSATION_GRADER_VARIABLES;
+      return CONVERSATION_GRADER_VARIABLE_GROUPS;
     case 'llm_node':
-      return NODE_GRADER_VARIABLES;
+      return NODE_GRADER_VARIABLE_GROUPS;
     case 'evaluation':
-      return EVALUATION_GRADER_VARIABLES;
+      return EVALUATION_GRADER_VARIABLE_GROUPS;
     default:
-      return CONVERSATION_GRADER_VARIABLES;
+      return CONVERSATION_GRADER_VARIABLE_GROUPS;
   }
 }
 
-export function getDiagnoserVariables(diagnoserType: DiagnoserType): VariableDefinition[] {
+export function getDiagnoserVariableGroups(diagnoserType: DiagnoserType): VariableGroup[] {
   switch (diagnoserType) {
     case 'conversation':
-      return DIAGNOSER_CONVERSATION_VARIABLES;
+      return DIAGNOSER_CONVERSATION_VARIABLE_GROUPS;
     case 'analysis':
     case 'outcome':
-      return DIAGNOSER_ANALYSIS_VARIABLES;
+      return DIAGNOSER_ANALYSIS_VARIABLE_GROUPS;
     case 'scenario':
-      return DIAGNOSER_SCENARIO_VARIABLES;
+      return DIAGNOSER_SCENARIO_VARIABLE_GROUPS;
     default:
-      return DIAGNOSER_CONVERSATION_VARIABLES;
+      return DIAGNOSER_CONVERSATION_VARIABLE_GROUPS;
   }
+}
+
+// ============================================================================
+// 获取扁平的变量列表（兼容旧代码）
+// ============================================================================
+
+export function getGraderVariables(graderType: GraderType): VariableDefinition[] {
+  const groups = getGraderVariableGroups(graderType);
+  return groups.flatMap(g => g.variables);
+}
+
+export function getDiagnoserVariables(diagnoserType: DiagnoserType): VariableDefinition[] {
+  const groups = getDiagnoserVariableGroups(diagnoserType);
+  return groups.flatMap(g => g.variables);
+}
+
+// ============================================================================
+// 提取模板中使用的变量
+// ============================================================================
+
+export function extractUsedVariables(template: string): Set<string> {
+  const regex = /\{\{(\w+)\}\}/g;
+  const used = new Set<string>();
+  let match;
+  while ((match = regex.exec(template)) !== null) {
+    if (match[1]) {
+      used.add(match[1]);
+    }
+  }
+  return used;
 }
 
 // ============================================================================
@@ -164,29 +280,15 @@ export function validateTemplate(
   template: string, 
   availableVariables: VariableDefinition[]
 ): { valid: boolean; unknownVariables: string[]; usedVariables: string[] } {
-  // 提取模板中的所有 {{xxx}} 变量
-  const regex = /\{\{(\w+)\}\}/g;
-  const usedVariables: string[] = [];
-  const unknownVariables: string[] = [];
-  
-  let match;
-  while ((match = regex.exec(template)) !== null) {
-    const varName = match[1];
-    if (!usedVariables.includes(varName)) {
-      usedVariables.push(varName);
-    }
-    
-    // 检查是否在可用变量列表中
-    const isKnown = availableVariables.some(v => v.name === varName);
-    if (!isKnown && !unknownVariables.includes(varName)) {
-      unknownVariables.push(varName);
-    }
-  }
+  const used = extractUsedVariables(template);
+  const usedArray = Array.from(used);
+  const unknownVariables = usedArray.filter(
+    varName => !availableVariables.some(v => v.name === varName)
+  );
   
   return {
     valid: unknownVariables.length === 0,
     unknownVariables,
-    usedVariables
+    usedVariables: usedArray
   };
 }
-

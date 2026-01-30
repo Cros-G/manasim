@@ -5,7 +5,7 @@
  * - 展示所有诊断器（按类型分组）
  * - 编辑诊断器的 System Prompt 和 User Message Template
  * - 创建自定义诊断器
- * - 按诊断器类型显示可用变量（点击插入）
+ * - 左右分栏布局：左侧编辑器，右侧变量面板（参照 ManaSim 提示词管理）
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -16,13 +16,15 @@ import {
 import {
   EditOutlined, PlusOutlined, DeleteOutlined, EyeOutlined,
   BulbOutlined, FileSearchOutlined, LineChartOutlined, SettingOutlined,
-  WarningOutlined
+  CheckCircleOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi } from '../../services/manasimApi';
 import type { Diagnoser, DiagnoserType } from '../../types/manasimEval';
 import {
+  getDiagnoserVariableGroups,
   getDiagnoserVariables,
   validateTemplate,
+  extractUsedVariables,
   DiagnoserType as DiagnoserTypeEnum
 } from '../../constants/evalVariables';
 
@@ -82,63 +84,57 @@ const DiagnoserManagement: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [form] = Form.useForm();
   
-  // 🔥 当前选择的诊断器类型（用于创建时）
+  // 当前选择的诊断器类型（用于创建时）
   const [currentDiagnoserType, setCurrentDiagnoserType] = useState<DiagnoserType>('conversation');
+  // 🔥 模板内容（用于实时检测已使用变量）
+  const [templateContent, setTemplateContent] = useState('');
+  // 🔥 光标位置记忆
+  const cursorPosRef = useRef({ start: 0, end: 0 });
+  // 🔥 滚动位置记忆
+  const scrollPosRef = useRef(0);
+  // 🔥 TextArea 引用
+  const textAreaRef = useRef<any>(null);
   
-  // 🔥 模板验证状态
-  const [templateValidation, setTemplateValidation] = useState<{
-    valid: boolean;
-    unknownVariables: string[];
-  } | null>(null);
-  
-  // 🔥 引用 TextArea 的 DOM 元素
-  const userMessageRef = useRef<HTMLTextAreaElement | null>(null);
-  
-  // 🔥 获取当前诊断器类型对应的可用变量
-  const currentVariables = useMemo(() => {
+  // 🔥 获取当前诊断器类型对应的变量分组
+  const currentVariableGroups = useMemo(() => {
     const type = editingDiagnoser?.diagnoser_type || currentDiagnoserType;
-    return getDiagnoserVariables(type as DiagnoserTypeEnum);
+    return getDiagnoserVariableGroups(type as DiagnoserTypeEnum);
   }, [editingDiagnoser, currentDiagnoserType]);
+
+  // 🔥 已使用的变量集合
+  const usedVariables = useMemo(() => {
+    return extractUsedVariables(templateContent);
+  }, [templateContent]);
   
-  // 🔥 插入变量到光标位置
-  const insertVariable = (variable: string) => {
-    const textArea = userMessageRef.current;
-    const currentValue = form.getFieldValue('user_message_template') || '';
-    
-    if (textArea) {
-      // 获取光标位置
-      const start = textArea.selectionStart || 0;
-      const end = textArea.selectionEnd || 0;
-      
-      // 在光标位置插入变量
-      const newValue = currentValue.substring(0, start) + variable + currentValue.substring(end);
-      
-      // 更新表单值
-      form.setFieldsValue({ user_message_template: newValue });
-      
-      // 触发验证
-      handleTemplateChange(newValue);
-      
-      // 恢复焦点并设置光标到插入文本之后
-      setTimeout(() => {
-        textArea.focus();
-        const newCursorPos = start + variable.length;
-        textArea.setSelectionRange(newCursorPos, newCursorPos);
-      }, 0);
-    } else {
-      // 降级：追加到末尾
-      const newValue = currentValue + variable;
-      form.setFieldsValue({ user_message_template: newValue });
-      handleTemplateChange(newValue);
+  // 🔥 在光标位置插入变量
+  const insertVariable = (varName: string, label: string) => {
+    const textArea = textAreaRef.current?.resizableTextArea?.textArea;
+    if (!textArea) {
+      message.warning('请先点击编辑器');
+      return;
     }
-  };
-  
-  // 🔥 实时验证模板
-  const handleTemplateChange = (template: string) => {
-    const type = editingDiagnoser?.diagnoser_type || currentDiagnoserType;
-    const variables = getDiagnoserVariables(type as DiagnoserTypeEnum);
-    const result = validateTemplate(template, variables);
-    setTemplateValidation(result);
+
+    const currentValue = form.getFieldValue('user_message_template') || '';
+    const start = cursorPosRef.current.start;
+    const end = cursorPosRef.current.end;
+    const insertText = `{{${varName}}}`;
+    
+    const newValue = currentValue.substring(0, start) + insertText + currentValue.substring(end);
+    form.setFieldsValue({ user_message_template: newValue });
+    setTemplateContent(newValue);
+    
+    const newCursorPos = start + insertText.length;
+    cursorPosRef.current = { start: newCursorPos, end: newCursorPos };
+    
+    const savedScrollTop = scrollPosRef.current;
+    
+    setTimeout(() => {
+      textArea.focus({ preventScroll: true });
+      textArea.setSelectionRange(newCursorPos, newCursorPos);
+      textArea.scrollTop = savedScrollTop;
+    }, 50);
+    
+    message.success(`已插入「${label}」`);
   };
 
   // 加载诊断器列表
@@ -169,6 +165,8 @@ const DiagnoserManagement: React.FC = () => {
   const handleEdit = (diagnoser: Diagnoser) => {
     setEditingDiagnoser(diagnoser);
     setIsCreating(false);
+    setTemplateContent(diagnoser.user_message_template || '');
+    cursorPosRef.current = { start: 0, end: 0 };
     form.setFieldsValue({
       name: diagnoser.name,
       diagnoser_type: diagnoser.diagnoser_type,
@@ -191,6 +189,8 @@ const DiagnoserManagement: React.FC = () => {
   const handleCreate = () => {
     setEditingDiagnoser(null);
     setIsCreating(true);
+    setTemplateContent('');
+    cursorPosRef.current = { start: 0, end: 0 };
     form.resetFields();
     setEditModalVisible(true);
   };
@@ -246,7 +246,7 @@ const DiagnoserManagement: React.FC = () => {
       }
 
       setEditModalVisible(false);
-      setTemplateValidation(null);
+      setTemplateContent('');
       loadDiagnosers();
     } catch (error: any) {
       message.error(error.response?.data?.error?.message || '保存失败');
@@ -427,138 +427,218 @@ const DiagnoserManagement: React.FC = () => {
         ]}
       />
 
-      {/* 编辑/创建弹窗 */}
+      {/* 编辑/创建弹窗 - 左右分栏布局 */}
       <Modal
         title={isCreating ? '创建诊断器' : `编辑诊断器 - ${editingDiagnoser?.name}`}
         open={editModalVisible}
-        onCancel={() => setEditModalVisible(false)}
+        onCancel={() => {
+          setEditModalVisible(false);
+          setTemplateContent('');
+        }}
         footer={null}
-        width={1000}
+        width={1300}
+        styles={{ body: { padding: '16px 24px' } }}
         destroyOnClose
       >
-        <Form form={form} layout="vertical" onFinish={handleSave}>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <div style={{ flex: 1 }}>
-              <Form.Item
-                name="name"
-                label="诊断器名称"
-                rules={[{ required: true, message: '请输入名称' }]}
-              >
-                <Input placeholder="如：自定义对话诊断器" />
-              </Form.Item>
-
-              {isCreating && (
-                <Form.Item
-                  name="diagnoser_type"
-                  label="诊断器类型"
-                  rules={[{ required: true, message: '请选择类型' }]}
-                >
-                  <Select
-                    placeholder="选择诊断器类型"
-                    onChange={(value) => setCurrentDiagnoserType(value as DiagnoserType)}
-                    options={DIAGNOSER_TYPES.map(t => ({
-                      value: t.value,
-                      label: (
-                        <Space>
-                          {t.icon}
-                          <span>{t.label}</span>
-                        </Space>
-                      )
-                    }))}
-                  />
-                </Form.Item>
-              )}
+        <div style={{ display: 'flex', gap: 20 }}>
+          {/* 左侧：编辑区域 */}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Form form={form} layout="vertical" onFinish={handleSave}>
+              <div style={{ display: 'flex', gap: 16 }}>
+                <div style={{ flex: 1 }}>
+                  <Form.Item
+                    name="name"
+                    label="诊断器名称"
+                    rules={[{ required: true, message: '请输入名称' }]}
+                  >
+                    <Input placeholder="如：自定义对话诊断器" />
+                  </Form.Item>
+                </div>
+                {isCreating && (
+                  <div style={{ width: 200 }}>
+                    <Form.Item
+                      name="diagnoser_type"
+                      label="诊断器类型"
+                      rules={[{ required: true, message: '请选择类型' }]}
+                    >
+                      <Select
+                        placeholder="选择类型"
+                        onChange={(value) => setCurrentDiagnoserType(value as DiagnoserType)}
+                        options={DIAGNOSER_TYPES.map(t => ({
+                          value: t.value,
+                          label: t.label
+                        }))}
+                      />
+                    </Form.Item>
+                  </div>
+                )}
+              </div>
 
               <Form.Item name="description" label="描述">
-                <TextArea rows={2} placeholder="诊断器功能描述" />
+                <Input placeholder="诊断器功能描述" />
               </Form.Item>
 
               <Form.Item name="target_prompts" label="优化目标提示词（逗号分隔）">
                 <Input placeholder="如：tmi_behavior_driver_numeric, manager_numeric" />
               </Form.Item>
 
-              <Form.Item name="variables" label="可用变量（逗号分隔）">
-                <Input placeholder="如：scenario_title, dialog_history, tmi_trajectory" />
+              <Form.Item
+                name="system_prompt"
+                label="System Prompt"
+                rules={[{ required: true, message: '请输入 System Prompt' }]}
+              >
+                <TextArea
+                  rows={8}
+                  style={{ fontFamily: '"SF Mono", "Monaco", "Inconsolata", monospace', fontSize: 13 }}
+                  placeholder="定义诊断专家的角色和输出格式..."
+                />
               </Form.Item>
+
+              <Form.Item
+                name="user_message_template"
+                label="User Message 模板"
+                rules={[{ required: true, message: '请输入 User Message 模板' }]}
+              >
+                <TextArea
+                  ref={textAreaRef}
+                  rows={12}
+                  style={{ 
+                    fontFamily: '"SF Mono", "Monaco", "Inconsolata", monospace',
+                    fontSize: 13,
+                    lineHeight: 1.6,
+                  }}
+                  placeholder="包含诊断所需数据的模板..."
+                  onChange={(e) => setTemplateContent(e.target.value)}
+                  onSelect={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onKeyUp={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onClick={(e) => {
+                    const target = e.target as HTMLTextAreaElement;
+                    cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
+                  }}
+                  onScroll={(e) => {
+                    scrollPosRef.current = (e.target as HTMLTextAreaElement).scrollTop;
+                  }}
+                />
+              </Form.Item>
+
+              <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
+                <Space>
+                  <Button onClick={() => {
+                    setEditModalVisible(false);
+                    setTemplateContent('');
+                  }}>取消</Button>
+                  <Button type="primary" htmlType="submit">保存</Button>
+                </Space>
+              </Form.Item>
+            </Form>
+          </div>
+
+          {/* 右侧：变量面板 */}
+          <div style={{ 
+            width: 280, 
+            flexShrink: 0,
+            background: '#fafafa',
+            borderRadius: 8,
+            padding: 12,
+            maxHeight: 650,
+            overflowY: 'auto',
+          }}>
+            <div style={{ 
+              fontSize: 13, 
+              fontWeight: 600, 
+              color: '#333',
+              marginBottom: 8,
+              paddingBottom: 8,
+              borderBottom: '1px solid #e8e8e8',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}>
+              <span>📋 点击插入变量</span>
+              <span style={{ fontSize: 11, fontWeight: 400, color: '#52c41a' }}>
+                已用 {usedVariables.size} 个
+              </span>
+            </div>
+            
+            {currentVariableGroups.map(group => {
+              const usedInGroup = group.variables.filter(v => usedVariables.has(v.name)).length;
+              return (
+                <div key={group.category} style={{ marginBottom: 14 }}>
+                  <div style={{ 
+                    fontSize: 12, 
+                    color: '#666', 
+                    marginBottom: 6,
+                    fontWeight: 500,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                  }}>
+                    <span>{group.category}</span>
+                    {usedInGroup > 0 && (
+                      <span style={{ fontSize: 10, color: '#52c41a' }}>
+                        {usedInGroup}/{group.variables.length}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {group.variables.map(v => {
+                      const isUsed = usedVariables.has(v.name);
+                      return (
+                        <Tooltip key={v.name} title={`{{${v.name}}}`} placement="left">
+                          <div
+                            onClick={() => insertVariable(v.name, v.label)}
+                            style={{ 
+                              cursor: 'pointer',
+                              fontSize: 12,
+                              padding: '4px 8px',
+                              borderRadius: 4,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              background: isUsed ? '#f6ffed' : '#fff',
+                              border: isUsed ? '1px solid #b7eb8f' : '1px solid #e8e8e8',
+                              transition: 'all 0.15s',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#d9f7be' : '#e6f4ff';
+                              e.currentTarget.style.borderColor = isUsed ? '#95de64' : '#91caff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = isUsed ? '#f6ffed' : '#fff';
+                              e.currentTarget.style.borderColor = isUsed ? '#b7eb8f' : '#e8e8e8';
+                            }}
+                          >
+                            <span style={{ color: '#333' }}>{v.label}</span>
+                            {isUsed && (
+                              <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 12 }} />
+                            )}
+                          </div>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            
+            <div style={{ 
+              marginTop: 12, 
+              padding: 8, 
+              background: '#fff',
+              borderRadius: 4,
+              border: '1px dashed #d9d9d9',
+              fontSize: 11,
+              color: '#999',
+            }}>
+              💡 只有上述变量会在运行时被替换
             </div>
           </div>
-
-          <Form.Item
-            name="system_prompt"
-            label="System Prompt"
-            rules={[{ required: true, message: '请输入 System Prompt' }]}
-          >
-            <TextArea
-              rows={12}
-              style={{ fontFamily: 'monospace', fontSize: 13 }}
-              placeholder="定义诊断专家的角色和输出格式..."
-            />
-          </Form.Item>
-
-          <Form.Item
-            name="user_message_template"
-            label="User Message 模板"
-            rules={[{ required: true, message: '请输入 User Message 模板' }]}
-            extra={
-              <div style={{ marginTop: 8 }}>
-                {/* 🔥 变量验证警告 */}
-                {templateValidation && !templateValidation.valid && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    icon={<WarningOutlined />}
-                    message={
-                      <span>
-                        未知变量：
-                        <Text code style={{ color: '#ff4d4f' }}>
-                          {templateValidation.unknownVariables.map(v => `{{${v}}}`).join(', ')}
-                        </Text>
-                      </span>
-                    }
-                    style={{ marginBottom: 8 }}
-                  />
-                )}
-                
-                {/* 🔥 根据诊断器类型显示可用变量 */}
-                <Text type="secondary" strong>
-                  可用变量（{editingDiagnoser?.diagnoser_type || currentDiagnoserType}）- 点击插入：
-                </Text>
-                <div style={{ marginTop: 4, maxHeight: 150, overflowY: 'auto' }}>
-                  {currentVariables.map(v => (
-                    <Tooltip key={v.name} title={`${v.desc}${v.example ? ` (示例: ${v.example})` : ''}`}>
-                      <Tag 
-                        color="blue"
-                        style={{ cursor: 'pointer', marginBottom: 4 }}
-                        onClick={() => insertVariable(v.display)}
-                      >
-                        {v.display}
-                      </Tag>
-                    </Tooltip>
-                  ))}
-                </div>
-                <Text type="secondary" style={{ fontSize: 11, marginTop: 4, display: 'block' }}>
-                  💡 只有上述变量会在运行时被替换，其他 {'{{xxx}}'} 会原样保留
-                </Text>
-              </div>
-            }
-          >
-            <TextArea
-              rows={12}
-              style={{ fontFamily: 'monospace', fontSize: 13 }}
-              placeholder="包含诊断所需数据的模板..."
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              onFocus={(e) => { userMessageRef.current = e.target as HTMLTextAreaElement; }}
-              onClick={(e) => { userMessageRef.current = e.target as HTMLTextAreaElement; }}
-            />
-          </Form.Item>
-
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
-            <Space>
-              <Button onClick={() => setEditModalVisible(false)}>取消</Button>
-              <Button type="primary" htmlType="submit">保存</Button>
-            </Space>
-          </div>
-        </Form>
+        </div>
       </Modal>
 
       {/* 查看弹窗 */}
