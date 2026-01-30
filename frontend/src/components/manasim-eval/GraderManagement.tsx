@@ -7,7 +7,7 @@
  * - 按 Grader 类型显示不同的可用变量
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Card, Button, Table, Modal, Form, Input, message, 
   Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs, Alert
@@ -193,12 +193,40 @@ const GraderManagement: React.FC = () => {
     setModalVisible(true);
   };
 
-  // 插入变量
+  // 🔥 引用 TextArea 的 DOM 元素
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // 🔥 插入变量到光标位置
   const insertVariable = (variable: string) => {
+    const textArea = textAreaRef.current;
     const currentValue = form.getFieldValue('prompt_template') || '';
-    form.setFieldsValue({
-      prompt_template: currentValue + variable
-    });
+    
+    if (textArea) {
+      // 获取光标位置
+      const start = textArea.selectionStart || 0;
+      const end = textArea.selectionEnd || 0;
+      
+      // 在光标位置插入变量
+      const newValue = currentValue.substring(0, start) + variable + currentValue.substring(end);
+      
+      // 更新表单值
+      form.setFieldsValue({ prompt_template: newValue });
+      
+      // 触发验证
+      handleTemplateChange(newValue);
+      
+      // 恢复焦点并设置光标到插入文本之后
+      setTimeout(() => {
+        textArea.focus();
+        const newCursorPos = start + variable.length;
+        textArea.setSelectionRange(newCursorPos, newCursorPos);
+      }, 0);
+    } else {
+      // 降级：追加到末尾
+      const newValue = currentValue + variable;
+      form.setFieldsValue({ prompt_template: newValue });
+      handleTemplateChange(newValue);
+    }
   };
 
   // ========== 导出功能 ==========
@@ -657,6 +685,8 @@ const GraderManagement: React.FC = () => {
               rows={12} 
               placeholder="输入评分提示词，使用 {{变量名}} 引用变量"
               onChange={(e) => handleTemplateChange(e.target.value)}
+              onFocus={(e) => { textAreaRef.current = e.target as HTMLTextAreaElement; }}
+              onClick={(e) => { textAreaRef.current = e.target as HTMLTextAreaElement; }}
             />
           </Form.Item>
         </Form>

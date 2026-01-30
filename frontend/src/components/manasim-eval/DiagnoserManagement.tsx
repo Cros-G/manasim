@@ -91,8 +91,8 @@ const DiagnoserManagement: React.FC = () => {
     unknownVariables: string[];
   } | null>(null);
   
-  // 🔥 引用 TextArea
-  const userMessageRef = useRef<any>(null);
+  // 🔥 引用 TextArea 的 DOM 元素
+  const userMessageRef = useRef<HTMLTextAreaElement | null>(null);
   
   // 🔥 获取当前诊断器类型对应的可用变量
   const currentVariables = useMemo(() => {
@@ -100,14 +100,37 @@ const DiagnoserManagement: React.FC = () => {
     return getDiagnoserVariables(type as DiagnoserTypeEnum);
   }, [editingDiagnoser, currentDiagnoserType]);
   
-  // 🔥 插入变量到模板
+  // 🔥 插入变量到光标位置
   const insertVariable = (variable: string) => {
+    const textArea = userMessageRef.current;
     const currentValue = form.getFieldValue('user_message_template') || '';
-    form.setFieldsValue({
-      user_message_template: currentValue + variable
-    });
-    // 触发验证
-    handleTemplateChange(currentValue + variable);
+    
+    if (textArea) {
+      // 获取光标位置
+      const start = textArea.selectionStart || 0;
+      const end = textArea.selectionEnd || 0;
+      
+      // 在光标位置插入变量
+      const newValue = currentValue.substring(0, start) + variable + currentValue.substring(end);
+      
+      // 更新表单值
+      form.setFieldsValue({ user_message_template: newValue });
+      
+      // 触发验证
+      handleTemplateChange(newValue);
+      
+      // 恢复焦点并设置光标到插入文本之后
+      setTimeout(() => {
+        textArea.focus();
+        const newCursorPos = start + variable.length;
+        textArea.setSelectionRange(newCursorPos, newCursorPos);
+      }, 0);
+    } else {
+      // 降级：追加到末尾
+      const newValue = currentValue + variable;
+      form.setFieldsValue({ user_message_template: newValue });
+      handleTemplateChange(newValue);
+    }
   };
   
   // 🔥 实时验证模板
@@ -520,11 +543,12 @@ const DiagnoserManagement: React.FC = () => {
             }
           >
             <TextArea
-              ref={userMessageRef}
               rows={12}
               style={{ fontFamily: 'monospace', fontSize: 13 }}
               placeholder="包含诊断所需数据的模板..."
               onChange={(e) => handleTemplateChange(e.target.value)}
+              onFocus={(e) => { userMessageRef.current = e.target as HTMLTextAreaElement; }}
+              onClick={(e) => { userMessageRef.current = e.target as HTMLTextAreaElement; }}
             />
           </Form.Item>
 
