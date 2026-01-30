@@ -1636,7 +1636,11 @@ class ManasimEvalRunnerService {
       prompt_tokens: row.prompt_tokens,
       completion_tokens: row.completion_tokens,
       duration_ms: row.duration_ms,
-      created_at: new Date(row.created_at)
+      created_at: new Date(row.created_at),
+      // 🔥 Grader LLM 调用记录
+      grader_llm_system_prompt: row.grader_llm_system_prompt || null,
+      grader_llm_user_message: row.grader_llm_user_message || null,
+      grader_llm_output: row.grader_llm_output || null
     };
   }
 }
