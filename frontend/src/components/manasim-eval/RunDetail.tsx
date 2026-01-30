@@ -2323,13 +2323,12 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                     background: '#f5f5f5', 
                                     padding: '8px', 
                                     borderRadius: '4px',
-                                    maxHeight: '150px',
+                                    maxHeight: '300px',
                                     overflow: 'auto',
                                     whiteSpace: 'pre-wrap',
                                     wordBreak: 'break-word'
                                   }}>
-                                    {record.system_prompt?.slice(0, 1000) || '-'}
-                                    {record.system_prompt?.length > 1000 ? '...(截断)' : ''}
+                                    {record.system_prompt || '-'}
                                   </pre>
                                   <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>User Message</Divider>
                                   <pre style={{ 
@@ -2337,13 +2336,12 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                     background: '#e6f7ff', 
                                     padding: '8px', 
                                     borderRadius: '4px',
-                                    maxHeight: '100px',
+                                    maxHeight: '200px',
                                     overflow: 'auto',
                                     whiteSpace: 'pre-wrap',
                                     wordBreak: 'break-word'
                                   }}>
-                                    {record.user_message?.slice(0, 500) || '-'}
-                                    {record.user_message?.length > 500 ? '...(截断)' : ''}
+                                    {record.user_message || '-'}
                                   </pre>
                                   <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>LLM Output</Divider>
                                   <pre style={{ 
@@ -2351,13 +2349,12 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                     background: '#f6ffed', 
                                     padding: '8px', 
                                     borderRadius: '4px',
-                                    maxHeight: '150px',
+                                    maxHeight: '200px',
                                     overflow: 'auto',
                                     whiteSpace: 'pre-wrap',
                                     wordBreak: 'break-word'
                                   }}>
-                                    {record.llm_output?.slice(0, 1000) || '-'}
-                                    {record.llm_output?.length > 1000 ? '...(截断)' : ''}
+                                    {record.llm_output || '-'}
                                   </pre>
                                   {/* 🔥 显示该调用的节点级评分详情 */}
                                   {(() => {
