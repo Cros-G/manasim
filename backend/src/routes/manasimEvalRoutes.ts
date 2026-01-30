@@ -1135,7 +1135,7 @@ router.get('/runs/:id/export', async (req: Request, res: Response, next: NextFun
 });
 
 /**
- * GET /definitions/:id/export - 导出 Eval 定义
+ * GET /definitions/:id/export - 导出 Eval 定义（完整版）
  */
 router.get('/definitions/:id/export', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -1157,7 +1157,31 @@ router.get('/definitions/:id/export', async (req: Request, res: Response, next: 
       return;
     }
 
-    const json = manasimEvalExportService.exportEvalDefinition(eval_ as any);
+    // 🔥 获取评估级 Grader IDs
+    const evaluationGraderIds = await manasimEvalDefinitionService.getEvaluationGraderIds(id);
+
+    // 🔥 获取每个 Task 的节点级 Grader 配置
+    const tasksWithNodeGraders = await Promise.all(
+      eval_.tasks.map(async (task) => {
+        const nodeGraders = await manasimEvalDefinitionService.getNodeGradersByTaskId(task.id);
+        return {
+          ...task,
+          node_grader_configs: nodeGraders.map(ng => ({
+            grader_id: ng.grader.id,
+            node_type: ng.node_type
+          }))
+        };
+      })
+    );
+
+    // 🔥 构建完整的导出数据
+    const exportData = {
+      ...eval_,
+      evaluation_grader_ids: evaluationGraderIds,
+      tasks: tasksWithNodeGraders
+    };
+
+    const json = manasimEvalExportService.exportEvalDefinition(exportData as any);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="eval-definition-${id}.json"`);
     res.send(json);
@@ -1167,7 +1191,7 @@ router.get('/definitions/:id/export', async (req: Request, res: Response, next: 
 });
 
 /**
- * POST /definitions/import - 导入 Eval 定义
+ * POST /definitions/import - 导入 Eval 定义（完整版）
  */
 router.post('/definitions/import', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -1193,15 +1217,37 @@ router.post('/definitions/import', async (req: Request, res: Response, next: Nex
       description: importData.description
     });
 
+    // 🔥 设置评估级 Grader IDs（如果有）
+    if (importData.evaluation_grader_ids && importData.evaluation_grader_ids.length > 0) {
+      await manasimEvalDefinitionService.setEvaluationGraderIds(eval_.id, importData.evaluation_grader_ids);
+    }
+
     // 创建 Tasks
     for (const taskData of importData.tasks || []) {
-      await manasimEvalDefinitionService.createTask(eval_.id, {
+      // 🔥 创建 Task（包含新字段）
+      const task = await manasimEvalDefinitionService.createTask(eval_.id, {
         scenario_id: taskData.scenario_id,
         simulator_id: taskData.simulator_id,
         max_turns: taskData.max_turns || 10,
         trial_count: taskData.trial_count || 1,
+        model: taskData.model || 'qwen-plus',
+        prompt_language: taskData.prompt_language || 'zh',
+        ending_mode: taskData.ending_mode || 'turns',
         grader_ids: taskData.grader_ids || []
       });
+
+      // 🔥 添加节点级 Grader 配置（如果有）
+      if (taskData.node_grader_configs && taskData.node_grader_configs.length > 0) {
+        try {
+          await manasimEvalDefinitionService.setTaskNodeGraders(
+            task.id,
+            taskData.node_grader_configs
+          );
+        } catch (e) {
+          // 忽略节点级 Grader 添加失败（可能 Grader 不存在）
+          console.warn(`[Import] 添加节点级 Grader 配置失败:`, e);
+        }
+      }
     }
 
     // 返回创建的 Eval（含 Tasks）

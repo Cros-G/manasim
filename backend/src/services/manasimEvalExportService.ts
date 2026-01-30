@@ -48,6 +48,11 @@ interface RunData {
   trials: TrialData[];
 }
 
+interface NodeGraderConfig {
+  grader_id: string;
+  node_type: string;
+}
+
 interface TaskData {
   id?: string;
   eval_id?: string;
@@ -58,8 +63,15 @@ interface TaskData {
   sort_order?: number;
   scenario_title?: string;
   simulator_name?: string;
+  // 🔥 新增字段
+  model?: string;
+  prompt_language?: string;
+  ending_mode?: string;
+  // Grader 配置
   graders?: Array<{ id: string; name: string }>;
   grader_ids?: string[];
+  // 🔥 节点级 Grader 配置
+  node_grader_configs?: NodeGraderConfig[];
 }
 
 interface EvalDefinitionData {
@@ -70,6 +82,8 @@ interface EvalDefinitionData {
   created_at?: string | Date;
   updated_at?: string | Date;
   tasks: TaskData[];
+  // 🔥 评估级 Grader IDs
+  evaluation_grader_ids?: string[];
 }
 
 interface GraderStats {
@@ -94,12 +108,24 @@ interface ImportData {
   version?: string;
   name?: string;
   description?: string;
+  // 🔥 评估级 Grader IDs
+  evaluation_grader_ids?: string[];
   tasks?: Array<{
     scenario_id?: string;
     simulator_id?: string;
     max_turns?: number;
     trial_count?: number;
+    // 🔥 新增字段
+    model?: string;
+    prompt_language?: string;
+    ending_mode?: string;
+    // 对话级 Grader
     grader_ids?: string[];
+    // 🔥 节点级 Grader 配置
+    node_grader_configs?: Array<{
+      grader_id: string;
+      node_type: string;
+    }>;
   }>;
 }
 
@@ -199,19 +225,28 @@ export class ManasimEvalExportService {
   }
 
   /**
-   * 导出 Eval 定义
+   * 导出 Eval 定义（完整版，包含所有配置）
    */
   exportEvalDefinition(evalData: EvalDefinitionData): string {
     const exportData = {
-      version: '1.0',
+      version: '2.0',  // 🔥 升级版本号
       name: evalData.name,
       description: evalData.description,
+      // 🔥 评估级 Grader IDs
+      evaluation_grader_ids: evalData.evaluation_grader_ids || [],
       tasks: evalData.tasks.map(task => ({
         scenario_id: task.scenario_id,
         simulator_id: task.simulator_id,
         max_turns: task.max_turns,
         trial_count: task.trial_count,
-        grader_ids: task.graders?.map(g => g.id) || task.grader_ids || []
+        // 🔥 新增字段
+        model: task.model || 'qwen-plus',
+        prompt_language: task.prompt_language || 'zh',
+        ending_mode: task.ending_mode || 'turns',
+        // 对话级 Grader
+        grader_ids: task.graders?.map(g => g.id) || task.grader_ids || [],
+        // 🔥 节点级 Grader 配置
+        node_grader_configs: task.node_grader_configs || []
       })),
       exported_at: new Date().toISOString()
     };
