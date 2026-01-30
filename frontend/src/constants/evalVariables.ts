@@ -1,6 +1,9 @@
 /**
  * Eval 系统变量定义 - 前端版本
  * 
+ * ⚠️ 重要：此文件必须与后端保持同步！
+ * 后端定义在：backend/src/constants/evalVariables.ts
+ * 
  * 参照 ManaSim 提示词管理的设计：
  * - 变量按类别分组
  * - 每个变量有中文标签
@@ -111,6 +114,11 @@ export const EVALUATION_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
       { name: 'partner_name', label: 'AI 下属姓名' },
       { name: 'partner_bio', label: 'AI 下属人设' },
       { name: 'hidden_info', label: '隐藏信息' },
+      { name: 'name', label: '角色姓名' },
+      { name: 'age', label: '角色年龄' },
+      { name: 'position', label: '角色职位' },
+      { name: 'career_length', label: '从业年限' },
+      { name: 'tenure', label: '任期' },
     ]
   },
   {
@@ -123,8 +131,10 @@ export const EVALUATION_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
   {
     category: '评估结果',
     variables: [
-      { name: 'evaluation_analysis_result', label: '能力分析结果' },
-      { name: 'evaluation_outcome_result', label: '可能结果预测' },
+      { name: 'evaluation_analysis_output', label: '能力分析输出' },
+      { name: 'evaluation_analysis_result', label: '能力分析结果（同上）' },
+      { name: 'evaluation_outcome_output', label: '可能结果输出' },
+      { name: 'evaluation_outcome_result', label: '可能结果预测（同上）' },
     ]
   }
 ];

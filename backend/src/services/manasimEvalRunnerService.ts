@@ -740,6 +740,33 @@ class ManasimEvalRunnerService {
 
     console.log(`[EvalRunner] 开始节点级评分，共 ${nodeGraders.length} 个 Grader 配置`);
 
+    // 🔥 获取场景信息（用于填充节点级 Grader 的上下文变量）
+    const trial = await db.get<{ conversation_id: string }>(
+      `SELECT conversation_id FROM manasim_eval_trials WHERE id = ?`,
+      [trialId]
+    );
+    let scenarioInfo = { scenario_title: '', scenario_background: '', dialog_history: '' };
+    
+    if (trial?.conversation_id) {
+      try {
+        const { conversation, messages } = await manasimConversationService.getConversation(trial.conversation_id);
+        const { scenario } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+        
+        scenarioInfo = {
+          scenario_title: scenario?.task_title || '未知场景',
+          scenario_background: scenario?.background || '',
+          dialog_history: messages
+            .map(m => {
+              const role = m.role === 'assistant' ? '下属' : '领导';
+              return `${role}: ${m.content}`;
+            })
+            .join('\n')
+        };
+      } catch (e) {
+        console.warn(`[EvalRunner] 获取节点级 Grader 上下文信息失败:`, e);
+      }
+    }
+
     // 获取 Trial 的所有 LLM 调用记录
     const llmCalls = await db.all<{
       id: string;
@@ -774,7 +801,8 @@ class ManasimEvalRunnerService {
       });
       
       for (const { grader } of applicableGraders) {
-        await this.runSingleNodeGrader(trialId, llmCall, grader, model);
+        // 🔥 传递场景上下文信息
+        await this.runSingleNodeGrader(trialId, llmCall, grader, model, scenarioInfo);
       }
     }
   }
@@ -793,7 +821,13 @@ class ManasimEvalRunnerService {
       llm_output: string;
     },
     grader: ManasimEvalGrader,
-    model: string
+    model: string,
+    // 🔥 新增：场景上下文信息
+    scenarioContext: {
+      scenario_title: string;
+      scenario_background: string;
+      dialog_history: string;
+    } = { scenario_title: '', scenario_background: '', dialog_history: '' }
   ): Promise<void> {
     const gradeId = uuidv4();
     const now = new Date().toISOString();
@@ -807,17 +841,17 @@ class ManasimEvalRunnerService {
         [gradeId, trialId, llmCall.id, grader.id, grader.name, llmCall.node_type, llmCall.turn_number, now]
       );
 
-      // 准备节点级变量
+      // 🔥 准备节点级变量（现在包含真实的场景上下文）
       const variables: NodeGraderVariables = {
         node_type: llmCall.node_type,
         turn_number: llmCall.turn_number,
         llm_system_prompt: llmCall.system_prompt,
         llm_user_message: llmCall.user_message,
         llm_output: llmCall.llm_output,
-        dialog_history: '', // 可以后续扩展
+        dialog_history: scenarioContext.dialog_history,
         current_user_message: llmCall.user_message,
-        scenario_title: '',
-        scenario_background: ''
+        scenario_title: scenarioContext.scenario_title,
+        scenario_background: scenarioContext.scenario_background
       };
 
       // 渲染模板
