@@ -842,11 +842,16 @@ class ManasimEvalRunnerService {
       );
 
       // 🔥 准备节点级变量（现在包含真实的场景上下文）
+      // 同时传递两种变量名以兼容不同写法的模板
       const variables: NodeGraderVariables = {
         node_type: llmCall.node_type,
         turn_number: llmCall.turn_number,
+        // 同时支持 llm_system_prompt 和 system_prompt
         llm_system_prompt: llmCall.system_prompt,
+        system_prompt: llmCall.system_prompt,  // 🔥 别名，兼容旧模板
+        // 同时支持 llm_user_message 和 user_message
         llm_user_message: llmCall.user_message,
+        user_message: llmCall.user_message,    // 🔥 别名，兼容旧模板
         llm_output: llmCall.llm_output,
         dialog_history: scenarioContext.dialog_history,
         current_user_message: llmCall.user_message,
@@ -1034,18 +1039,30 @@ class ManasimEvalRunnerService {
     }
 
     return {
+      // 场景信息
       scenario_title: scenario?.task_title || '未知场景',
       scenario_background: scenario?.background || '',
+      background_thirdperson: scenario?.background_thirdperson || scenario?.background || '', // 🔥 兼容某些 Grader 使用
       learner_goal: scenario?.learner_goal || '',
       key_points: scenario?.key_points || '',
+      // 角色信息（完整版，兼容不同模板写法）
       partner_name: partner?.name || '未知',
       partner_bio: partner?.bio || '',
+      bio: partner?.bio || '',  // 🔥 别名，兼容某些 Grader
       first_line: partner?.first_line || '',
-      hidden_info: partner?.hidden_info || '',  // 🔥 新增：角色隐藏信息
+      hidden_info: partner?.hidden_info || '',
+      // 🔥 新增：角色详细信息（兼容评估级模板写法）
+      name: partner?.name || '未知',
+      age: partner?.age?.toString() || '',
+      position: partner?.position || '',
+      career_length: partner?.career_length || '',
+      tenure: partner?.tenure || '',
+      // 对话数据
       dialog_history: dialogHistory,
       turn_count: Math.floor(messages.length / 2),
       final_tmi_state: finalTmiState,
-      numeric_tmi_definition: numericTmiDefinition,  // 🔥 新增：数值式 TMI 定义
+      numeric_tmi_definition: numericTmiDefinition,
+      // 其他
       simulator_name: simulator?.name || '未知 Simulator'
     };
   }

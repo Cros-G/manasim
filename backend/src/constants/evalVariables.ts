@@ -37,6 +37,7 @@ export const CONVERSATION_GRADER_VARIABLES: VariableGroup[] = [
     variables: [
       { name: 'scenario_title', label: '场景标题', source: 'scenario.task_title' },
       { name: 'scenario_background', label: '场景背景', source: 'scenario.background' },
+      { name: 'background_thirdperson', label: '场景背景（第三人称）', source: 'scenario.background_thirdperson' },
       { name: 'learner_goal', label: '学员目标', source: 'scenario.learner_goal' },
       { name: 'key_points', label: '考点/关键点', source: 'scenario.key_points' },
     ]
@@ -46,8 +47,14 @@ export const CONVERSATION_GRADER_VARIABLES: VariableGroup[] = [
     variables: [
       { name: 'partner_name', label: 'AI 下属姓名', source: 'partner.name' },
       { name: 'partner_bio', label: 'AI 下属人设', source: 'partner.bio' },
+      { name: 'bio', label: 'AI 下属人设（别名）', source: '与 partner_bio 相同' },
       { name: 'first_line', label: '开场白', source: 'partner.first_line' },
       { name: 'hidden_info', label: '隐藏信息', source: 'partner.hidden_info' },
+      { name: 'name', label: '角色姓名', source: 'partner.name' },
+      { name: 'age', label: '角色年龄', source: 'partner.age' },
+      { name: 'position', label: '角色职位', source: 'partner.position' },
+      { name: 'career_length', label: '从业年限', source: 'partner.career_length' },
+      { name: 'tenure', label: '任期', source: 'partner.tenure' },
     ]
   },
   {
@@ -78,8 +85,10 @@ export const NODE_GRADER_VARIABLES: VariableGroup[] = [
     variables: [
       { name: 'node_type', label: '节点类型', source: 'llmCall.node_type' },
       { name: 'turn_number', label: '当前轮次', source: 'llmCall.turn_number' },
-      { name: 'llm_system_prompt', label: 'LLM 系统提示词', source: 'llmCall.system_prompt' },
-      { name: 'llm_user_message', label: 'LLM 用户输入', source: 'llmCall.user_message' },
+      { name: 'llm_system_prompt', label: 'LLM 系统提示词（推荐）', source: 'llmCall.system_prompt' },
+      { name: 'system_prompt', label: 'LLM 系统提示词（别名）', source: '与 llm_system_prompt 相同' },
+      { name: 'llm_user_message', label: 'LLM 用户输入（推荐）', source: 'llmCall.user_message' },
+      { name: 'user_message', label: 'LLM 用户输入（别名）', source: '与 llm_user_message 相同' },
       { name: 'llm_output', label: 'LLM 输出内容', source: 'llmCall.llm_output' },
     ]
   },
@@ -135,10 +144,10 @@ export const EVALUATION_GRADER_VARIABLES: VariableGroup[] = [
   {
     category: '评估结果',
     variables: [
-      { name: 'evaluation_analysis_output', label: '能力分析输出', source: 'LLM生成的能力分析' },
-      { name: 'evaluation_analysis_result', label: '能力分析结果（同上）', source: 'evaluation_analysis_output 的别名' },
-      { name: 'evaluation_outcome_output', label: '可能结果输出', source: 'LLM生成的可能结果' },
-      { name: 'evaluation_outcome_result', label: '可能结果预测（同上）', source: 'evaluation_outcome_output 的别名' },
+      { name: 'evaluation_analysis_output', label: '能力分析输出（推荐）', source: 'LLM生成的能力分析' },
+      { name: 'evaluation_analysis_result', label: '能力分析输出（别名）', source: '与 evaluation_analysis_output 相同' },
+      { name: 'evaluation_outcome_output', label: '可能结果输出（推荐）', source: 'LLM生成的可能结果' },
+      { name: 'evaluation_outcome_result', label: '可能结果输出（别名）', source: '与 evaluation_outcome_output 相同' },
     ]
   }
 ];
