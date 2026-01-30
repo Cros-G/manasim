@@ -2005,6 +2005,68 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       <Text type="secondary" style={{ fontSize: '12px' }}>
                         模型: {grade.model_used} | 耗时: {grade.duration_ms}ms
                       </Text>
+                      
+                      {/* 🔥 LLM 调用详情（可折叠） */}
+                      {(grade.grader_llm_system_prompt || grade.grader_llm_output) && (
+                        <Collapse 
+                          size="small" 
+                          style={{ marginTop: '8px' }}
+                          items={[{
+                            key: 'llm-details',
+                            label: <span style={{ fontSize: '12px' }}>📋 查看 Grader LLM 调用详情</span>,
+                            children: (
+                              <div style={{ fontSize: '12px' }}>
+                                <div style={{ marginBottom: '8px' }}>
+                                  <Text strong style={{ fontSize: '11px' }}>System Prompt:</Text>
+                                  <pre style={{ 
+                                    background: '#f6f8fa', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word',
+                                    fontSize: '11px',
+                                    maxHeight: '200px',
+                                    overflow: 'auto',
+                                    margin: '4px 0'
+                                  }}>
+                                    {grade.grader_llm_system_prompt || '(无)'}
+                                  </pre>
+                                </div>
+                                <div style={{ marginBottom: '8px' }}>
+                                  <Text strong style={{ fontSize: '11px' }}>User Message:</Text>
+                                  <pre style={{ 
+                                    background: '#f6f8fa', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word',
+                                    fontSize: '11px',
+                                    margin: '4px 0'
+                                  }}>
+                                    {grade.grader_llm_user_message || '(无)'}
+                                  </pre>
+                                </div>
+                                <div>
+                                  <Text strong style={{ fontSize: '11px' }}>LLM Output:</Text>
+                                  <pre style={{ 
+                                    background: '#f6f8fa', 
+                                    padding: '8px', 
+                                    borderRadius: '4px',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word',
+                                    fontSize: '11px',
+                                    maxHeight: '200px',
+                                    overflow: 'auto',
+                                    margin: '4px 0'
+                                  }}>
+                                    {grade.grader_llm_output || '(无)'}
+                                  </pre>
+                                </div>
+                              </div>
+                            )
+                          }]}
+                        />
+                      )}
                     </Space>
                   </div>
                 ))}

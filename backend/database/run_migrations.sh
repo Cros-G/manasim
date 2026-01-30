@@ -902,6 +902,24 @@ else
 fi
 
 # ============================================================================
+# 120. 为对话级/评估级评分表添加 Grader LLM 输入输出字段
+# ============================================================================
+echo ""
+echo "📝 120. 为 trial_grades 添加 Grader LLM 输入输出字段..."
+
+has_grader_llm_prompt=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_eval_trial_grades);" 2>/dev/null | grep -c "grader_llm_system_prompt")
+has_grader_llm_prompt=${has_grader_llm_prompt:-0}
+if [ "$has_grader_llm_prompt" -eq 0 ]; then
+    echo "   添加 grader_llm_system_prompt, grader_llm_user_message, grader_llm_output 字段..."
+    sqlite3 chatbot.db "ALTER TABLE manasim_eval_trial_grades ADD COLUMN grader_llm_system_prompt TEXT;" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "ALTER TABLE manasim_eval_trial_grades ADD COLUMN grader_llm_user_message TEXT;" 2>&1 || echo "   (字段可能已存在)"
+    sqlite3 chatbot.db "ALTER TABLE manasim_eval_trial_grades ADD COLUMN grader_llm_output TEXT;" 2>&1 || echo "   (字段可能已存在)"
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 字段已存在"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 

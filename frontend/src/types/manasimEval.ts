@@ -316,6 +316,10 @@ export interface ManasimEvalTrialGrade {
   completion_tokens: number;
   duration_ms: number;
   created_at: string;
+  // 🔥 Grader LLM 调用记录
+  grader_llm_system_prompt?: string | null;
+  grader_llm_user_message?: string | null;
+  grader_llm_output?: string | null;
 }
 
 // ============================================================================

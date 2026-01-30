@@ -681,11 +681,13 @@ class ManasimEvalRunnerService {
       // 解析输出
       const output = this.parseGraderOutput(rawOutput);
 
-      // 更新评分记录
+      // 更新评分记录（包含 LLM 原始调用记录）
+      const userMessage = '请评估并输出评分结果。';
       await db.run(
         `UPDATE manasim_eval_trial_grades 
          SET status = 'completed', score = ?, reason = ?, model_used = ?,
-             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?
+             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?,
+             grader_llm_system_prompt = ?, grader_llm_user_message = ?, grader_llm_output = ?
          WHERE id = ?`,
         [
           output.score,
@@ -694,6 +696,9 @@ class ManasimEvalRunnerService {
           completion.usage?.prompt_tokens || 0,
           completion.usage?.completion_tokens || 0,
           durationMs,
+          prompt,           // 🔥 保存渲染后的 system prompt
+          userMessage,      // 🔥 保存 user message
+          rawOutput,        // 🔥 保存 LLM 原始输出
           gradeId
         ]
       );
@@ -702,7 +707,7 @@ class ManasimEvalRunnerService {
       await auditService.logAIInteraction({
         conversationId: trialId,
         systemPrompt: prompt,
-        userInput: '请评估并输出评分结果。',
+        userInput: userMessage,
         aiRawOutput: rawOutput,
         aiParsedOutput: JSON.stringify(output),
         modelUsed: model,
@@ -1075,11 +1080,13 @@ class ManasimEvalRunnerService {
         promptName: grade.grader_name_snapshot || undefined
       });
 
-      // 保存结果
+      // 保存结果（包含 LLM 原始调用记录）
+      const userMessage = '请评估并输出评分结果。';
       await db.run(
         `UPDATE manasim_eval_trial_grades 
          SET status = 'completed', score = ?, reason = ?, model_used = ?,
-             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?
+             prompt_tokens = ?, completion_tokens = ?, duration_ms = ?,
+             grader_llm_system_prompt = ?, grader_llm_user_message = ?, grader_llm_output = ?
          WHERE id = ?`,
         [
           output.score,
@@ -1088,6 +1095,9 @@ class ManasimEvalRunnerService {
           completion.usage?.prompt_tokens || 0,
           completion.usage?.completion_tokens || 0,
           durationMs,
+          prompt,           // 🔥 保存渲染后的 system prompt
+          userMessage,      // 🔥 保存 user message
+          rawOutput,        // 🔥 保存 LLM 原始输出
           grade.id
         ]
       );
