@@ -154,23 +154,33 @@ export const EVALUATION_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
 
 export const DIAGNOSER_CONVERSATION_VARIABLE_GROUPS: VariableGroup[] = [
   {
-    category: '场景信息',
+    category: '场景设定',
     variables: [
       { name: 'scenario_title', label: '场景标题' },
-      { name: 'scenario_background', label: '场景背景' },
-      { name: 'scenario_goal', label: '场景目标' },
-      { name: 'scenario_key_points', label: '考点' },
-      { name: 'partner_bio', label: 'AI 下属人设' },
       { name: 'tmi_mode', label: 'TMI 模式' },
-      { name: 'simulator_name', label: 'Simulator 名称' },
+      { name: 'scenario_background', label: '场景背景（给学员）' },
+      { name: 'background_thirdperson', label: '场景背景（给AI）' },
+      { name: 'scenario_goal', label: '学习目标' },
+      { name: 'scenario_key_points', label: '考点' },
+      { name: 'partner_bio', label: 'AI 下属角色简介' },
+    ]
+  },
+  {
+    category: 'AI 下属详情',
+    variables: [
+      { name: 'partner_name', label: '下属姓名' },
+      { name: 'partner_position', label: '下属职位' },
+      { name: 'partner_bio_detail', label: '角色说明（bio）' },
+      { name: 'first_line', label: '开场白' },
+      { name: 'tmi_definition', label: 'TMI 定义' },
     ]
   },
   {
     category: '对话数据',
     variables: [
+      { name: 'simulator_name', label: 'Simulator 名称' },
       { name: 'dialog_history', label: '完整对话历史' },
       { name: 'tmi_trajectory', label: 'TMI 变化轨迹' },
-      { name: 'key_node_outputs', label: '关键节点输出' },
     ]
   },
   {
@@ -204,25 +214,26 @@ export const DIAGNOSER_ANALYSIS_VARIABLE_GROUPS: VariableGroup[] = [
 
 export const DIAGNOSER_SCENARIO_VARIABLE_GROUPS: VariableGroup[] = [
   {
-    category: '场景信息',
+    category: '场景设定',
     variables: [
       { name: 'scenario_title', label: '场景标题' },
-      { name: 'scenario_background', label: '场景背景' },
-      { name: 'scenario_goal', label: '场景目标' },
-      { name: 'scenario_key_points', label: '考点' },
-      { name: 'partner_bio', label: 'AI 下属人设' },
       { name: 'tmi_mode', label: 'TMI 模式' },
+      { name: 'scenario_background', label: '场景背景（给学员看）' },
+      { name: 'background_thirdperson', label: '场景背景（给 AI 看）' },
+      { name: 'scenario_goal', label: '学习目标' },
+      { name: 'scenario_key_points', label: '考点/考核要点' },
+      { name: 'partner_bio', label: 'AI 下属角色简介' },
       { name: 'first_line', label: '开场白' },
     ]
   },
   {
-    category: '统计数据',
+    category: 'Trial 统计数据',
     variables: [
-      { name: 'trial_count', label: 'Trial 总数' },
-      { name: 'avg_score', label: '平均分' },
+      { name: 'trial_count', label: '执行次数' },
+      { name: 'avg_score', label: '平均得分' },
       { name: 'success_rate', label: '成功率' },
       { name: 'trial_summaries', label: 'Trial 摘要' },
-      { name: 'common_issues', label: '常见问题' },
+      { name: 'common_issues', label: '常见问题模式' },
     ]
   }
 ];

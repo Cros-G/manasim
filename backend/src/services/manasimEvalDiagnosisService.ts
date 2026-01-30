@@ -234,6 +234,65 @@ class ManasimEvalDiagnosisService {
           variables['partner_bio'] = task.scenario?.partner_bio || '未知';
           variables['tmi_mode'] = task.scenario?.tmi_mode === 'numeric' ? '数值式 TMI' : '传统模式';
           variables['simulator_name'] = task.simulator?.name || '未知';
+          
+          // 🆕 对话诊断器新增变量
+          if (diagnoserType === 'conversation') {
+            // 获取场景的更多字段
+            const scenarioDetail = await db.get<{
+              background_thirdperson: string;
+              first_line: string;
+              numeric_tmi_definition: string;
+            }>(
+              `SELECT background_thirdperson, first_line, numeric_tmi_definition 
+               FROM manasim_scenarios WHERE id = ?`,
+              [task.scenario_id]
+            );
+            if (scenarioDetail) {
+              variables['background_thirdperson'] = scenarioDetail.background_thirdperson || '未设置';
+              variables['first_line'] = scenarioDetail.first_line || '无开场白';
+              
+              // 解析 TMI 定义
+              if (scenarioDetail.numeric_tmi_definition) {
+                try {
+                  const tmiDef = JSON.parse(scenarioDetail.numeric_tmi_definition);
+                  const tmiDesc: string[] = [];
+                  if (tmiDef.initial_tmi) {
+                    tmiDesc.push(`初始值: T=${tmiDef.initial_tmi.trust}, M=${tmiDef.initial_tmi.mindset}, I=${tmiDef.initial_tmi.interest}`);
+                  }
+                  if (tmiDef.tmi_descriptions) {
+                    const desc = tmiDef.tmi_descriptions;
+                    if (desc.trust) tmiDesc.push(`T(信任): ${desc.trust}`);
+                    if (desc.mindset) tmiDesc.push(`M(心态): ${desc.mindset}`);
+                    if (desc.interest) tmiDesc.push(`I(兴趣): ${desc.interest}`);
+                  }
+                  variables['tmi_definition'] = tmiDesc.join('\n') || '使用默认 TMI 定义';
+                } catch {
+                  variables['tmi_definition'] = '解析失败';
+                }
+              } else {
+                variables['tmi_definition'] = '使用默认 TMI 定义';
+              }
+            }
+            
+            // 获取 Partner 详细信息
+            const partner = await db.get<{
+              name: string;
+              position: string;
+              bio: string;
+            }>(
+              `SELECT name, position, bio FROM manasim_partners WHERE scenario_id = ? LIMIT 1`,
+              [task.scenario_id]
+            );
+            if (partner) {
+              variables['partner_name'] = partner.name || '未设置';
+              variables['partner_position'] = partner.position || '未设置';
+              variables['partner_bio_detail'] = partner.bio || '未设置';
+            } else {
+              variables['partner_name'] = '未设置';
+              variables['partner_position'] = '未设置';
+              variables['partner_bio_detail'] = '未设置';
+            }
+          }
         }
 
         // 对话历史
@@ -258,7 +317,15 @@ class ManasimEvalDiagnosisService {
             variables['grader_info'] = `- Grader: ${grade.grader_name_snapshot || '未知'}\n- 评分: ${grade.score}/5\n- 扣分理由: ${grade.reason || '无'}`;
           }
         } else {
-          variables['grader_info'] = '无评分信息';
+          // 🔥 汇总所有 Grader 信息
+          const allGrades = trialData.grades || [];
+          if (allGrades.length > 0) {
+            variables['grader_info'] = allGrades.map((g: any) => 
+              `- ${g.grader_name_snapshot || '未知'}: ${g.score}/5 - ${g.reason || '无理由'}`
+            ).join('\n');
+          } else {
+            variables['grader_info'] = '无评分信息';
+          }
         }
 
         // 节点级评分
@@ -306,6 +373,7 @@ class ManasimEvalDiagnosisService {
       if (scenario) {
         variables['scenario_title'] = scenario.task_title || '未知';
         variables['scenario_background'] = scenario.background || '未知';
+        variables['background_thirdperson'] = scenario.background_thirdperson || '未设置';
         variables['scenario_goal'] = scenario.learner_goal || '未知';
         variables['scenario_key_points'] = scenario.key_points || '未知';
         variables['partner_bio'] = scenario.ai_partner_intro || '未知';

@@ -159,23 +159,33 @@ export const EVALUATION_GRADER_VARIABLES: VariableGroup[] = [
 
 export const DIAGNOSER_CONVERSATION_VARIABLES: VariableGroup[] = [
   {
-    category: '场景信息',
+    category: '场景设定',
     variables: [
       { name: 'scenario_title', label: '场景标题', source: 'task.scenario.title' },
-      { name: 'scenario_background', label: '场景背景', source: 'task.scenario.background' },
-      { name: 'scenario_goal', label: '场景目标', source: 'task.scenario.goal' },
-      { name: 'scenario_key_points', label: '考点', source: 'task.scenario.key_points' },
-      { name: 'partner_bio', label: 'AI 下属人设', source: 'task.scenario.partner_bio' },
       { name: 'tmi_mode', label: 'TMI 模式', source: 'task.scenario.tmi_mode' },
-      { name: 'simulator_name', label: 'Simulator 名称', source: 'task.simulator.name' },
+      { name: 'scenario_background', label: '场景背景（给学员）', source: 'task.scenario.background' },
+      { name: 'background_thirdperson', label: '场景背景（给AI）', source: 'scenario.background_thirdperson' },
+      { name: 'scenario_goal', label: '学习目标', source: 'task.scenario.goal' },
+      { name: 'scenario_key_points', label: '考点', source: 'task.scenario.key_points' },
+      { name: 'partner_bio', label: 'AI 下属角色简介', source: 'task.scenario.partner_bio' },
+    ]
+  },
+  {
+    category: 'AI 下属详情',
+    variables: [
+      { name: 'partner_name', label: '下属姓名', source: 'partner.name' },
+      { name: 'partner_position', label: '下属职位', source: 'partner.position' },
+      { name: 'partner_bio_detail', label: '角色说明（bio）', source: 'partner.bio' },
+      { name: 'first_line', label: '开场白', source: 'scenario.first_line' },
+      { name: 'tmi_definition', label: 'TMI 定义', source: 'scenario.numeric_tmi_definition 解析' },
     ]
   },
   {
     category: '对话数据',
     variables: [
+      { name: 'simulator_name', label: 'Simulator 名称', source: 'task.simulator.name' },
       { name: 'dialog_history', label: '完整对话历史', source: 'trialData.messages 格式化' },
       { name: 'tmi_trajectory', label: 'TMI 变化轨迹', source: '从LLM调用或消息中提取' },
-      { name: 'key_node_outputs', label: '关键节点输出', source: 'trialData.llm_calls 提取' },
     ]
   },
   {
@@ -209,25 +219,26 @@ export const DIAGNOSER_ANALYSIS_VARIABLES: VariableGroup[] = [
 
 export const DIAGNOSER_SCENARIO_VARIABLES: VariableGroup[] = [
   {
-    category: '场景信息',
+    category: '场景设定',
     variables: [
       { name: 'scenario_title', label: '场景标题', source: 'scenario.task_title' },
-      { name: 'scenario_background', label: '场景背景', source: 'scenario.background' },
-      { name: 'scenario_goal', label: '场景目标', source: 'scenario.learner_goal' },
-      { name: 'scenario_key_points', label: '考点', source: 'scenario.key_points' },
-      { name: 'partner_bio', label: 'AI 下属人设', source: 'scenario.ai_partner_intro' },
       { name: 'tmi_mode', label: 'TMI 模式', source: 'scenario.tmi_mode' },
+      { name: 'scenario_background', label: '场景背景（给学员看）', source: 'scenario.background' },
+      { name: 'background_thirdperson', label: '场景背景（给 AI 看）', source: 'scenario.background_thirdperson' },
+      { name: 'scenario_goal', label: '学习目标', source: 'scenario.learner_goal' },
+      { name: 'scenario_key_points', label: '考点/考核要点', source: 'scenario.key_points' },
+      { name: 'partner_bio', label: 'AI 下属角色简介', source: 'scenario.ai_partner_intro' },
       { name: 'first_line', label: '开场白', source: 'scenario.first_line' },
     ]
   },
   {
-    category: '统计数据',
+    category: 'Trial 统计数据',
     variables: [
-      { name: 'trial_count', label: 'Trial 总数', source: '统计计算' },
-      { name: 'avg_score', label: '平均分', source: '统计计算' },
+      { name: 'trial_count', label: '执行次数', source: '统计计算' },
+      { name: 'avg_score', label: '平均得分', source: '统计计算' },
       { name: 'success_rate', label: '成功率', source: '统计计算' },
       { name: 'trial_summaries', label: 'Trial 摘要', source: '格式化生成' },
-      { name: 'common_issues', label: '常见问题', source: '扣分理由汇总' },
+      { name: 'common_issues', label: '常见问题模式', source: '扣分理由汇总' },
     ]
   }
 ];
