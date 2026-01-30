@@ -718,18 +718,19 @@ export interface NodeGraderVariables {
   user_message: string;       // 别名，兼容旧模板
   llm_output: string;
   
-  // 对话上下文
-  dialog_history: string;
-  current_user_message: string;
+  // 🔥 对话上下文（修正后的语义）
+  dialog_history: string;              // 截至当前轮之前的对话（不含当前轮）
+  current_leader_message: string;      // 当前轮领导说的话
+  current_assistant_message: string;   // 当前轮 AI 下属说的话
   
-  // 🔥 场景信息（完整）
+  // 场景信息（完整）
   scenario_title: string;
   scenario_background: string;
   background_thirdperson: string;
   learner_goal: string;
   key_points: string;
   
-  // 🔥 角色信息（完整）
+  // 角色信息（完整）
   partner_name: string;
   partner_bio: string;
   bio: string;                // 别名

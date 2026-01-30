@@ -753,7 +753,8 @@ class ManasimEvalRunnerService {
       background_thirdperson: string;
       learner_goal: string;
       key_points: string;
-      dialog_history: string;
+      // 🔥 存储原始消息数组，而不是格式化字符串
+      messages: Array<{ role: string; content: string }>;
       // Partner 信息
       partner_name: string;
       partner_bio: string;
@@ -771,7 +772,7 @@ class ManasimEvalRunnerService {
       background_thirdperson: '',
       learner_goal: '',
       key_points: '',
-      dialog_history: '',
+      messages: [],
       partner_name: '',
       partner_bio: '',
       bio: '',
@@ -795,12 +796,8 @@ class ManasimEvalRunnerService {
         scenarioInfo.background_thirdperson = scenario?.background_thirdperson || '';
         scenarioInfo.learner_goal = scenario?.learner_goal || '';
         scenarioInfo.key_points = scenario?.key_points || '';
-        scenarioInfo.dialog_history = messages
-          .map(m => {
-            const role = m.role === 'assistant' ? '下属' : '领导';
-            return `${role}: ${m.content}`;
-          })
-          .join('\n');
+        // 🔥 保存原始消息数组，用于后续根据 turn_number 动态截取
+        scenarioInfo.messages = messages.map(m => ({ role: m.role, content: m.content }));
         
         // Partner 信息
         if (partner) {
@@ -875,14 +872,14 @@ class ManasimEvalRunnerService {
     },
     grader: ManasimEvalGrader,
     model: string,
-    // 🔥 完整场景和人设上下文
+    // 🔥 完整场景和人设上下文（包含原始消息数组）
     scenarioContext: {
       scenario_title: string;
       scenario_background: string;
       background_thirdperson: string;
       learner_goal: string;
       key_points: string;
-      dialog_history: string;
+      messages: Array<{ role: string; content: string }>;
       partner_name: string;
       partner_bio: string;
       bio: string;
@@ -907,6 +904,28 @@ class ManasimEvalRunnerService {
         [gradeId, trialId, llmCall.id, grader.id, grader.name, llmCall.node_type, llmCall.turn_number, now]
       );
 
+      // 🔥 根据 turn_number 动态计算对话历史和当前轮消息
+      // 对话结构：turn 1: [领导(0), 下属(1)], turn 2: [领导(2), 下属(3)], ...
+      // 当前轮的领导消息索引 = (turn_number - 1) * 2
+      // 当前轮的下属消息索引 = (turn_number - 1) * 2 + 1
+      const currentTurnLeaderIdx = (llmCall.turn_number - 1) * 2;
+      const currentTurnAssistantIdx = currentTurnLeaderIdx + 1;
+      
+      // 🔥 dialog_history：截至当前轮之前的对话（不包含当前轮）
+      const historyMessages = scenarioContext.messages.slice(0, currentTurnLeaderIdx);
+      const dialogHistory = historyMessages
+        .map(m => {
+          const role = m.role === 'assistant' ? '下属' : '领导';
+          return `${role}: ${m.content}`;
+        })
+        .join('\n') || '（第一轮，无历史对话）';
+      
+      // 🔥 当前轮领导说的话
+      const currentLeaderMessage = scenarioContext.messages[currentTurnLeaderIdx]?.content || '';
+      
+      // 🔥 当前轮 AI 下属说的话（如果已生成）
+      const currentAssistantMessage = scenarioContext.messages[currentTurnAssistantIdx]?.content || '';
+
       // 🔥 准备节点级变量（包含完整场景和人设信息）
       const variables: NodeGraderVariables = {
         // 节点信息
@@ -918,9 +937,10 @@ class ManasimEvalRunnerService {
         llm_user_message: llmCall.user_message,
         user_message: llmCall.user_message,
         llm_output: llmCall.llm_output,
-        // 对话上下文
-        dialog_history: scenarioContext.dialog_history,
-        current_user_message: llmCall.user_message,
+        // 🔥 对话上下文（修正后的）
+        dialog_history: dialogHistory,                         // 截至当前轮之前的对话
+        current_leader_message: currentLeaderMessage,          // 当前轮领导说的话
+        current_assistant_message: currentAssistantMessage,    // 当前轮 AI 下属说的话
         // 🔥 完整场景信息
         scenario_title: scenarioContext.scenario_title,
         scenario_background: scenarioContext.scenario_background,

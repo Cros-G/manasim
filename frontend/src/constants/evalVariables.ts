@@ -92,8 +92,9 @@ export const NODE_GRADER_VARIABLE_GROUPS: VariableGroup[] = [
   {
     category: '对话上下文',
     variables: [
-      { name: 'dialog_history', label: '截至当前的对话历史' },
-      { name: 'current_user_message', label: '当前用户消息' },
+      { name: 'dialog_history', label: '截至当前轮之前的对话历史', desc: '不含当前轮的内容' },
+      { name: 'current_leader_message', label: '当前轮领导说的话' },
+      { name: 'current_assistant_message', label: '当前轮 AI 下属说的话' },
     ]
   },
   {
