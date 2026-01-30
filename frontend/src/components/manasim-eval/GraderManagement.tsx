@@ -10,7 +10,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Card, Button, Table, Modal, Form, Input, message, 
-  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs
+  Popconfirm, Space, Tag, Typography, Spin, Empty, Tooltip, Tabs, Alert
 } from 'antd';
 import { 
   PlusOutlined, EditOutlined, DeleteOutlined, 
@@ -42,6 +42,8 @@ const GraderManagement: React.FC = () => {
   const [currentGraderType, setCurrentGraderType] = useState<'conversation' | 'llm_node' | 'evaluation'>('conversation');
   // 🔥 模板内容（用于实时检测已使用变量）
   const [templateContent, setTemplateContent] = useState('');
+  // 🔥 实时验证结果
+  const [templateValidation, setTemplateValidation] = useState<{ valid: boolean; unknownVariables: string[] }>({ valid: true, unknownVariables: [] });
   // 🔥 光标位置记忆（点击变量时编辑器已失焦，需要记住）
   const cursorPosRef = useRef({ start: 0, end: 0 });
   // 🔥 滚动位置记忆
@@ -93,6 +95,16 @@ const GraderManagement: React.FC = () => {
   const usedVariables = useMemo(() => {
     return extractUsedVariables(templateContent);
   }, [templateContent]);
+
+  // 🔥 处理模板内容变化，同时进行实时验证
+  const handleTemplateChange = (value: string) => {
+    setTemplateContent(value);
+    // 实时验证
+    const graderType = editingGrader?.grader_type || currentGraderType;
+    const variables = getGraderVariables(graderType as GraderType);
+    const validation = validateTemplate(value, variables);
+    setTemplateValidation(validation);
+  };
 
   // 🔥 在光标位置插入变量（参照 ManaSim 提示词管理）
   const insertVariable = (varName: string, label: string) => {
@@ -175,6 +187,7 @@ const GraderManagement: React.FC = () => {
       setModalVisible(false);
       setEditingGrader(null);
       setTemplateContent('');
+      setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
       form.resetFields();
       loadGraders();
     } catch (error) {
@@ -198,9 +211,14 @@ const GraderManagement: React.FC = () => {
   // 复制 Grader
   const handleCopy = (grader: ManasimEvalGrader) => {
     setEditingGrader(null);
-    setCurrentGraderType(grader.grader_type || 'conversation');
+    const graderType = grader.grader_type || 'conversation';
+    setCurrentGraderType(graderType);
     setTemplateContent(grader.prompt_template || '');
     cursorPosRef.current = { start: 0, end: 0 };
+    // 🔥 初始验证
+    const variables = getGraderVariables(graderType as GraderType);
+    const validation = validateTemplate(grader.prompt_template || '', variables);
+    setTemplateValidation(validation);
     form.setFieldsValue({
       name: `${grader.name} (副本)`,
       description: grader.description,
@@ -218,8 +236,13 @@ const GraderManagement: React.FC = () => {
   // 编辑 Grader
   const handleEdit = (grader: ManasimEvalGrader) => {
     setEditingGrader(grader);
+    const graderType = grader.grader_type || 'conversation';
     setTemplateContent(grader.prompt_template || '');
     cursorPosRef.current = { start: 0, end: 0 };
+    // 🔥 初始验证
+    const variables = getGraderVariables(graderType as GraderType);
+    const validation = validateTemplate(grader.prompt_template || '', variables);
+    setTemplateValidation(validation);
     form.setFieldsValue({
       name: grader.name,
       description: grader.description,
@@ -446,6 +469,7 @@ const GraderManagement: React.FC = () => {
                         setEditingGrader(null);
                         setCurrentGraderType('conversation');
                         setTemplateContent('');
+                        setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
                         cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
@@ -514,6 +538,7 @@ const GraderManagement: React.FC = () => {
                         setEditingGrader(null);
                         setCurrentGraderType('llm_node');
                         setTemplateContent('');
+                        setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
                         cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
@@ -582,6 +607,7 @@ const GraderManagement: React.FC = () => {
                         setEditingGrader(null);
                         setCurrentGraderType('evaluation');
                         setTemplateContent('');
+                        setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
                         cursorPosRef.current = { start: 0, end: 0 };
                         form.resetFields();
                         setModalVisible(true);
@@ -616,6 +642,7 @@ const GraderManagement: React.FC = () => {
           setModalVisible(false);
           setEditingGrader(null);
           setTemplateContent('');
+          setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
           form.resetFields();
         }}
         footer={null}
@@ -650,7 +677,7 @@ const GraderManagement: React.FC = () => {
                     lineHeight: 1.6,
                   }}
                   placeholder="输入评分提示词，使用 {{变量名}} 引用变量"
-                  onChange={(e) => setTemplateContent(e.target.value)}
+                  onChange={(e) => handleTemplateChange(e.target.value)}
                   onSelect={(e) => {
                     const target = e.target as HTMLTextAreaElement;
                     cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
@@ -668,12 +695,35 @@ const GraderManagement: React.FC = () => {
                   }}
                 />
               </Form.Item>
+              
+              {/* 🔥 实时显示无法渲染的变量警告 */}
+              {!templateValidation.valid && (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  message="模板包含无法渲染的变量"
+                  description={
+                    <div>
+                      <div style={{ marginBottom: 8 }}>以下变量不在可用列表中，将无法被替换：</div>
+                      <div style={{ fontFamily: 'monospace', color: '#ff4d4f' }}>
+                        {templateValidation.unknownVariables.map(v => `{{${v}}}`).join('、')}
+                      </div>
+                      <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+                        请检查变量名是否拼写正确，或从右侧变量面板选择正确的变量。
+                      </div>
+                    </div>
+                  }
+                />
+              )}
+              
               <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
                 <Space>
                   <Button onClick={() => {
                     setModalVisible(false);
                     setEditingGrader(null);
                     setTemplateContent('');
+                    setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
                     form.resetFields();
                   }}>取消</Button>
                   <Button type="primary" htmlType="submit">

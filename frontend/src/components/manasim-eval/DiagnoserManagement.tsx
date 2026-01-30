@@ -88,6 +88,8 @@ const DiagnoserManagement: React.FC = () => {
   const [currentDiagnoserType, setCurrentDiagnoserType] = useState<DiagnoserType>('conversation');
   // 🔥 模板内容（用于实时检测已使用变量）
   const [templateContent, setTemplateContent] = useState('');
+  // 🔥 实时验证结果
+  const [templateValidation, setTemplateValidation] = useState<{ valid: boolean; unknownVariables: string[] }>({ valid: true, unknownVariables: [] });
   // 🔥 光标位置记忆
   const cursorPosRef = useRef({ start: 0, end: 0 });
   // 🔥 滚动位置记忆
@@ -105,6 +107,16 @@ const DiagnoserManagement: React.FC = () => {
   const usedVariables = useMemo(() => {
     return extractUsedVariables(templateContent);
   }, [templateContent]);
+
+  // 🔥 处理模板内容变化，同时进行实时验证
+  const handleTemplateChange = (value: string) => {
+    setTemplateContent(value);
+    // 实时验证
+    const diagnoserType = editingDiagnoser?.diagnoser_type || currentDiagnoserType;
+    const variables = getDiagnoserVariables(diagnoserType as DiagnoserTypeEnum);
+    const validation = validateTemplate(value, variables);
+    setTemplateValidation(validation);
+  };
   
   // 🔥 在光标位置插入变量
   const insertVariable = (varName: string, label: string) => {
@@ -166,6 +178,11 @@ const DiagnoserManagement: React.FC = () => {
     setEditingDiagnoser(diagnoser);
     setIsCreating(false);
     setTemplateContent(diagnoser.user_message_template || '');
+    // 🔥 初始验证
+    const diagnoserType = diagnoser.diagnoser_type || 'conversation';
+    const variables = getDiagnoserVariables(diagnoserType as DiagnoserTypeEnum);
+    const validation = validateTemplate(diagnoser.user_message_template || '', variables);
+    setTemplateValidation(validation);
     cursorPosRef.current = { start: 0, end: 0 };
     form.setFieldsValue({
       name: diagnoser.name,
@@ -190,6 +207,7 @@ const DiagnoserManagement: React.FC = () => {
     setEditingDiagnoser(null);
     setIsCreating(true);
     setTemplateContent('');
+    setTemplateValidation({ valid: true, unknownVariables: [] }); // 🔥 重置验证
     cursorPosRef.current = { start: 0, end: 0 };
     form.resetFields();
     setEditModalVisible(true);
@@ -508,7 +526,7 @@ const DiagnoserManagement: React.FC = () => {
                     lineHeight: 1.6,
                   }}
                   placeholder="包含诊断所需数据的模板..."
-                  onChange={(e) => setTemplateContent(e.target.value)}
+                  onChange={(e) => handleTemplateChange(e.target.value)}
                   onSelect={(e) => {
                     const target = e.target as HTMLTextAreaElement;
                     cursorPosRef.current = { start: target.selectionStart, end: target.selectionEnd };
@@ -526,6 +544,27 @@ const DiagnoserManagement: React.FC = () => {
                   }}
                 />
               </Form.Item>
+
+              {/* 🔥 实时显示无法渲染的变量警告 */}
+              {!templateValidation.valid && (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  message="模板包含无法渲染的变量"
+                  description={
+                    <div>
+                      <div style={{ marginBottom: 8 }}>以下变量不在可用列表中，将无法被替换：</div>
+                      <div style={{ fontFamily: 'monospace', color: '#ff4d4f' }}>
+                        {templateValidation.unknownVariables.map(v => `{{${v}}}`).join('、')}
+                      </div>
+                      <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+                        请检查变量名是否拼写正确，或从右侧变量面板选择正确的变量。
+                      </div>
+                    </div>
+                  }
+                />
+              )}
 
               <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
                 <Space>
