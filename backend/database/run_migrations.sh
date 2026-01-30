@@ -869,6 +869,22 @@ else
 fi
 
 # ============================================================================
+# 118. 重写智能诊断器 Prompt
+# ============================================================================
+echo ""
+echo "📝 118. 重写智能诊断器 Prompt..."
+
+# 检查是否已更新（通过诊断器名称判断）
+diagnoser_name=$(sqlite3 chatbot.db "SELECT name FROM manasim_eval_diagnosers WHERE id='diagnoser-conversation' LIMIT 1;" 2>/dev/null || echo "")
+if [ "$diagnoser_name" != "对话质量诊断器" ]; then
+    echo "   更新诊断器 Prompt（聚焦场景设定改进）..."
+    sqlite3 chatbot.db < migrations/118_rewrite_diagnoser_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已是最新"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 

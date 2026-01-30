@@ -34,3 +34,4 @@ WHERE s.capability_id IS NOT NULL;
 
 
 
+
