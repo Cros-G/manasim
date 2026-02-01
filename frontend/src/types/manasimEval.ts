@@ -307,6 +307,7 @@ export interface ManasimEvalTrialGrade {
   trial_id: string;
   grader_id: string;
   grader_name_snapshot: string;
+  grader_type: 'conversation' | 'llm_node' | 'evaluation';  // 🔥 区分对话级/节点级/评估级
   score: number | null;
   reason: string | null;
   status: 'pending' | 'running' | 'completed' | 'failed';

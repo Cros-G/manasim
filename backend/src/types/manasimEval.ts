@@ -435,6 +435,7 @@ export interface ManasimEvalTrialGrade {
   trial_id: string;
   grader_id: string | null;
   grader_name_snapshot: string;
+  grader_type: GraderType;                    // 🔥 区分对话级/评估级
   score: number | null;
   reason: string | null;
   status: EvalStatus;
@@ -458,6 +459,7 @@ export interface ManasimEvalTrialGradeRow {
   trial_id: string;
   grader_id: string | null;
   grader_name_snapshot: string;
+  grader_type: string;                        // 🔥 区分对话级/评估级
   score: number | null;
   reason: string | null;
   status: string;

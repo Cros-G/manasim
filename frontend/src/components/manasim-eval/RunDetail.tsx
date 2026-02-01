@@ -27,6 +27,7 @@ import type {
   ManasimEvalRunWithTrials, 
   ManasimEvalTrialWithGrades,
   ManasimEvalTrialDetail,
+  ManasimEvalTrialGrade,
   TrialMessage,
   DiagnosisResult
 } from '../../types/manasimEval';
@@ -457,7 +458,7 @@ const getProblemTrials = (trials: ManasimEvalTrialWithGrades[]) => {
     .sort((a, b) => a.avg - b.avg);
 };
 
-// 🔥 生成按 Task 分组的热力图数据
+// 🔥 生成按 Task 分组的热力图数据（只包含对话级评分）
 const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
   // 按 task_id 分组
   const taskMap = new Map<string, {
@@ -484,10 +485,13 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
 
   // 为每个 Task 生成热力图数据
   const taskGroups = Array.from(taskMap.values()).map(taskData => {
-    // 获取该 Task 的所有 Grader 名称
+    // 获取该 Task 的所有对话级 Grader 名称（排除 evaluation 和 llm_node）
     const taskGraders = new Set<string>();
     taskData.trials.forEach(t => t.grades.forEach(g => {
-      if (g.grader_name_snapshot) taskGraders.add(g.grader_name_snapshot);
+      // 🔥 只包含对话级评分（grader_type === 'conversation' 或为空/undefined）
+      if (g.grader_name_snapshot && (!g.grader_type || g.grader_type === 'conversation')) {
+        taskGraders.add(g.grader_name_snapshot);
+      }
     }));
     const graderList = Array.from(taskGraders);
 
@@ -496,13 +500,14 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
       const scores: Record<string, number | null> = {};
       graderList.forEach(g => { scores[g] = null; });
       
-      trial.grades.forEach(grade => {
+      // 🔥 只统计对话级评分
+      trial.grades.filter(g => !g.grader_type || g.grader_type === 'conversation').forEach(grade => {
         if (grade.grader_name_snapshot) {
           scores[grade.grader_name_snapshot] = grade.score;
         }
       });
       
-      // 计算该 Trial 的平均分
+      // 计算该 Trial 的平均分（只计算对话级）
       const validScores = Object.values(scores).filter(s => s !== null) as number[];
       const avg = validScores.length > 0 
         ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
@@ -537,6 +542,99 @@ const generateHeatmapDataByTask = (trials: ManasimEvalTrialWithGrades[]) => {
   });
 
   return { taskGroups };
+};
+
+// 🆕 生成评估级评分热力图数据
+const generateEvaluationHeatmapData = (trials: ManasimEvalTrialWithGrades[]) => {
+  // 获取所有评估级 Grader 名称
+  const allEvalGraders = new Set<string>();
+  trials.forEach(t => {
+    t.grades.forEach(g => {
+      if (g.grader_type === 'evaluation' && g.grader_name_snapshot) {
+        allEvalGraders.add(g.grader_name_snapshot);
+      }
+    });
+  });
+  const graderList = Array.from(allEvalGraders);
+
+  if (graderList.length === 0) {
+    return { graderList: [], rows: [], hasData: false, totalTrials: 0 };
+  }
+
+  // 按 Task 分组（评估级评分是每个 Trial 一份）
+  const taskMap = new Map<string, {
+    taskId: string;
+    scenario: string;
+    simulator: string;
+    trials: ManasimEvalTrialWithGrades[];
+  }>();
+
+  for (const trial of trials) {
+    const taskId = trial.task_id || 'unknown';
+    if (!taskMap.has(taskId)) {
+      taskMap.set(taskId, {
+        taskId,
+        scenario: trial.scenario_title || '未知场景',
+        simulator: trial.simulator_name || '未知Simulator',
+        trials: []
+      });
+    }
+    taskMap.get(taskId)!.trials.push(trial);
+  }
+
+  // 构建行数据
+  const rows: Array<{
+    key: string;
+    trialId: string;
+    trialLabel: string;
+    taskLabel: string;
+    scenario: string;
+    simulator: string;
+    evaluationStatus: string | null;
+    evaluationError: string | null;
+    average: number | null;
+    [graderName: string]: string | number | null;
+  }> = [];
+
+  for (const taskData of Array.from(taskMap.values())) {
+    for (const trial of taskData.trials) {
+      const scores: Record<string, number | null> = {};
+      graderList.forEach(g => { scores[g] = null; });
+      
+      // 只统计评估级评分
+      trial.grades.filter(g => g.grader_type === 'evaluation').forEach(grade => {
+        if (grade.grader_name_snapshot) {
+          scores[grade.grader_name_snapshot] = grade.score;
+        }
+      });
+      
+      // 计算平均分
+      const validScores = Object.values(scores).filter(s => s !== null) as number[];
+      const avg = validScores.length > 0 
+        ? Math.round((validScores.reduce((a, b) => a + b, 0) / validScores.length) * 10) / 10 
+        : null;
+
+      rows.push({
+        key: trial.id,
+        trialId: trial.id,
+        trialLabel: `Trial #${trial.trial_number}`,
+        taskLabel: `${taskData.scenario} × ${taskData.simulator}`,
+        scenario: taskData.scenario,
+        simulator: taskData.simulator,
+        evaluationStatus: trial.evaluation_status || null,
+        evaluationError: trial.evaluation_error || null,
+        average: avg,
+        ...scores
+      });
+    }
+  }
+
+  return { 
+    graderList, 
+    rows, 
+    hasData: rows.length > 0 && graderList.length > 0,
+    totalTrials: rows.length
+  };
 };
 
 // 🔥 生成节点级问题热力图数据（只展示有问题的：分数 < 4）
@@ -771,6 +869,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
   const problemTrials = useMemo(() => getProblemTrials(run.trials), [run.trials]);
   const heatmapDataByTask = useMemo(() => generateHeatmapDataByTask(run.trials), [run.trials]);
   const nodeHeatmapData = useMemo(() => generateNodeHeatmapData(run.trials), [run.trials]);
+  const evaluationHeatmapData = useMemo(() => generateEvaluationHeatmapData(run.trials), [run.trials]);
   
   // 🎯 新版关键指标和重灾区数据
   const keyMetrics = useMemo(() => calculateKeyMetrics(run.trials), [run.trials]);
@@ -860,6 +959,152 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
       </Tag>
     );
   };
+
+  // 🆕 渲染单个评分项（复用于对话级和评估级评分）
+  const renderGradeItem = (grade: ManasimEvalTrialGrade, trial: ManasimEvalTrialDetail) => (
+    <div key={grade.id} style={{ 
+      padding: '12px', 
+      borderBottom: '1px solid #f0f0f0',
+      marginBottom: '8px',
+      background: grade.score !== null && grade.score < 4 ? '#fff7e6' : 'transparent'
+    }}>
+      <Space direction="vertical" style={{ width: '100%' }}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+          <Space>
+            <Text strong>{grade.grader_name_snapshot}</Text>
+            {/* 🆕 评估级标签 */}
+            {grade.grader_type === 'evaluation' && (
+              <Tag color="purple" style={{ fontSize: '10px' }}>评估级</Tag>
+            )}
+            {renderScore(grade.score)}
+          </Space>
+          {/* 🔥 低分时显示诊断/查看报告按钮 */}
+          {grade.score !== null && grade.score < 4 && (() => {
+            const existingReport = diagnosisHistory.find(r => r.grade_id === grade.id);
+            const isLoading = diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id);
+            
+            if (existingReport && !isLoading) {
+              return (
+                <Button
+                  type="default"
+                  size="small"
+                  icon={<EyeOutlined />}
+                  onClick={() => handleViewDiagnosis(existingReport)}
+                  style={{ borderColor: '#722ed1', color: '#722ed1' }}
+                >
+                  查看报告
+                </Button>
+              );
+            } else {
+              return (
+                <Dropdown
+                  menu={{
+                    items: [
+                      {
+                        key: 'quick-conversation',
+                        label: '🔍 对话诊断（默认）',
+                        onClick: () => handleDiagnose(trial.id, grade.id)
+                      },
+                      { type: 'divider' },
+                      ...getApplicableDiagnosers(
+                        !!trial.evaluation_analysis_result,
+                        !!trial.evaluation_outcome_result
+                      ).map(d => ({
+                        key: d.id,
+                        label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
+                        onClick: () => handleDiagnoseWithDiagnoser(d.id, trial.id, grade.id)
+                      }))
+                    ]
+                  }}
+                  trigger={['click']}
+                >
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={isLoading ? <LoadingOutlined /> : <BulbOutlined />}
+                    loading={isLoading}
+                    style={{ background: '#722ed1', borderColor: '#722ed1' }}
+                  >
+                    智能诊断 ▾
+                  </Button>
+                </Dropdown>
+              );
+            }
+          })()}
+        </Space>
+        {grade.reason && (
+          <Paragraph type="secondary" style={{ margin: 0 }}>
+            {grade.reason}
+          </Paragraph>
+        )}
+        <Text type="secondary" style={{ fontSize: '12px' }}>
+          模型: {grade.model_used} | 耗时: {grade.duration_ms}ms
+        </Text>
+        
+        {/* 🔥 LLM 调用详情（可折叠） */}
+        {(grade.grader_llm_system_prompt || grade.grader_llm_output) && (
+          <Collapse 
+            size="small" 
+            style={{ marginTop: '8px' }}
+            items={[{
+              key: 'llm-details',
+              label: <span style={{ fontSize: '12px' }}>📋 查看 Grader LLM 调用详情</span>,
+              children: (
+                <div style={{ fontSize: '12px' }}>
+                  <div style={{ marginBottom: '8px' }}>
+                    <Text strong style={{ fontSize: '11px' }}>System Prompt:</Text>
+                    <pre style={{ 
+                      background: '#f6f8fa', 
+                      padding: '8px', 
+                      borderRadius: '4px',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      fontSize: '11px',
+                      maxHeight: '200px',
+                      overflow: 'auto',
+                      margin: '4px 0'
+                    }}>
+                      {grade.grader_llm_system_prompt || '(无)'}
+                    </pre>
+                  </div>
+                  <div style={{ marginBottom: '8px' }}>
+                    <Text strong style={{ fontSize: '11px' }}>User Message:</Text>
+                    <pre style={{ 
+                      background: '#f6f8fa', 
+                      padding: '8px', 
+                      borderRadius: '4px',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      fontSize: '11px',
+                      margin: '4px 0'
+                    }}>
+                      {grade.grader_llm_user_message || '(无)'}
+                    </pre>
+                  </div>
+                  <div>
+                    <Text strong style={{ fontSize: '11px' }}>LLM Output:</Text>
+                    <pre style={{ 
+                      background: '#f6f8fa', 
+                      padding: '8px', 
+                      borderRadius: '4px',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      fontSize: '11px',
+                      maxHeight: '200px',
+                      overflow: 'auto',
+                      margin: '4px 0'
+                    }}>
+                      {grade.grader_llm_output || '(无)'}
+                    </pre>
+                  </div>
+                </div>
+              )
+            }]}
+          />
+        )}
+      </Space>
+    </div>
+  );
 
   // 渲染热力图单元格
   const renderHeatmapCell = (score: number | null) => {
@@ -1824,6 +2069,131 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                   <div>🎉 所有节点级评分均达标（≥4分），无问题！</div>
                 </div>
               )
+            },
+            // 🆕 评估级评分 Tab
+            {
+              key: 'evaluation',
+              label: (
+                <span>
+                  🎯 评估级评分
+                  {evaluationHeatmapData.hasData ? (
+                    <Tag color="purple" style={{ marginLeft: 8 }}>{evaluationHeatmapData.totalTrials} Trials</Tag>
+                  ) : (
+                    <Tag color="default" style={{ marginLeft: 8 }}>未配置</Tag>
+                  )}
+                </span>
+              ),
+              children: evaluationHeatmapData.hasData ? (
+                <>
+                  <div style={{ marginBottom: '12px', padding: '8px 12px', background: '#f9f0ff', borderRadius: '4px' }}>
+                    <Text type="secondary" style={{ fontSize: '12px' }}>
+                      🎯 评估级 Grader 评分：针对 ManaSim 生成的「能力分析」和「可能结果」进行质量评估
+                    </Text>
+                  </div>
+                  <Table
+                    dataSource={evaluationHeatmapData.rows}
+                    columns={[
+                      {
+                        title: 'Trial',
+                        dataIndex: 'trialLabel',
+                        key: 'trialLabel',
+                        width: 100,
+                        fixed: 'left'
+                      },
+                      {
+                        title: '场景 × Simulator',
+                        dataIndex: 'taskLabel',
+                        key: 'taskLabel',
+                        width: 200,
+                        render: (text: string, record: any) => (
+                          <Space direction="vertical" size={0}>
+                            <Tag color="purple" style={{ fontSize: '11px' }}>{record.scenario}</Tag>
+                            <Tag color="blue" style={{ fontSize: '11px' }}>{record.simulator}</Tag>
+                          </Space>
+                        )
+                      },
+                      {
+                        title: '评估状态',
+                        dataIndex: 'evaluationStatus',
+                        key: 'evaluationStatus',
+                        width: 100,
+                        render: (status: string | null) => {
+                          if (!status) return <Tag>未执行</Tag>;
+                          if (status === 'completed') return <Tag color="success">已完成</Tag>;
+                          if (status === 'failed') return <Tag color="error">失败</Tag>;
+                          if (status === 'skipped') return <Tag color="warning">已跳过</Tag>;
+                          return <Tag>{status}</Tag>;
+                        }
+                      },
+                      ...evaluationHeatmapData.graderList.map(graderName => ({
+                        title: (
+                          <Tooltip title={graderName}>
+                            <span style={{ fontSize: '11px' }}>
+                              {graderName.slice(0, 8)}{graderName.length > 8 ? '...' : ''}
+                            </span>
+                          </Tooltip>
+                        ),
+                        dataIndex: graderName,
+                        key: graderName,
+                        width: 80,
+                        render: (score: number | null) => {
+                          if (score === null) return <div style={{ background: '#f5f5f5', padding: '4px 8px', textAlign: 'center' }}>-</div>;
+                          const bgColor = score >= 5 ? '#52c41a' : score >= 4 ? '#95de64' : score >= 3 ? '#ffc53d' : score >= 2 ? '#ff7a45' : '#ff4d4f';
+                          return (
+                            <div style={{ 
+                              background: bgColor, 
+                              padding: '4px 8px', 
+                              textAlign: 'center',
+                              color: score >= 4 ? '#fff' : score <= 2 ? '#fff' : '#000',
+                              fontWeight: 'bold',
+                              borderRadius: '4px'
+                            }}>
+                              {score}
+                            </div>
+                          );
+                        }
+                      })),
+                      {
+                        title: '均分',
+                        dataIndex: 'average',
+                        key: 'average',
+                        width: 60,
+                        render: (avg: number | null) => (
+                          <Text strong style={{ color: avg !== null && avg >= 4 ? '#52c41a' : avg !== null && avg < 3 ? '#ff4d4f' : '#faad14' }}>
+                            {avg?.toFixed(1) || '-'}
+                          </Text>
+                        )
+                      },
+                      {
+                        title: '操作',
+                        key: 'actions',
+                        width: 80,
+                        render: (_: any, record: any) => (
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() => loadTrialDetail(record.trialId)}
+                          >
+                            查看
+                          </Button>
+                        )
+                      }
+                    ]}
+                    pagination={false}
+                    size="small"
+                    scroll={{ x: 'max-content' }}
+                    style={{ fontSize: '12px' }}
+                  />
+                </>
+              ) : (
+                <div style={{ padding: '40px', textAlign: 'center', color: '#999' }}>
+                  <InfoCircleOutlined style={{ fontSize: '32px', marginBottom: '8px' }} />
+                  <div>未配置评估级 Grader 或 ManaSim 评估未执行</div>
+                  <Text type="secondary" style={{ fontSize: '12px' }}>
+                    请在 Eval 编辑器中配置「评估级 Grader」以评估能力分析和可能结果的质量
+                  </Text>
+                </div>
+              )
             }
           ]}
         />
@@ -1925,151 +2295,34 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               )}
 
               <Card title="📊 评分详情" size="small" style={{ marginBottom: '16px' }}>
-                {selectedTrial.grades.map(grade => (
-                  <div key={grade.id} style={{ 
-                    padding: '12px', 
-                    borderBottom: '1px solid #f0f0f0',
-                    marginBottom: '8px',
-                    background: grade.score !== null && grade.score < 4 ? '#fff7e6' : 'transparent'
-                  }}>
-                    <Space direction="vertical" style={{ width: '100%' }}>
-                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                      <Space>
-                        <Text strong>{grade.grader_name_snapshot}</Text>
-                        {renderScore(grade.score)}
-                        </Space>
-                        {/* 🔥 低分时显示诊断/查看报告按钮 */}
-                        {grade.score !== null && grade.score < 4 && (() => {
-                          // 检查该 Grade 是否已有诊断报告
-                          const existingReport = diagnosisHistory.find(r => r.grade_id === grade.id);
-                          const isLoading = diagnosingGradeId === grade.id || diagnosingKey?.includes(grade.id);
-                          
-                          if (existingReport && !isLoading) {
-                            // 已有报告 → 显示「查看报告」按钮
-                            return (
-                              <Button
-                                type="default"
-                                size="small"
-                                icon={<EyeOutlined />}
-                                onClick={() => handleViewDiagnosis(existingReport)}
-                                style={{ borderColor: '#722ed1', color: '#722ed1' }}
-                              >
-                                查看报告
-                              </Button>
-                            );
-                          } else {
-                            // 未诊断或正在诊断 → 显示诊断下拉菜单
-                            return (
-                              <Dropdown
-                                menu={{
-                                  items: [
-                                    // 默认对话诊断器（快捷入口）
-                                    {
-                                      key: 'quick-conversation',
-                                      label: '🔍 对话诊断（默认）',
-                                      onClick: () => handleDiagnose(selectedTrial.id, grade.id)
-                                    },
-                                    { type: 'divider' },
-                                    // 其他诊断器
-                                    ...getApplicableDiagnosers(
-                                      !!selectedTrial.evaluation_analysis_result,
-                                      !!selectedTrial.evaluation_outcome_result
-                                    ).map(d => ({
-                                      key: d.id,
-                                      label: `${d.diagnoser_type === 'conversation' ? '💬' : d.diagnoser_type === 'analysis' ? '📊' : d.diagnoser_type === 'outcome' ? '🎯' : '⚙️'} ${d.name}`,
-                                      onClick: () => handleDiagnoseWithDiagnoser(d.id, selectedTrial.id, grade.id)
-                                    }))
-                                  ]
-                                }}
-                                trigger={['click']}
-                              >
-                                <Button
-                                  type="primary"
-                                  size="small"
-                                  icon={isLoading ? <LoadingOutlined /> : <BulbOutlined />}
-                                  loading={isLoading}
-                                  style={{ background: '#722ed1', borderColor: '#722ed1' }}
-                                >
-                                  智能诊断 ▾
-                                </Button>
-                              </Dropdown>
-                            );
-                          }
-                        })()}
-                      </Space>
-                      {grade.reason && (
-                        <Paragraph type="secondary" style={{ margin: 0 }}>
-                          {grade.reason}
-                        </Paragraph>
+                {/* 🆕 分类展示：先对话级，后评估级 */}
+                {(() => {
+                  const conversationGrades = selectedTrial.grades.filter(g => !g.grader_type || g.grader_type === 'conversation');
+                  const evaluationGrades = selectedTrial.grades.filter(g => g.grader_type === 'evaluation');
+                  return (
+                    <>
+                      {conversationGrades.length > 0 && (
+                        <div style={{ marginBottom: evaluationGrades.length > 0 ? 16 : 0 }}>
+                          <Text type="secondary" style={{ fontSize: 12, marginBottom: 8, display: 'block' }}>
+                            💬 对话级评分（{conversationGrades.length}个）
+                          </Text>
+                          {conversationGrades.map(grade => renderGradeItem(grade, selectedTrial))}
+                        </div>
                       )}
-                      <Text type="secondary" style={{ fontSize: '12px' }}>
-                        模型: {grade.model_used} | 耗时: {grade.duration_ms}ms
-                      </Text>
-                      
-                      {/* 🔥 LLM 调用详情（可折叠） */}
-                      {(grade.grader_llm_system_prompt || grade.grader_llm_output) && (
-                        <Collapse 
-                          size="small" 
-                          style={{ marginTop: '8px' }}
-                          items={[{
-                            key: 'llm-details',
-                            label: <span style={{ fontSize: '12px' }}>📋 查看 Grader LLM 调用详情</span>,
-                            children: (
-                              <div style={{ fontSize: '12px' }}>
-                                <div style={{ marginBottom: '8px' }}>
-                                  <Text strong style={{ fontSize: '11px' }}>System Prompt:</Text>
-                                  <pre style={{ 
-                                    background: '#f6f8fa', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word',
-                                    fontSize: '11px',
-                                    maxHeight: '200px',
-                                    overflow: 'auto',
-                                    margin: '4px 0'
-                                  }}>
-                                    {grade.grader_llm_system_prompt || '(无)'}
-                                  </pre>
-                                </div>
-                                <div style={{ marginBottom: '8px' }}>
-                                  <Text strong style={{ fontSize: '11px' }}>User Message:</Text>
-                                  <pre style={{ 
-                                    background: '#f6f8fa', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word',
-                                    fontSize: '11px',
-                                    margin: '4px 0'
-                                  }}>
-                                    {grade.grader_llm_user_message || '(无)'}
-                                  </pre>
-                                </div>
-                                <div>
-                                  <Text strong style={{ fontSize: '11px' }}>LLM Output:</Text>
-                                  <pre style={{ 
-                                    background: '#f6f8fa', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word',
-                                    fontSize: '11px',
-                                    maxHeight: '200px',
-                                    overflow: 'auto',
-                                    margin: '4px 0'
-                                  }}>
-                                    {grade.grader_llm_output || '(无)'}
-                                  </pre>
-                                </div>
-                              </div>
-                            )
-                          }]}
-                        />
+                      {evaluationGrades.length > 0 && (
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12, marginBottom: 8, display: 'block', color: '#722ed1' }}>
+                            🎯 评估级评分（{evaluationGrades.length}个） - 评估 ManaSim 输出质量
+                          </Text>
+                          {evaluationGrades.map(grade => renderGradeItem(grade, selectedTrial))}
+                        </div>
                       )}
-                    </Space>
-                  </div>
-                ))}
+                      {conversationGrades.length === 0 && evaluationGrades.length === 0 && (
+                        <Empty description="暂无评分数据" />
+                      )}
+                    </>
+                  );
+                })()}
               </Card>
 
               {/* 🔥 历史诊断报告 */}

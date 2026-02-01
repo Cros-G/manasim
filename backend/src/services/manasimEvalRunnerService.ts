@@ -28,6 +28,7 @@ import {
   ManasimEvalTrialGrade,
   ManasimEvalTrialGradeRow,
   EvalStatus,
+  GraderType,
   EvalRunProgress,
   GraderOutput,
   GraderTemplateVariables,
@@ -1583,11 +1584,15 @@ class ManasimEvalRunnerService {
   }
 
   /**
-   * 获取 Trial 的所有评分
+   * 获取 Trial 的所有评分（包含 grader_type）
    */
   async getGradesByTrialId(trialId: string): Promise<ManasimEvalTrialGrade[]> {
     const rows = await db.all<ManasimEvalTrialGradeRow>(
-      `SELECT * FROM manasim_eval_trial_grades WHERE trial_id = ? ORDER BY created_at ASC`,
+      `SELECT tg.*, COALESCE(g.grader_type, 'conversation') as grader_type
+       FROM manasim_eval_trial_grades tg
+       LEFT JOIN manasim_eval_graders g ON tg.grader_id = g.id
+       WHERE tg.trial_id = ? 
+       ORDER BY tg.created_at ASC`,
       [trialId]
     );
     return rows.map(this.mapGradeRow);
@@ -1642,6 +1647,7 @@ class ManasimEvalRunnerService {
       trial_id: row.trial_id,
       grader_id: row.grader_id,
       grader_name_snapshot: row.grader_name_snapshot,
+      grader_type: (row.grader_type || 'conversation') as GraderType,  // 🔥 区分对话级/评估级
       score: row.score,
       reason: row.reason,
       status: row.status as EvalStatus,
