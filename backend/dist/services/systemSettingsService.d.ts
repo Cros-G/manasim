@@ -12,6 +12,9 @@ declare class SystemSettingsService {
     setActiveMAVariant(variant: 'classic' | 'h'): Promise<void>;
     getActiveMALanguage(): Promise<'zh' | 'en'>;
     setActiveMALanguage(language: 'zh' | 'en'): Promise<void>;
+    getActiveManasimLanguage(): Promise<'zh' | 'en'>;
+    setActiveManasimLanguage(language: 'zh' | 'en'): Promise<void>;
+    getEvalDiagnoserModel(): Promise<string>;
 }
 export declare const systemSettingsService: SystemSettingsService;
 export {};

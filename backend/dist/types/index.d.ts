@@ -335,6 +335,11 @@ export interface SystemSettings {
     process_overview_model: string;
     active_ma_variant: 'classic' | 'h';
     active_ma_language: 'zh' | 'en';
+    active_manasim_language: 'zh' | 'en';
+    eval_max_concurrent: number;
+    eval_max_turns: number;
+    eval_intent_detection_enabled: boolean;
+    eval_diagnoser_model: string;
     updated_at: Date;
 }
 export interface SceneCreateRequest {
@@ -412,6 +417,11 @@ export interface SystemSettingsUpdateRequest {
     process_overview_model?: string;
     active_ma_variant?: 'classic' | 'h';
     active_ma_language?: 'zh' | 'en';
+    active_manasim_language?: 'zh' | 'en';
+    eval_max_concurrent?: number;
+    eval_max_turns?: number;
+    eval_intent_detection_enabled?: boolean;
+    eval_diagnoser_model?: string;
 }
 export interface ApiResponse<T> {
     data: T;
@@ -555,6 +565,11 @@ export interface SystemSettingsRow {
     process_overview_model: string;
     active_ma_variant: string;
     active_ma_language: string;
+    active_manasim_language: string;
+    eval_max_concurrent: number;
+    eval_max_turns: number;
+    eval_intent_detection_enabled: number;
+    eval_diagnoser_model: string;
     updated_at: string;
 }
 export interface EvaluationStandard {

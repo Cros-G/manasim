@@ -15,6 +15,11 @@ class SystemSettingsService {
                 process_overview_model: 'chatbot-faq-azure-gpt-4o',
                 active_ma_variant: 'classic',
                 active_ma_language: 'zh',
+                active_manasim_language: 'zh',
+                eval_max_concurrent: 10,
+                eval_max_turns: 20,
+                eval_intent_detection_enabled: true,
+                eval_diagnoser_model: 'gpt-4o',
                 updated_at: new Date()
             };
             await this.updateSettings(defaultSettings);
@@ -29,6 +34,11 @@ class SystemSettingsService {
             process_overview_model: row.process_overview_model,
             active_ma_variant: (row.active_ma_variant || 'classic'),
             active_ma_language: (row.active_ma_language || 'zh'),
+            active_manasim_language: (row.active_manasim_language || 'zh'),
+            eval_max_concurrent: row.eval_max_concurrent ?? 10,
+            eval_max_turns: row.eval_max_turns ?? 20,
+            eval_intent_detection_enabled: (row.eval_intent_detection_enabled ?? 1) === 1,
+            eval_diagnoser_model: row.eval_diagnoser_model ?? 'gpt-4o',
             updated_at: new Date(row.updated_at)
         };
     }
@@ -45,6 +55,11 @@ class SystemSettingsService {
          process_overview_model = COALESCE(?, process_overview_model),
          active_ma_variant = COALESCE(?, active_ma_variant),
          active_ma_language = COALESCE(?, active_ma_language),
+         active_manasim_language = COALESCE(?, active_manasim_language),
+         eval_max_concurrent = COALESCE(?, eval_max_concurrent),
+         eval_max_turns = COALESCE(?, eval_max_turns),
+         eval_intent_detection_enabled = COALESCE(?, eval_intent_detection_enabled),
+         eval_diagnoser_model = COALESCE(?, eval_diagnoser_model),
          updated_at = ?`, [
                 settings.memory_window_size,
                 settings.default_model,
@@ -54,12 +69,17 @@ class SystemSettingsService {
                 settings.process_overview_model,
                 settings.active_ma_variant,
                 settings.active_ma_language,
+                settings.active_manasim_language,
+                settings.eval_max_concurrent,
+                settings.eval_max_turns,
+                settings.eval_intent_detection_enabled !== undefined ? (settings.eval_intent_detection_enabled ? 1 : 0) : undefined,
+                settings.eval_diagnoser_model,
                 now
             ]);
         }
         else {
-            await database_1.db.run(`INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+            await database_1.db.run(`INSERT INTO system_settings (memory_window_size, default_model, evaluation_enabled, evaluation_default_model, psychological_state_model, process_overview_model, active_ma_variant, active_ma_language, active_manasim_language, eval_max_concurrent, eval_max_turns, eval_intent_detection_enabled, eval_diagnoser_model, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
                 settings.memory_window_size || 10,
                 settings.default_model || 'chatbot-faq-azure-gpt-4o',
                 settings.evaluation_enabled ? 1 : 0,
@@ -68,6 +88,11 @@ class SystemSettingsService {
                 settings.process_overview_model || 'chatbot-faq-azure-gpt-4o',
                 settings.active_ma_variant || 'classic',
                 settings.active_ma_language || 'zh',
+                settings.active_manasim_language || 'zh',
+                settings.eval_max_concurrent || 10,
+                settings.eval_max_turns || 20,
+                settings.eval_intent_detection_enabled !== undefined ? (settings.eval_intent_detection_enabled ? 1 : 0) : 1,
+                settings.eval_diagnoser_model || 'gpt-4o',
                 now
             ]);
         }
@@ -110,6 +135,17 @@ class SystemSettingsService {
     }
     async setActiveMALanguage(language) {
         await this.updateSettings({ active_ma_language: language });
+    }
+    async getActiveManasimLanguage() {
+        const settings = await this.getSettings();
+        return settings.active_manasim_language;
+    }
+    async setActiveManasimLanguage(language) {
+        await this.updateSettings({ active_manasim_language: language });
+    }
+    async getEvalDiagnoserModel() {
+        const settings = await this.getSettings();
+        return settings.eval_diagnoser_model || 'gpt-4o';
     }
 }
 exports.systemSettingsService = new SystemSettingsService();

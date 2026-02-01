@@ -23,6 +23,11 @@ router.get('/', async (_req, res) => {
             process_overview_model: row.process_overview_model,
             active_ma_variant: (row.active_ma_variant || 'classic'),
             active_ma_language: (row.active_ma_language || 'zh'),
+            active_manasim_language: (row.active_manasim_language || 'zh'),
+            eval_max_concurrent: row.eval_max_concurrent ?? 10,
+            eval_max_turns: row.eval_max_turns ?? 20,
+            eval_intent_detection_enabled: Boolean(row.eval_intent_detection_enabled ?? 1),
+            eval_diagnoser_model: row.eval_diagnoser_model ?? 'gpt-4o',
             updated_at: new Date(row.updated_at)
         };
         return res.json({ data: settings, message: '获取系统设置成功' });
@@ -69,6 +74,26 @@ router.put('/', async (req, res) => {
             updateFields.push('active_ma_language = ?');
             values.push(updates.active_ma_language);
         }
+        if (updates.active_manasim_language !== undefined) {
+            updateFields.push('active_manasim_language = ?');
+            values.push(updates.active_manasim_language);
+        }
+        if (updates.eval_max_concurrent !== undefined) {
+            updateFields.push('eval_max_concurrent = ?');
+            values.push(updates.eval_max_concurrent);
+        }
+        if (updates.eval_max_turns !== undefined) {
+            updateFields.push('eval_max_turns = ?');
+            values.push(updates.eval_max_turns);
+        }
+        if (updates.eval_intent_detection_enabled !== undefined) {
+            updateFields.push('eval_intent_detection_enabled = ?');
+            values.push(updates.eval_intent_detection_enabled ? 1 : 0);
+        }
+        if (updates.eval_diagnoser_model !== undefined) {
+            updateFields.push('eval_diagnoser_model = ?');
+            values.push(updates.eval_diagnoser_model);
+        }
         if (updateFields.length === 0) {
             return res.status(400).json({ message: '没有需要更新的字段' });
         }
@@ -86,6 +111,11 @@ router.put('/', async (req, res) => {
             process_overview_model: row.process_overview_model,
             active_ma_variant: (row.active_ma_variant || 'classic'),
             active_ma_language: (row.active_ma_language || 'zh'),
+            active_manasim_language: (row.active_manasim_language || 'zh'),
+            eval_max_concurrent: row.eval_max_concurrent ?? 10,
+            eval_max_turns: row.eval_max_turns ?? 20,
+            eval_intent_detection_enabled: Boolean(row.eval_intent_detection_enabled ?? 1),
+            eval_diagnoser_model: row.eval_diagnoser_model ?? 'gpt-4o',
             updated_at: new Date(row.updated_at)
         };
         return res.json({ data: settings, message: '更新系统设置成功' });

@@ -344,6 +344,7 @@ class Database {
         )),
         template TEXT NOT NULL,
         variables TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT 'zh' CHECK (language IN ('zh', 'en')),
         is_active INTEGER DEFAULT 1,
         version INTEGER DEFAULT 1,
         sort_order INTEGER DEFAULT 0,

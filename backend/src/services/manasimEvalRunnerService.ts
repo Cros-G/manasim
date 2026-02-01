@@ -1211,11 +1211,20 @@ class ManasimEvalRunnerService {
 
   /**
    * 解析 Grader 输出
+   * 🔥 增强版：清理特殊字符，多种方式尝试解析
    */
   private parseGraderOutput(rawOutput: string): GraderOutput {
+    // 🔥 Step 1: 清理可能导致 JSON 解析失败的特殊字符
+    let cleanedOutput = rawOutput
+      .replace(/^\uFEFF/, '')           // 移除 BOM
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')  // 移除零宽字符
+      .replace(/[\x00-\x1F\x7F]/g, ' ')  // 移除控制字符
+      .trim();
+    
     try {
-      // 尝试提取 JSON
-      const jsonMatch = rawOutput.match(/\{[\s\S]*\}/);
+      // 🔥 Step 2: 尝试提取 JSON（使用非贪婪匹配）
+      // 匹配第一个完整的 JSON 对象
+      const jsonMatch = cleanedOutput.match(/\{[^{}]*"score"\s*:\s*\d[^{}]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         return {
@@ -1223,8 +1232,34 @@ class ManasimEvalRunnerService {
           reason: parsed.reason || '无评分理由'
         };
       }
+      
+      // 🔥 Step 3: 尝试贪婪匹配（兼容嵌套 JSON 的情况）
+      const greedyMatch = cleanedOutput.match(/\{[\s\S]*\}/);
+      if (greedyMatch) {
+        const parsed = JSON.parse(greedyMatch[0]);
+        return {
+          score: Math.min(5, Math.max(1, parseInt(parsed.score) || 3)),
+          reason: parsed.reason || '无评分理由'
+        };
+      }
     } catch (e) {
       console.error('[EvalRunner] 解析 Grader 输出失败:', e);
+      console.error('[EvalRunner] 原始输出:', rawOutput.substring(0, 200));
+      console.error('[EvalRunner] 清理后输出:', cleanedOutput.substring(0, 200));
+    }
+
+    // 🔥 Step 4: 尝试用正则直接提取 score 和 reason
+    try {
+      const scoreMatch = cleanedOutput.match(/"score"\s*:\s*(\d)/);
+      const reasonMatch = cleanedOutput.match(/"reason"\s*:\s*"([^"]+)"/);
+      if (scoreMatch && scoreMatch[1]) {
+        return {
+          score: Math.min(5, Math.max(1, parseInt(scoreMatch[1], 10) || 3)),
+          reason: reasonMatch?.[1] || '正则提取成功，但无评分理由'
+        };
+      }
+    } catch (e2) {
+      console.error('[EvalRunner] 正则提取也失败:', e2);
     }
 
     // 默认返回
