@@ -2911,36 +2911,111 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
               if (diagnoserType === 'scenario' && parsedOutput) {
                 return (
                   <>
-                    {/* 难度评估 */}
-                    {parsedOutput.difficulty_assessment && (
-                      <Card title="📈 难度评估" size="small" style={{ marginBottom: 16 }}>
-                        <Space direction="vertical">
-                          <Space>
-                            <Text strong>当前难度：</Text>
-                            <Tag>{parsedOutput.difficulty_assessment.current_difficulty}</Tag>
-                          </Space>
-                          {parsedOutput.difficulty_assessment.suggested_adjustment && (
-                            <Text type="secondary">调整建议：{parsedOutput.difficulty_assessment.suggested_adjustment}</Text>
+                    {/* 🔥 整体评分 + 一句话总评 */}
+                    {(parsedOutput.overall_score || parsedOutput.summary) && (
+                      <Card size="small" style={{ marginBottom: 16 }}>
+                        <Space direction="vertical" style={{ width: '100%' }}>
+                          {parsedOutput.overall_score && (
+                            <Space>
+                              <Text strong>场景设计评分：</Text>
+                              <Tag color={Number(parsedOutput.overall_score) >= 4 ? 'green' : Number(parsedOutput.overall_score) >= 3 ? 'orange' : 'red'} style={{ fontSize: 16, padding: '4px 12px' }}>
+                                {parsedOutput.overall_score}/5
+                              </Tag>
+                            </Space>
+                          )}
+                          {parsedOutput.summary && (
+                            <Text>{parsedOutput.summary}</Text>
                           )}
                         </Space>
                       </Card>
                     )}
 
-                    {/* 字段问题 */}
-                    {parsedOutput.field_issues?.length > 0 && (
-                      <Card title="🔧 字段问题" size="small" style={{ marginBottom: 16 }}>
+                    {/* 🔥 维度评分 */}
+                    {parsedOutput.dimension_scores && (
+                      <Card title="📊 各维度评分" size="small" style={{ marginBottom: 16 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                          {Object.entries(parsedOutput.dimension_scores).map(([key, val]: [string, any]) => {
+                            const labels: Record<string, string> = {
+                              goal_clarity: '目标清晰度',
+                              role_authenticity: '角色真实度',
+                              difficulty_balance: '难度合理性',
+                              scenario_completeness: '场景完整度',
+                              assessment_focus: '考核聚焦度'
+                            };
+                            return (
+                              <div key={key} style={{ padding: '8px 12px', background: '#fafafa', borderRadius: 6 }}>
+                                <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                                  <Space>
+                                    <Text strong>{labels[key] || key}</Text>
+                                    <Tag color={val?.score >= 4 ? 'green' : val?.score >= 3 ? 'orange' : 'red'}>
+                                      {val?.score}/5
+                                    </Tag>
+                                  </Space>
+                                  {val?.comment && (
+                                    <Text type="secondary" style={{ fontSize: 12 }}>{val.comment}</Text>
+                                  )}
+                                </Space>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </Card>
+                    )}
+
+                    {/* 🔥 Trial 洞察 */}
+                    {parsedOutput.trial_insights && (
+                      <Card title="📈 从 Trial 结果看出的问题" size="small" style={{ marginBottom: 16 }}>
+                        <Space direction="vertical" style={{ width: '100%' }}>
+                          {parsedOutput.trial_insights.pattern && (
+                            <div>
+                              <Text strong>问题模式：</Text>
+                              <Paragraph style={{ margin: '4px 0 0 0' }}>{parsedOutput.trial_insights.pattern}</Paragraph>
+                            </div>
+                          )}
+                          {parsedOutput.trial_insights.implication && (
+                            <div>
+                              <Text strong>说明场景的问题：</Text>
+                              <Paragraph style={{ margin: '4px 0 0 0' }}>{parsedOutput.trial_insights.implication}</Paragraph>
+                            </div>
+                          )}
+                        </Space>
+                      </Card>
+                    )}
+
+                    {/* 🔥 字段改进建议 */}
+                    {parsedOutput.field_improvements?.length > 0 && (
+                      <Card title="🔧 字段改进建议" size="small" style={{ marginBottom: 16 }}>
                         <List
                           size="small"
-                          dataSource={parsedOutput.field_issues}
-                          renderItem={(issue: any) => (
-                            <List.Item>
-                              <div style={{ width: '100%' }}>
-                                <Tag color="orange">{issue.field}</Tag>
-                                <Paragraph style={{ margin: '4px 0' }}>{issue.issue}</Paragraph>
-                                {issue.suggested_fix && (
-                                  <Paragraph type="success" style={{ margin: 0 }}>
-                                    建议：{issue.suggested_fix}
+                          dataSource={parsedOutput.field_improvements}
+                          renderItem={(imp: any) => (
+                            <List.Item style={{ display: 'block', padding: '12px 0' }}>
+                              <div>
+                                <Space style={{ marginBottom: 8 }}>
+                                  <Tag color={imp.priority === 'high' ? 'red' : imp.priority === 'medium' ? 'orange' : 'blue'}>
+                                    {imp.priority === 'high' ? '高优先' : imp.priority === 'medium' ? '中优先' : '低优先'}
+                                  </Tag>
+                                  <Tag color="purple">{imp.field}</Tag>
+                                </Space>
+                                {imp.current_value_summary && (
+                                  <Paragraph type="secondary" style={{ margin: '0 0 4px 0', fontSize: 12 }}>
+                                    当前值：{imp.current_value_summary}
                                   </Paragraph>
+                                )}
+                                {imp.problem && (
+                                  <Paragraph style={{ margin: '0 0 4px 0' }}>
+                                    <Text type="danger">问题：</Text>{imp.problem}
+                                  </Paragraph>
+                                )}
+                                {imp.improvement && (
+                                  <Paragraph style={{ margin: '0 0 4px 0' }}>
+                                    <Text type="success">改进：</Text>{imp.improvement}
+                                  </Paragraph>
+                                )}
+                                {imp.example && (
+                                  <div style={{ background: '#f6ffed', padding: '8px 12px', borderRadius: 4, marginTop: 4 }}>
+                                    <Text style={{ fontSize: 12 }}>💡 示例：{imp.example}</Text>
+                                  </div>
                                 )}
                               </div>
                             </List.Item>
@@ -2949,14 +3024,21 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       </Card>
                     )}
 
-                    {/* 优先修改 */}
-                    {parsedOutput.priority_fixes?.length > 0 && (
-                      <Card title="🎯 优先修改字段" size="small" style={{ marginBottom: 16 }}>
-                        <Space wrap>
-                          {parsedOutput.priority_fixes.map((field: string) => (
-                            <Tag key={field} color="red">{field}</Tag>
-                          ))}
-                        </Space>
+                    {/* 🔥 优先行动 Top 3 */}
+                    {parsedOutput.top_3_actions?.length > 0 && (
+                      <Card title="🎯 优先行动 Top 3" size="small" style={{ marginBottom: 16 }}>
+                        <List
+                          size="small"
+                          dataSource={parsedOutput.top_3_actions}
+                          renderItem={(action: string, index: number) => (
+                            <List.Item>
+                              <Space>
+                                <Tag color="red" style={{ fontWeight: 'bold' }}>{index + 1}</Tag>
+                                <Text>{action}</Text>
+                              </Space>
+                            </List.Item>
+                          )}
+                        />
                       </Card>
                     )}
                   </>
