@@ -256,8 +256,8 @@ export const DIAGNOSER_SCENARIO_VARIABLE_GROUPS: VariableGroup[] = [
       { name: 'trial_count', label: '执行次数' },
       { name: 'avg_score', label: '平均得分' },
       { name: 'success_rate', label: '成功率' },
-      { name: 'trial_summaries', label: 'Trial 摘要' },
-      { name: 'common_issues', label: '常见问题模式' },
+      { name: 'trial_summaries', label: 'Trial 问题详情', desc: '每个 Trial 的具体扣分理由（核心素材）' },
+      { name: 'common_issues', label: '所有问题汇总', desc: '跨 Trial 的问题列表（用于发现模式）' },
     ]
   }
 ];

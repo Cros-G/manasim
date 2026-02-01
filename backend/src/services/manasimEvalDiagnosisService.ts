@@ -419,9 +419,9 @@ class ManasimEvalDiagnosisService {
         let totalScore = 0;
         let scoreCount = 0;
         let lowScoreCount = 0;  // 有低分（<4）的 Trial 数
-        const problemReasons: string[] = [];  // 收集所有扣分理由
+        const allProblems: string[] = [];  // 收集所有问题（按 Trial 分组）
 
-        // 生成 Trial 摘要
+        // 🔥 生成 Trial 摘要（包含具体扣分理由，而不是分数列表）
         const summaries: string[] = [];
         trialMap.forEach((trial, _id) => {
           const avgScore = trial.grades.length > 0
@@ -434,14 +434,25 @@ class ManasimEvalDiagnosisService {
             if (avgScore < 4) lowScoreCount++;
           }
 
-          // 收集低分理由
-          trial.grades.filter(g => g.score < 4 && g.reason).forEach(g => {
-            problemReasons.push(`[${g.grader}] ${g.reason}`);
+          // 🔥 生成该 Trial 的详细问题摘要（核心改动）
+          const trialProblems: string[] = [];
+          trial.grades.forEach(g => {
+            if (g.score < 4 && g.reason) {
+              // 低分 Grader：展示扣分理由
+              trialProblems.push(`- 【${g.grader}】${g.score}/5 分\n  问题：${g.reason}`);
+              allProblems.push(`[Trial #${trial.number}][${g.grader}] ${g.reason}`);
+            } else if (g.score < 4) {
+              // 低分但无理由
+              trialProblems.push(`- 【${g.grader}】${g.score}/5 分（无扣分说明）`);
+            }
+            // 满分的 Grader 不展示，减少噪音
           });
 
-          // Trial 摘要
-          const gradeStr = trial.grades.map(g => `${g.grader}:${g.score}`).join(', ') || '无评分';
-          summaries.push(`Trial #${trial.number} (${trial.status}): ${gradeStr}`);
+          if (trialProblems.length > 0) {
+            summaries.push(`### Trial #${trial.number} (平均 ${avgScore?.toFixed(1) || '?'} 分)\n${trialProblems.join('\n')}`);
+          } else if (avgScore !== null && avgScore >= 4) {
+            summaries.push(`### Trial #${trial.number} (平均 ${avgScore.toFixed(1)} 分)\n- 表现良好，无明显问题`);
+          }
         });
 
         variables['trial_count'] = String(trialCount);
@@ -449,12 +460,12 @@ class ManasimEvalDiagnosisService {
         variables['success_rate'] = trialCount > 0 
           ? `${Math.round((1 - lowScoreCount / trialCount) * 100)}%（${trialCount - lowScoreCount}/${trialCount} 无低分）`
           : '暂无';
-        variables['trial_summaries'] = summaries.length > 0 ? summaries.join('\n') : '暂无 Trial 数据';
+        // 🔥 trial_summaries 现在包含具体扣分理由，而不是分数列表
+        variables['trial_summaries'] = summaries.length > 0 ? summaries.join('\n\n') : '暂无 Trial 数据';
         
-        // 常见问题模式（取最多出现的扣分理由关键词）
-        if (problemReasons.length > 0) {
-          // 简单展示前5条扣分理由
-          variables['common_issues'] = problemReasons.slice(0, 5).join('\n') || '无明显问题';
+        // 🔥 common_issues：汇总所有 Trial 的问题，用于发现模式
+        if (allProblems.length > 0) {
+          variables['common_issues'] = allProblems.slice(0, 10).join('\n\n') || '无明显问题';
         } else {
           variables['common_issues'] = '无低分记录，表现良好';
         }
