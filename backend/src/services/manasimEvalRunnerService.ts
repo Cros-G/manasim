@@ -1059,6 +1059,14 @@ class ManasimEvalRunnerService {
       // 渲染模板
       const prompt = this.renderTemplate(grader.prompt_template, variables);
 
+      // 🔥 DEBUG: 检查渲染后的 prompt 是否包含对话历史
+      console.log(`[EvalRunner] Grader ${grade.grader_name_snapshot} - prompt 长度: ${prompt.length}`);
+      if (!prompt.includes('领导:') && !prompt.includes('下属:')) {
+        console.error(`[EvalRunner] ⚠️⚠️⚠️ prompt 中没有对话内容！Grader=${grade.grader_name_snapshot}`);
+        console.error(`[EvalRunner] prompt 前500字符: ${prompt.substring(0, 500)}`);
+        console.error(`[EvalRunner] variables.dialog_history 长度: ${(variables as any).dialog_history?.length || 0}`);
+      }
+
       // 调用 LLM
       const startTime = Date.now();
       const client = openaiService.getClient(model);
@@ -1136,6 +1144,13 @@ class ManasimEvalRunnerService {
     const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
     const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
 
+    // 🔥 DEBUG: 检查 messages 是否有内容
+    console.log(`[EvalRunner] prepareGraderVariables - conversationId: ${conversationId}`);
+    console.log(`[EvalRunner] prepareGraderVariables - messages 数量: ${messages.length}`);
+    if (messages.length > 0) {
+      console.log(`[EvalRunner] prepareGraderVariables - 第一条消息: ${messages[0]?.content?.substring(0, 100)}...`);
+    }
+
     // 构建对话历史
     const dialogHistory = messages
       .map(m => {
@@ -1143,6 +1158,12 @@ class ManasimEvalRunnerService {
         return `${role}: ${m.content}`;
       })
       .join('\n');
+    
+    // 🔥 DEBUG: 检查 dialogHistory 是否有内容
+    console.log(`[EvalRunner] prepareGraderVariables - dialogHistory 长度: ${dialogHistory.length}`);
+    if (dialogHistory.length === 0) {
+      console.error(`[EvalRunner] ⚠️⚠️⚠️ dialogHistory 为空！conversationId=${conversationId}`);
+    }
 
     // 获取最终 TMI 状态
     const lastAssistantMsg = messages.filter(m => m.role === 'assistant').pop();
@@ -1202,10 +1223,22 @@ class ManasimEvalRunnerService {
    */
   private renderTemplate(template: string, variables: Record<string, any>): string {
     let result = template;
+    
     for (const [key, value] of Object.entries(variables)) {
       const placeholder = `{{${key}}}`;
-      result = result.replace(new RegExp(placeholder, 'g'), String(value ?? ''));
+      const valueStr = String(value ?? '');
+      if (template.includes(placeholder) && valueStr.length === 0) {
+        console.warn(`[EvalRunner] ⚠️ 变量 ${key} 的值为空！`);
+      }
+      result = result.replace(new RegExp(placeholder, 'g'), valueStr);
     }
+    
+    // 检查是否还有未被替换的变量
+    const unreplacedPlaceholders = result.match(/\{\{[^}]+\}\}/g) || [];
+    if (unreplacedPlaceholders.length > 0) {
+      console.error(`[EvalRunner] ⚠️⚠️⚠️ 模板中有未被替换的变量: ${unreplacedPlaceholders.join(', ')}`);
+    }
+    
     return result;
   }
 
@@ -1248,14 +1281,38 @@ class ManasimEvalRunnerService {
       console.error('[EvalRunner] 清理后输出:', cleanedOutput.substring(0, 200));
     }
 
-    // 🔥 Step 4: 尝试用正则直接提取 score 和 reason
+    // 🔥 Step 4: 尝试修复常见的 JSON 格式错误
+    try {
+      // 修复缺少引号的 reason 值：{"score": 5, "reason": 未提及任何..."}
+      const fixedOutput = cleanedOutput
+        .replace(/"reason"\s*:\s*([^"}\n][^"}\n]*)"?\}/g, '"reason": "$1"}');
+      
+      const fixedMatch = fixedOutput.match(/\{[^{}]*"score"\s*:\s*\d[^{}]*\}/);
+      if (fixedMatch) {
+        try {
+          const parsed = JSON.parse(fixedMatch[0]);
+          console.log('[EvalRunner] ✅ 修复 JSON 格式后解析成功');
+          return {
+            score: Math.min(5, Math.max(1, parseInt(parsed.score) || 3)),
+            reason: parsed.reason || '无评分理由'
+          };
+        } catch (e3) {
+          // 修复后仍然失败，继续下一步
+        }
+      }
+    } catch (e2) {
+      console.error('[EvalRunner] JSON 修复尝试失败:', e2);
+    }
+
+    // 🔥 Step 5: 尝试用正则直接提取 score 和 reason
     try {
       const scoreMatch = cleanedOutput.match(/"score"\s*:\s*(\d)/);
-      const reasonMatch = cleanedOutput.match(/"reason"\s*:\s*"([^"]+)"/);
+      // 匹配 reason 的值，可能有引号也可能没有
+      const reasonMatch = cleanedOutput.match(/"reason"\s*:\s*"?([^"}]+)"?\s*\}/);
       if (scoreMatch && scoreMatch[1]) {
         return {
           score: Math.min(5, Math.max(1, parseInt(scoreMatch[1], 10) || 3)),
-          reason: reasonMatch?.[1] || '正则提取成功，但无评分理由'
+          reason: reasonMatch?.[1]?.trim() || '正则提取成功，但无评分理由'
         };
       }
     } catch (e2) {
