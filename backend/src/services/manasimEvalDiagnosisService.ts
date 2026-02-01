@@ -819,6 +819,7 @@ ${keyNodeOutputs}
 
   /**
    * 解析 LLM 诊断响应
+   * 🔥 支持多种输出格式：对话诊断器格式 + 场景诊断器格式
    */
   private parseDiagnosisResponse(response: string): DiagnosisResult {
     // 创建基础结果（llm_input 和 llm_output 会在调用处赋值）
@@ -839,15 +840,83 @@ ${keyNodeOutputs}
       const jsonMatch = response.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
-        return {
-          ...baseResult,
-          problem_summary: parsed.problem_summary || '无法识别问题',
-          root_cause: parsed.root_cause || '无法确定根本原因',
-          problematic_turns: Array.isArray(parsed.problematic_turns) ? parsed.problematic_turns : [],
-          problematic_nodes: Array.isArray(parsed.problematic_nodes) ? parsed.problematic_nodes : [],
-          suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-          evidence: parsed.evidence || ''
-        };
+        
+        // 🔥 检测是否是场景诊断器格式（有 overall_score 或 dimension_scores）
+        const isScenarioDiagnoser = parsed.overall_score !== undefined || parsed.dimension_scores !== undefined;
+        
+        if (isScenarioDiagnoser) {
+          // 🔥 场景诊断器格式适配
+          const problemSummary = parsed.summary || `场景评分: ${parsed.overall_score}/5`;
+          
+          // 组装根因分析：维度评分 + trial insights
+          const rootCauseParts: string[] = [];
+          if (parsed.dimension_scores) {
+            rootCauseParts.push('【维度评分】');
+            for (const [key, val] of Object.entries(parsed.dimension_scores)) {
+              const score = (val as any)?.score;
+              const comment = (val as any)?.comment;
+              if (score !== undefined) {
+                rootCauseParts.push(`- ${key}: ${score}/5 - ${comment || ''}`);
+              }
+            }
+          }
+          if (parsed.trial_insights) {
+            rootCauseParts.push('\n【从 Trial 结果看出的问题】');
+            rootCauseParts.push(`模式: ${parsed.trial_insights.pattern || '无'}`);
+            rootCauseParts.push(`说明: ${parsed.trial_insights.implication || '无'}`);
+          }
+          
+          // 组装建议：field_improvements + top_3_actions
+          const suggestions: string[] = [];
+          if (Array.isArray(parsed.field_improvements)) {
+            parsed.field_improvements.forEach((imp: any) => {
+              const priority = imp.priority === 'high' ? '🔴' : imp.priority === 'medium' ? '🟡' : '🟢';
+              suggestions.push(`${priority} [${imp.field || '未知字段'}] ${imp.improvement || imp.problem || ''}`);
+              if (imp.example) {
+                suggestions.push(`   示例: ${imp.example}`);
+              }
+            });
+          }
+          if (Array.isArray(parsed.top_3_actions)) {
+            suggestions.push('\n【优先行动】');
+            parsed.top_3_actions.forEach((action: string, i: number) => {
+              suggestions.push(`${i + 1}. ${action}`);
+            });
+          }
+          
+          // 组装证据：字段当前值摘要
+          const evidenceParts: string[] = [];
+          if (Array.isArray(parsed.field_improvements)) {
+            parsed.field_improvements.forEach((imp: any) => {
+              if (imp.current_value_summary) {
+                evidenceParts.push(`[${imp.field}] 当前: ${imp.current_value_summary}`);
+              }
+            });
+          }
+          
+          return {
+            ...baseResult,
+            problem_summary: problemSummary,
+            root_cause: rootCauseParts.join('\n') || '请查看详细分析',
+            problematic_turns: [],  // 场景诊断不涉及具体轮次
+            problematic_nodes: Array.isArray(parsed.field_improvements) 
+              ? parsed.field_improvements.map((imp: any) => imp.field).filter(Boolean)
+              : [],
+            suggestions: suggestions.length > 0 ? suggestions : (parsed.top_3_actions || []),
+            evidence: evidenceParts.join('\n') || ''
+          };
+        } else {
+          // 🔥 对话诊断器格式（原有逻辑）
+          return {
+            ...baseResult,
+            problem_summary: parsed.problem_summary || '无法识别问题',
+            root_cause: parsed.root_cause || '无法确定根本原因',
+            problematic_turns: Array.isArray(parsed.problematic_turns) ? parsed.problematic_turns : [],
+            problematic_nodes: Array.isArray(parsed.problematic_nodes) ? parsed.problematic_nodes : [],
+            suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+            evidence: parsed.evidence || ''
+          };
+        }
       }
     } catch (e) {
       console.error('[Diagnosis] 解析响应失败:', e);
