@@ -15,7 +15,7 @@ import {
 } from 'antd';
 import { 
   PlusOutlined, DeleteOutlined, SaveOutlined, ThunderboltOutlined, SettingOutlined,
-  AppstoreAddOutlined, UnorderedListOutlined, AppstoreOutlined, SwapOutlined, DownOutlined
+  AppstoreAddOutlined, UnorderedListOutlined, AppstoreOutlined, SwapOutlined, DownOutlined, CopyOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi, scenarioApi, simulatorApi, ManasimSimulator } from '../../services/manasimApi';
 import type { 
@@ -133,6 +133,12 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
 
   // 🆕 Task 视图模式：list（列表）| scenario（按场景分组）
   const [taskViewMode, setTaskViewMode] = useState<'list' | 'scenario'>('list');
+
+  // 🆕 复制 Task 到其他场景
+  const [copyTasksModalVisible, setCopyTasksModalVisible] = useState(false);
+  const [copyTasksLoading, setCopyTasksLoading] = useState(false);
+  const [sourceScenarioId, setSourceScenarioId] = useState<string | null>(null);
+  const [targetScenarioIds, setTargetScenarioIds] = useState<string[]>([]);
 
   // 加载数据
   useEffect(() => {
@@ -470,6 +476,95 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
     } else {
       message.warning(`切换完成：成功 ${successCount} 个，失败 ${failCount} 个`);
     }
+    loadData();
+  };
+
+  // 🆕 获取可用的目标场景（排除已被该 Eval 使用的场景）
+  const getAvailableTargetScenarios = () => {
+    const usedScenarioIds = new Set(tasks.map(t => t.scenario_id));
+    return scenarios.filter(s => !usedScenarioIds.has(s.id));
+  };
+
+  // 🆕 打开复制 Task 弹窗
+  const handleOpenCopyTasksModal = (scenarioId: string) => {
+    setSourceScenarioId(scenarioId);
+    setTargetScenarioIds([]);
+    setCopyTasksModalVisible(true);
+  };
+
+  // 🆕 执行复制 Task 到其他场景
+  const handleCopyTasksToScenarios = async () => {
+    if (!sourceScenarioId || targetScenarioIds.length === 0) {
+      message.warning('请选择至少一个目标场景');
+      return;
+    }
+
+    // 获取源场景的所有 Task
+    const sourceTasks = tasks.filter(t => t.scenario_id === sourceScenarioId);
+    if (sourceTasks.length === 0) {
+      message.warning('源场景没有可复制的 Task');
+      return;
+    }
+
+    setCopyTasksLoading(true);
+    message.loading(`正在复制 ${sourceTasks.length} 个 Task 到 ${targetScenarioIds.length} 个场景...`, 0);
+
+    let successCount = 0;
+    let failCount = 0;
+
+    // 对每个目标场景，复制源场景的所有 Task
+    for (const targetScenarioId of targetScenarioIds) {
+      for (const sourceTask of sourceTasks) {
+        try {
+          // 复制 Task 配置（改变 scenario_id）
+          const response = await manasimEvalApi.tasks.create(eval_.id, {
+            scenario_id: targetScenarioId,
+            simulator_id: sourceTask.simulator_id,
+            max_turns: sourceTask.max_turns,
+            trial_count: sourceTask.trial_count,
+            model: sourceTask.model,
+            prompt_language: sourceTask.prompt_language,
+            ending_mode: sourceTask.ending_mode,
+            grader_ids: sourceTask.graders?.map(g => g.id) || []
+          });
+
+          if (response.data.success) {
+            // 🔥 如果源 Task 有节点级 Grader，也复制过去
+            const newTaskId = response.data.data.id;
+            if (sourceTask.id) {
+              try {
+                const nodeGradersRes = await manasimEvalApi.tasks.getNodeGraders(sourceTask.id);
+                if (nodeGradersRes.data.success && nodeGradersRes.data.data.length > 0) {
+                  const nodeGraderConfigs = nodeGradersRes.data.data.map((ng: any) => ({
+                    grader_id: ng.grader.id,
+                    node_type: ng.node_type
+                  }));
+                  await manasimEvalApi.tasks.setNodeGraders(newTaskId, nodeGraderConfigs);
+                }
+              } catch (e) {
+                console.warn('复制节点级 Grader 失败:', e);
+              }
+            }
+            successCount++;
+          } else {
+            failCount++;
+          }
+        } catch {
+          failCount++;
+        }
+      }
+    }
+
+    setCopyTasksLoading(false);
+    message.destroy();
+    
+    if (failCount === 0) {
+      message.success(`成功复制 ${successCount} 个 Task`);
+    } else {
+      message.warning(`复制完成：成功 ${successCount} 个，失败 ${failCount} 个`);
+    }
+    
+    setCopyTasksModalVisible(false);
     loadData();
   };
 
@@ -885,6 +980,22 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
                     <Tag color="blue">{group.tasks.length} 个 Task</Tag>
                   </Space>
                 }
+                extra={
+                  <Tooltip title={getAvailableTargetScenarios().length === 0 ? '没有可用的目标场景' : `复制 ${group.tasks.length} 个 Task 到其他场景`}>
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<CopyOutlined />}
+                      disabled={getAvailableTargetScenarios().length === 0}
+                      onClick={(e) => {
+                        e.stopPropagation(); // 防止触发 Panel 展开/收起
+                        handleOpenCopyTasksModal(scenarioId);
+                      }}
+                    >
+                      复制到其他场景
+                    </Button>
+                  </Tooltip>
+                }
               >
                 <Table 
                   dataSource={group.tasks}
@@ -1239,6 +1350,98 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
             description="请在上方选择 Simulator" 
             style={{ padding: 40 }}
           />
+        )}
+      </Modal>
+
+      {/* 🆕 复制 Task 到其他场景弹窗 */}
+      <Modal
+        title={
+          <Space>
+            <CopyOutlined />
+            <span>复制 Task 到其他场景</span>
+          </Space>
+        }
+        open={copyTasksModalVisible}
+        onCancel={() => setCopyTasksModalVisible(false)}
+        width={600}
+        footer={[
+          <Button key="cancel" onClick={() => setCopyTasksModalVisible(false)}>
+            取消
+          </Button>,
+          <Button 
+            key="copy" 
+            type="primary" 
+            loading={copyTasksLoading}
+            onClick={handleCopyTasksToScenarios}
+            disabled={targetScenarioIds.length === 0}
+          >
+            复制到 {targetScenarioIds.length} 个场景
+          </Button>
+        ]}
+      >
+        {/* 源场景信息 */}
+        {sourceScenarioId && (
+          <div style={{ marginBottom: 16 }}>
+            <Text type="secondary">源场景：</Text>
+            <Tag color="blue" style={{ marginLeft: 8 }}>
+              {tasks.find(t => t.scenario_id === sourceScenarioId)?.scenario_title || '未知场景'}
+            </Tag>
+            <Tag color="purple">
+              {tasks.filter(t => t.scenario_id === sourceScenarioId).length} 个 Task
+            </Tag>
+          </div>
+        )}
+
+        {/* 将要复制的 Task 配置预览 */}
+        {sourceScenarioId && (
+          <div style={{ marginBottom: 16, padding: 12, background: '#fafafa', borderRadius: 8 }}>
+            <Text strong style={{ marginBottom: 8, display: 'block' }}>将复制以下配置：</Text>
+            {tasks.filter(t => t.scenario_id === sourceScenarioId).map((task, index) => (
+              <div key={task.id} style={{ marginBottom: 4 }}>
+                <Tag color="cyan">{index + 1}</Tag>
+                <Text type="secondary">Simulator: </Text>
+                <Text>{task.simulator_name}</Text>
+                <Text type="secondary"> | 模型: </Text>
+                <Text>{task.model}</Text>
+                <Text type="secondary"> | </Text>
+                <Text>{task.ending_mode === 'natural' ? '自然结束' : `${task.max_turns}轮`}</Text>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 选择目标场景 */}
+        <div>
+          <Text strong>选择目标场景（可多选）：</Text>
+          <Select
+            mode="multiple"
+            placeholder="选择要复制到的场景"
+            value={targetScenarioIds}
+            onChange={setTargetScenarioIds}
+            style={{ width: '100%', marginTop: 8 }}
+            showSearch
+            optionFilterProp="children"
+            options={getAvailableTargetScenarios().map(s => ({
+              label: s.task_title,
+              value: s.id
+            }))}
+            maxTagCount={5}
+          />
+          {getAvailableTargetScenarios().length === 0 && (
+            <Text type="warning" style={{ display: 'block', marginTop: 8 }}>
+              ⚠️ 所有场景都已在此 Eval 中使用，没有可选的目标场景
+            </Text>
+          )}
+        </div>
+
+        {/* 复制预估 */}
+        {targetScenarioIds.length > 0 && sourceScenarioId && (
+          <div style={{ marginTop: 16, padding: 12, background: '#e6f7ff', borderRadius: 8 }}>
+            <Text>
+              📋 将创建 <Text strong>{tasks.filter(t => t.scenario_id === sourceScenarioId).length * targetScenarioIds.length}</Text> 个新 Task
+              （{tasks.filter(t => t.scenario_id === sourceScenarioId).length} 个 Task × {targetScenarioIds.length} 个场景）
+            </Text>
+          </div>
         )}
       </Modal>
     </Drawer>
