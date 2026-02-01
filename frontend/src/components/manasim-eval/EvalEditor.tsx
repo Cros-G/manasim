@@ -11,11 +11,11 @@ import React, { useState, useEffect } from 'react';
 import { 
   Drawer, Button, Form, Input, Space, Card, Table, 
   Select, InputNumber, message, Popconfirm, Tag, Typography, Empty, Tooltip, Modal,
-  Segmented, Collapse
+  Segmented, Collapse, Dropdown
 } from 'antd';
 import { 
   PlusOutlined, DeleteOutlined, SaveOutlined, ThunderboltOutlined, SettingOutlined,
-  AppstoreAddOutlined, UnorderedListOutlined, AppstoreOutlined
+  AppstoreAddOutlined, UnorderedListOutlined, AppstoreOutlined, SwapOutlined, DownOutlined
 } from '@ant-design/icons';
 import { manasimEvalApi, scenarioApi, simulatorApi, ManasimSimulator } from '../../services/manasimApi';
 import type { 
@@ -439,6 +439,40 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
     setCurrentNodeGraders(newNodeGraders);
   };
 
+  // 🆕 批量切换所有 Task 的结束方式
+  const handleBatchChangeEndingMode = async (mode: 'turns' | 'natural') => {
+    if (tasks.length === 0) {
+      message.warning('没有 Task 可以切换');
+      return;
+    }
+
+    const modeLabel = mode === 'turns' ? '轮次限制' : '自然结束';
+    message.loading(`正在将所有 Task 切换为「${modeLabel}」...`, 0);
+
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const task of tasks) {
+      try {
+        await manasimEvalApi.tasks.update(task.id, { 
+          ending_mode: mode,
+          ...(mode === 'turns' ? { max_turns: 10 } : {})  // 轮次模式默认 10 轮
+        });
+        successCount++;
+      } catch {
+        failCount++;
+      }
+    }
+
+    message.destroy();
+    if (failCount === 0) {
+      message.success(`成功将 ${successCount} 个 Task 切换为「${modeLabel}」`);
+    } else {
+      message.warning(`切换完成：成功 ${successCount} 个，失败 ${failCount} 个`);
+    }
+    loadData();
+  };
+
   // 🔥 应用默认节点级 Grader 配置
   const handleApplyDefaultNodeGraders = () => {
     const nodeOptions = getNodeTypeOptions(currentTaskConfig.promptLanguage, currentTaskConfig.tmiMode);
@@ -780,6 +814,28 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
         }
         extra={
           <Space>
+            {/* 🆕 快捷切换结束方式 */}
+            <Dropdown
+              menu={{
+                items: [
+                  {
+                    key: 'turns',
+                    label: '全部设为「轮次限制」(10轮)',
+                    onClick: () => handleBatchChangeEndingMode('turns'),
+                  },
+                  {
+                    key: 'natural',
+                    label: '全部设为「自然结束」',
+                    onClick: () => handleBatchChangeEndingMode('natural'),
+                  },
+                ],
+              }}
+              disabled={tasks.length === 0}
+            >
+              <Button icon={<SwapOutlined />}>
+                切换结束方式 <DownOutlined />
+              </Button>
+            </Dropdown>
             <Button 
               icon={<AppstoreAddOutlined />}
               onClick={handleOpenBatchCreate}
