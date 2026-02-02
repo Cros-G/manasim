@@ -1636,6 +1636,8 @@ class ManasimEvalRunnerService {
       'sim_novice': '🤖 Simulator',
       'sim_professional': '🤖 Simulator',
       'sim_challenging': '🤖 Simulator',
+      'simulator': '🤖 Simulator',
+      'eval_simulator': '🤖 Simulator',
       'prompt-numeric-tmi-behavior': '🧠 TMI 状态更新',
       'prompt-numeric-tmi-behavior-en': '🧠 TMI 状态更新',
       'manasim-prompt-info-extractor': '📝 信息提取',
@@ -1645,7 +1647,19 @@ class ManasimEvalRunnerService {
       'prompt-intent-classifier-zh': '🎯 意图分类',
       'prompt-intent-classifier-en': '🎯 意图分类',
     };
-    return mapping[nodeType] || nodeType;
+    
+    // 先尝试精确匹配
+    if (mapping[nodeType]) {
+      return mapping[nodeType];
+    }
+    
+    // 🔥 检测 UUID 格式的 Simulator ID（格式：xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx）
+    // 这是因为审计日志中 Simulator 使用其 ID 作为 prompt_id
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nodeType)) {
+      return '🤖 Simulator';
+    }
+    
+    return nodeType;
   }
 
   /**
