@@ -31,8 +31,35 @@ import type {
   TrialMessage,
   DiagnosisResult
 } from '../../types/manasimEval';
+import ReactMarkdown from 'react-markdown';
 
 const { Text, Paragraph } = Typography;
+
+// Markdown 渲染组件 - 支持换行和基础格式
+const MarkdownBox: React.FC<{ 
+  content: string | null | undefined; 
+  style?: React.CSSProperties;
+  maxHeight?: number;
+}> = ({ content, style, maxHeight }) => {
+  if (!content) return <Text type="secondary">（无内容）</Text>;
+  return (
+    <div 
+      className="markdown-content"
+      style={{ 
+        background: '#f6f8fa', 
+        padding: '12px', 
+        borderRadius: '6px',
+        maxHeight: maxHeight || 400,
+        overflow: 'auto',
+        fontSize: '13px',
+        lineHeight: 1.6,
+        ...style
+      }}
+    >
+      <ReactMarkdown>{content}</ReactMarkdown>
+    </div>
+  );
+};
 
 interface RunDetailProps {
   run: ManasimEvalRunWithTrials;
@@ -1053,49 +1080,27 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                 <div style={{ fontSize: '12px' }}>
                   <div style={{ marginBottom: '8px' }}>
                     <Text strong style={{ fontSize: '11px' }}>System Prompt:</Text>
-                    <pre style={{ 
-                      background: '#f6f8fa', 
-                      padding: '8px', 
-                      borderRadius: '4px',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontSize: '11px',
-                      maxHeight: '200px',
-                      overflow: 'auto',
-                      margin: '4px 0'
-                    }}>
-                      {grade.grader_llm_system_prompt || '(无)'}
-                    </pre>
+                    <MarkdownBox 
+                      content={grade.grader_llm_system_prompt} 
+                      maxHeight={200}
+                      style={{ fontSize: '11px', margin: '4px 0', padding: '8px' }}
+                    />
                   </div>
                   <div style={{ marginBottom: '8px' }}>
                     <Text strong style={{ fontSize: '11px' }}>User Message:</Text>
-                    <pre style={{ 
-                      background: '#f6f8fa', 
-                      padding: '8px', 
-                      borderRadius: '4px',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontSize: '11px',
-                      margin: '4px 0'
-                    }}>
-                      {grade.grader_llm_user_message || '(无)'}
-                    </pre>
+                    <MarkdownBox 
+                      content={grade.grader_llm_user_message} 
+                      maxHeight={300}
+                      style={{ fontSize: '11px', margin: '4px 0', padding: '8px' }}
+                    />
                   </div>
                   <div>
                     <Text strong style={{ fontSize: '11px' }}>LLM Output:</Text>
-                    <pre style={{ 
-                      background: '#f6f8fa', 
-                      padding: '8px', 
-                      borderRadius: '4px',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontSize: '11px',
-                      maxHeight: '200px',
-                      overflow: 'auto',
-                      margin: '4px 0'
-                    }}>
-                      {grade.grader_llm_output || '(无)'}
-                    </pre>
+                    <MarkdownBox 
+                      content={grade.grader_llm_output}
+                      maxHeight={200}
+                      style={{ fontSize: '11px', margin: '4px 0', padding: '8px', background: '#f0f5ff' }}
+                    />
                   </div>
                 </div>
               )
@@ -2248,18 +2253,11 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       key="analysis"
                     >
                       {selectedTrial.evaluation_analysis_result ? (
-                        <pre style={{ 
-                          fontSize: '12px', 
-                          background: '#f5f5f5', 
-                          padding: '12px', 
-                          borderRadius: '4px',
-                          maxHeight: '300px',
-                          overflow: 'auto',
-                          whiteSpace: 'pre-wrap',
-                          margin: 0
-                        }}>
-                          {selectedTrial.evaluation_analysis_result}
-                        </pre>
+                        <MarkdownBox 
+                          content={selectedTrial.evaluation_analysis_result}
+                          maxHeight={300}
+                          style={{ fontSize: '12px' }}
+                        />
                       ) : (
                         <Text type="secondary">无能力分析结果</Text>
                       )}
@@ -2269,14 +2267,10 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                       key="outcome"
                     >
                       {selectedTrial.evaluation_outcome_result ? (
-                        <Paragraph style={{ 
-                          background: '#f5f5f5', 
-                          padding: '12px', 
-                          borderRadius: '4px',
-                          margin: 0
-                        }}>
-                          {selectedTrial.evaluation_outcome_result}
-                        </Paragraph>
+                        <MarkdownBox 
+                          content={selectedTrial.evaluation_outcome_result}
+                          maxHeight={300}
+                        />
                       ) : (
                         <Text type="secondary">无可能业务结果</Text>
                       )}
@@ -2633,44 +2627,23 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                               content={
                                 <div style={{ maxWidth: '500px', maxHeight: '400px', overflow: 'auto' }}>
                                   <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>System Prompt</Divider>
-                                  <pre style={{ 
-                                    fontSize: '11px', 
-                                    background: '#f5f5f5', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    maxHeight: '300px',
-                                    overflow: 'auto',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word'
-                                  }}>
-                                    {record.system_prompt || '-'}
-                                  </pre>
+                                  <MarkdownBox 
+                                    content={record.system_prompt}
+                                    maxHeight={300}
+                                    style={{ fontSize: '11px', padding: '8px' }}
+                                  />
                                   <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>User Message</Divider>
-                                  <pre style={{ 
-                                    fontSize: '11px', 
-                                    background: '#e6f7ff', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    maxHeight: '200px',
-                                    overflow: 'auto',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word'
-                                  }}>
-                                    {record.user_message || '-'}
-                                  </pre>
+                                  <MarkdownBox 
+                                    content={record.user_message}
+                                    maxHeight={200}
+                                    style={{ fontSize: '11px', padding: '8px', background: '#e6f7ff' }}
+                                  />
                                   <Divider orientation="left" style={{ margin: '8px 0', fontSize: '12px' }}>LLM Output</Divider>
-                                  <pre style={{ 
-                                    fontSize: '11px', 
-                                    background: '#f6ffed', 
-                                    padding: '8px', 
-                                    borderRadius: '4px',
-                                    maxHeight: '200px',
-                                    overflow: 'auto',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word'
-                                  }}>
-                                    {record.llm_output || '-'}
-                                  </pre>
+                                  <MarkdownBox 
+                                    content={record.llm_output}
+                                    maxHeight={200}
+                                    style={{ fontSize: '11px', padding: '8px', background: '#f6ffed' }}
+                                  />
                                   {/* 🔥 显示该调用的节点级评分详情 */}
                                   {(() => {
                                     const grades = selectedTrial.node_grades?.filter(
@@ -2708,37 +2681,21 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                                         {grade.grader_prompt && (
                                                           <>
                                                             <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#1890ff' }}>Grader Prompt:</div>
-                                                            <pre style={{ 
-                                                              background: '#f5f5f5', 
-                                                              padding: '6px', 
-                                                              borderRadius: '4px',
-                                                              maxHeight: '150px',
-                                                              overflow: 'auto',
-                                                              whiteSpace: 'pre-wrap',
-                                                              wordBreak: 'break-word',
-                                                              fontSize: '10px',
-                                                              margin: '0 0 8px 0'
-                                                            }}>
-                                                              {grade.grader_prompt}
-                                                            </pre>
+                                                            <MarkdownBox 
+                                                              content={grade.grader_prompt}
+                                                              maxHeight={150}
+                                                              style={{ fontSize: '10px', padding: '6px', margin: '0 0 8px 0' }}
+                                                            />
                                                           </>
                                                         )}
                                                         {grade.grader_output && (
                                                           <>
                                                             <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#52c41a' }}>Grader Output:</div>
-                                                            <pre style={{ 
-                                                              background: '#f6ffed', 
-                                                              padding: '6px', 
-                                                              borderRadius: '4px',
-                                                              maxHeight: '100px',
-                                                              overflow: 'auto',
-                                                              whiteSpace: 'pre-wrap',
-                                                              wordBreak: 'break-word',
-                                                              fontSize: '10px',
-                                                              margin: 0
-                                                            }}>
-                                                              {grade.grader_output}
-                                                            </pre>
+                                                            <MarkdownBox 
+                                                              content={grade.grader_output}
+                                                              maxHeight={100}
+                                                              style={{ fontSize: '10px', padding: '6px', background: '#f6ffed' }}
+                                                            />
                                                           </>
                                                         )}
                                                       </div>
@@ -2906,9 +2863,9 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                                 </Tag>
                               )}
                         </Space>
-                        <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                          {msg.content}
-                        </Paragraph>
+                        <div className="markdown-content" style={{ margin: 0 }}>
+                          <ReactMarkdown>{msg.content || ''}</ReactMarkdown>
+                        </div>
                       </div>
                           
                           {/* TMI 状态侧边栏（仅 AI 下属消息） */}
@@ -3419,49 +3376,25 @@ const RunDetail: React.FC<RunDetailProps> = ({ run }) => {
                 key="llm-raw"
               >
                 <Card title="System Prompt" size="small" style={{ marginBottom: '8px' }}>
-                  <pre style={{ 
-                    fontSize: '11px', 
-                    background: '#f5f5f5', 
-                    padding: '8px', 
-                    borderRadius: '4px',
-                    maxHeight: '200px',
-                    overflow: 'auto',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    margin: 0
-                  }}>
-                    {diagnosisResult.llm_input?.system_prompt || '-'}
-                  </pre>
+                  <MarkdownBox 
+                    content={diagnosisResult.llm_input?.system_prompt}
+                    maxHeight={200}
+                    style={{ fontSize: '11px', padding: '8px' }}
+                  />
                 </Card>
                 <Card title="User Message（诊断输入）" size="small" style={{ marginBottom: '8px' }}>
-                  <pre style={{ 
-                    fontSize: '11px', 
-                    background: '#e6f7ff', 
-                    padding: '8px', 
-                    borderRadius: '4px',
-                    maxHeight: '300px',
-                    overflow: 'auto',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    margin: 0
-                  }}>
-                    {diagnosisResult.llm_input?.user_message || '-'}
-                  </pre>
+                  <MarkdownBox 
+                    content={diagnosisResult.llm_input?.user_message}
+                    maxHeight={300}
+                    style={{ fontSize: '11px', padding: '8px', background: '#e6f7ff' }}
+                  />
                 </Card>
                 <Card title="LLM Output（原始输出）" size="small">
-                  <pre style={{ 
-                    fontSize: '11px', 
-                    background: '#f6ffed', 
-                    padding: '8px', 
-                    borderRadius: '4px',
-                    maxHeight: '300px',
-                    overflow: 'auto',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    margin: 0
-                  }}>
-                    {diagnosisResult.llm_output || '-'}
-                  </pre>
+                  <MarkdownBox 
+                    content={diagnosisResult.llm_output}
+                    maxHeight={300}
+                    style={{ fontSize: '11px', padding: '8px', background: '#f6ffed' }}
+                  />
                 </Card>
               </Collapse.Panel>
             </Collapse>
