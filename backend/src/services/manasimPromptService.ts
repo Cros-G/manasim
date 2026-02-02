@@ -18,21 +18,25 @@ import { systemSettingsService } from './systemSettingsService';
 
 class ManasimPromptService {
   /**
-   * 按类型获取激活的提示词（根据当前激活的语言筛选）
+   * 按类型获取激活的提示词
+   * @param promptType - 提示词类型
+   * @param language - 可选，指定语言。如果不传则使用系统全局设置的语言
    */
-  async getPromptByType(promptType: ManasimPromptType): Promise<ManasimPrompt> {
-    // 获取当前激活的语言
-    const activeLanguage = await systemSettingsService.getActiveManasimLanguage();
+  async getPromptByType(promptType: ManasimPromptType, language?: 'zh' | 'en'): Promise<ManasimPrompt> {
+    // 🔥 优先使用传入的语言，否则使用系统全局设置
+    const targetLanguage = language || await systemSettingsService.getActiveManasimLanguage();
+    
+    console.log(`[ManasimPromptService] 获取提示词: type=${promptType}, language=${targetLanguage}`);
     
     // 优先查找精确匹配的提示词（type + language）
     let row = await db.get<ManasimPromptRow>(
       'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1 AND language = ?',
-      [promptType, activeLanguage]
+      [promptType, targetLanguage]
     );
 
     // 如果没找到，尝试回退到中文版本
-    if (!row && activeLanguage !== 'zh') {
-      console.warn(`[ManasimPromptService] 未找到 ${promptType} 的 ${activeLanguage} 版本，回退到 zh 版本`);
+    if (!row && targetLanguage !== 'zh') {
+      console.warn(`[ManasimPromptService] 未找到 ${promptType} 的 ${targetLanguage} 版本，回退到 zh 版本`);
       row = await db.get<ManasimPromptRow>(
         'SELECT * FROM manasim_prompts WHERE prompt_type = ? AND is_active = 1 AND language = ?',
         [promptType, 'zh']
@@ -48,7 +52,7 @@ class ManasimPromptService {
     }
 
     if (!row) {
-      throw new Error(`提示词类型 ${promptType} 不存在或未激活 (language: ${activeLanguage})`);
+      throw new Error(`提示词类型 ${promptType} 不存在或未激活 (language: ${targetLanguage})`);
     }
 
     return this.mapRowToPrompt(row);

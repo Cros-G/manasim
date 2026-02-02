@@ -1269,7 +1269,7 @@ class ManasimConversationService {
       // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程
       if (scenario?.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
         console.log('📊 [ManaSim V3 Stream] 检测到数值式 TMI 模式，切换到数值式流程');
-        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner, skipSaveUserMessage, promptLanguage);
+        yield* this.streamMessageV3Numeric(conversationId, userMessage, model, historyInfo, conversation, messages, scenario, partner, skipSaveUserMessage, promptLanguage as 'zh' | 'en');
         return;
       }
 
@@ -1327,7 +1327,8 @@ class ManasimConversationService {
       }
 
       // 7. 并行调用：TMI 更新 + 信息提取
-      console.log('📍 [ManaSim V3 Stream] Facilitator V3 阶段开始');
+      const typedPromptLanguage = promptLanguage as 'zh' | 'en';  // 类型转换
+      console.log(`📍 [ManaSim V3 Stream] Facilitator V3 阶段开始, 语言: ${typedPromptLanguage}`);
       const facilitatorStartTime = Date.now();
       const [facilitatorOutput, infoExtractorResult] = await Promise.all([
         manasimFacilitatorService.runTMIBehaviorDriverOnly(
@@ -1339,13 +1340,15 @@ class ManasimConversationService {
           actualModel,
           conversationId,
           partner,   // 传递角色信息以支持所有变量
-          scenario   // 传递场景信息以支持所有变量
+          scenario,  // 传递场景信息以支持所有变量
+          typedPromptLanguage  // 🔥 传入提示词语言
         ),
         manasimFacilitatorService.runInfoExtractorDirect(
           dialogHistory,
           historyInfo,  // 使用前端传入的累积信息
           actualModel,
-          conversationId
+          conversationId,
+          typedPromptLanguage  // 🔥 传入提示词语言
         )
       ]);
       const facilitatorMs = Date.now() - facilitatorStartTime;
@@ -1533,7 +1536,7 @@ class ManasimConversationService {
     scenario: any,
     partner: any,
     skipSaveUserMessage: boolean = false,  // Simulator 模式下跳过保存
-    _promptLanguage: string = 'zh'  // 提示词语言：zh | en（预留，后续用于多语言提示词）
+    promptLanguage: 'zh' | 'en' = 'zh'  // 🔥 提示词语言
   ): AsyncGenerator<{
     type: 'intent_classified' | 'facilitator_done' | 'chunk' | 'info_extracted' | 'done' | 'error';
     content?: string;
@@ -1547,8 +1550,7 @@ class ManasimConversationService {
     intent_classification?: 'normal' | 'abnormal' | 'ending';
     intent_reason?: string;
   }> {
-    console.log('📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理');
-    // TODO: 后续使用 _promptLanguage 获取对应语言的提示词
+    console.log(`📊 [ManaSim Numeric Stream] 开始数值式 TMI 流式处理, 语言: ${promptLanguage}`);
 
     try {
       // 1. 保存用户消息（Simulator 模式下跳过）
@@ -1601,7 +1603,7 @@ class ManasimConversationService {
       }
 
       // 5. 并行调用：数值式 TMI 更新 + 信息提取
-      console.log('📍 [ManaSim Numeric Stream] Facilitator 阶段开始');
+      console.log(`📍 [ManaSim Numeric Stream] Facilitator 阶段开始, 语言: ${promptLanguage}`);
       const facilitatorStartTime = Date.now();
       const [numericFacilitatorResult, infoExtractorResult] = await Promise.all([
         manasimFacilitatorService.runNumericTMIBehaviorDriver(
@@ -1613,13 +1615,15 @@ class ManasimConversationService {
           conversationId,
           partner,
           scenario,
-          lastRoundReasons  // 🔥 传入上一轮 TMI 变化原因
+          lastRoundReasons,  // 🔥 传入上一轮 TMI 变化原因
+          promptLanguage     // 🔥 传入提示词语言
         ),
         manasimFacilitatorService.runInfoExtractorDirect(
           dialogHistory,
           historyInfo,
           actualModel,
-          conversationId
+          conversationId,
+          promptLanguage     // 🔥 传入提示词语言
         )
       ]);
       const facilitatorMs = Date.now() - facilitatorStartTime;
@@ -1666,7 +1670,8 @@ class ManasimConversationService {
         actualModel,
         scenario,
         userMessage,  // 传入本轮用户发言
-        accumulatedReasons    // 🔥 传入累积后的完整 reason（历史 + 本轮）
+        accumulatedReasons,   // 🔥 传入累积后的完整 reason（历史 + 本轮）
+        promptLanguage        // 🔥 传入提示词语言
       );
 
       for await (const chunk of managerStream) {
@@ -1795,7 +1800,7 @@ class ManasimConversationService {
     model: string | undefined,
     historyInfo: string[] = [],
     skipSaveUserMessage: boolean = false,
-    _promptLanguage: string = 'zh'
+    promptLanguage: 'zh' | 'en' = 'zh'  // 🔥 提示词语言
   ): Promise<{
     success: boolean;
     content?: string;
@@ -1805,7 +1810,7 @@ class ManasimConversationService {
     model_used?: string;
     error?: string;
   }> {
-    console.log('📊 [ManaSim Numeric NonStream] 开始数值式 TMI 非流式处理 (Eval 优化)');
+    console.log(`📊 [ManaSim Numeric NonStream] 开始数值式 TMI 非流式处理 (Eval 优化), 语言: ${promptLanguage}`);
 
     try {
       // 1. 获取对话信息
@@ -1859,7 +1864,7 @@ class ManasimConversationService {
       }
 
       // 6. 并行调用：数值式 TMI 更新 + 信息提取
-      console.log('📍 [ManaSim Numeric NonStream] Facilitator 阶段开始');
+      console.log(`📍 [ManaSim Numeric NonStream] Facilitator 阶段开始, 语言: ${promptLanguage}`);
       const facilitatorStartTime = Date.now();
       const [numericFacilitatorResult, infoExtractorResult] = await Promise.all([
         manasimFacilitatorService.runNumericTMIBehaviorDriver(
@@ -1871,13 +1876,15 @@ class ManasimConversationService {
           conversationId,
           partner,
           scenario,
-          lastRoundReasons
+          lastRoundReasons,
+          promptLanguage     // 🔥 传入提示词语言
         ),
         manasimFacilitatorService.runInfoExtractorDirect(
           dialogHistory,
           historyInfo,
           actualModel,
-          conversationId
+          conversationId,
+          promptLanguage     // 🔥 传入提示词语言
         )
       ]);
       const facilitatorMs = Date.now() - facilitatorStartTime;
@@ -1912,7 +1919,8 @@ class ManasimConversationService {
         conversationId,
         scenario,
         userMessage,
-        accumulatedReasons
+        accumulatedReasons,
+        promptLanguage  // 🔥 传入提示词语言
       );
 
       const fullContent = managerResult.output.content;

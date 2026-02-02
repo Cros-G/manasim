@@ -447,7 +447,7 @@ class ManasimSimulatorService {
           overrideModel,   // 使用指定的模型（或默认模型）
           historyInfo,
           true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
-          promptLanguage   // 提示词语言
+          (promptLanguage || 'zh') as 'zh' | 'en'   // 提示词语言（强制类型转换）
         );
 
         if (!result.success) {

@@ -711,7 +711,8 @@ class ManasimManagerService {
     conversationId?: string,
     scenario?: ManasimScenario | null,
     userMessage?: string,
-    tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
+    tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string },
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<{ output: ManagerV3Output; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
@@ -792,10 +793,10 @@ class ManasimManagerService {
         interest_reason: tmiReasons?.interest_reason || '',
       };
 
-      // 获取并渲染数值式 Manager 提示词
-      const prompt = await manasimPromptService.getPromptByType('manager_numeric');
+      // 获取并渲染数值式 Manager 提示词（支持多语言）
+      const prompt = await manasimPromptService.getPromptByType('manager_numeric', promptLanguage);
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
-      const actualUserMessage = userMessage || '请根据以上对话生成回复';
+      const actualUserMessage = userMessage || (promptLanguage === 'en' ? 'Please generate a response based on the conversation above.' : '请根据以上对话生成回复');
 
       // 🔥 非流式调用 AI
       const { content: rawResponse, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, actualUserMessage);
@@ -854,7 +855,8 @@ class ManasimManagerService {
     model: string,
     scenario?: ManasimScenario | null,
     userMessage?: string,
-    tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
+    tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string },
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<{
     stream: AsyncGenerator<string, void, unknown>;
     getUsage: () => { promptTokens: number; completionTokens: number; totalTokens: number };  // 🔥 token 统计
@@ -936,12 +938,12 @@ class ManasimManagerService {
       interest_reason: tmiReasons?.interest_reason || '',
     };
 
-    // 获取并渲染数值式 Manager 提示词
-    const prompt = await manasimPromptService.getPromptByType('manager_numeric');
+    // 获取并渲染数值式 Manager 提示词（支持多语言）
+    const prompt = await manasimPromptService.getPromptByType('manager_numeric', promptLanguage);
     const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVars);
 
     // user message 是本轮用户发言
-    const actualUserMessage = userMessage || '请根据以上对话生成回复';
+    const actualUserMessage = userMessage || (promptLanguage === 'en' ? 'Please generate a response based on the conversation above.' : '请根据以上对话生成回复');
 
     // 🔥 使用带 token 统计的流式方法
     const { stream: rawStream, getUsage } = openaiService.chatStreamWithUsage(model, renderedPrompt, actualUserMessage);

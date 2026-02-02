@@ -290,12 +290,13 @@ class ManasimFacilitatorService {
     dialogHistory: string,
     historyInfo: string[],
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<{ output: InfoExtractorOutput; durationMs: number }> {
     const startTime = Date.now();
 
     try {
-      const prompt = await manasimPromptService.getPromptByType('info_extractor');
+      const prompt = await manasimPromptService.getPromptByType('info_extractor', promptLanguage);
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
         dialog_history: dialogHistory,
         history_info: JSON.stringify(historyInfo)
@@ -836,9 +837,10 @@ class ManasimFacilitatorService {
     dialogHistory: string,
     historyInfo: string[],
     model: string,
-    conversationId?: string
+    conversationId?: string,
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<InfoExtractorOutput> {
-    const result = await this.runInfoExtractor(dialogHistory, historyInfo, model, conversationId);
+    const result = await this.runInfoExtractor(dialogHistory, historyInfo, model, conversationId, promptLanguage);
     return result.output;
   }
 
@@ -854,7 +856,8 @@ class ManasimFacilitatorService {
     model: string,
     conversationId?: string,
     partner?: ManasimPartner | null,
-    scenario?: ManasimScenario | null
+    scenario?: ManasimScenario | null,
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<TMIBehaviorDriverOutput> {
     const result = await this.runTMIBehaviorDriver(
       dialogHistory,
@@ -865,7 +868,8 @@ class ManasimFacilitatorService {
       model,
       conversationId,
       partner,
-      scenario
+      scenario,
+      promptLanguage
     );
     return result.output;
   }
@@ -882,12 +886,13 @@ class ManasimFacilitatorService {
     model: string,
     conversationId?: string,
     partner?: ManasimPartner | null,
-    scenario?: ManasimScenario | null
+    scenario?: ManasimScenario | null,
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<{ output: TMIBehaviorDriverOutput; durationMs: number }> {
     const startTime = Date.now();
 
     try {
-      const prompt = await manasimPromptService.getPromptByType('tmi_behavior_driver');
+      const prompt = await manasimPromptService.getPromptByType('tmi_behavior_driver', promptLanguage);
       const currentTMIStateStr = JSON.stringify({
         trust: currentState.trust,
         mindset: currentState.mindset,
@@ -1143,12 +1148,13 @@ class ManasimFacilitatorService {
     conversationId?: string,
     partner?: ManasimPartner | null,
     scenario?: ManasimScenario | null,
-    lastRoundReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string }
+    lastRoundReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string },
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
   ): Promise<{ output: NumericTMIBehaviorDriverOutput; durationMs: number }> {
     const startTime = Date.now();
 
     try {
-      const prompt = await manasimPromptService.getPromptByType('tmi_behavior_driver_numeric');
+      const prompt = await manasimPromptService.getPromptByType('tmi_behavior_driver_numeric', promptLanguage);
       
       // 当前数值式 TMI 状态
       const currentNumericTMIStateStr = JSON.stringify({
