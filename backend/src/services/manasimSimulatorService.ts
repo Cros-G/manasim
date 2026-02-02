@@ -17,6 +17,17 @@ const openai = new OpenAI({
   baseURL: process.env['OPENAI_BASE_URL'] || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
 });
 
+/**
+ * 🌐 获取对话角色标签（支持多语言）
+ * @param language 语言设置：'en' | 'zh' | undefined
+ */
+function getRoleLabels(language?: string): { leader: string; subordinate: string } {
+  if (language === 'en' || language === 'English') {
+    return { leader: 'Leader', subordinate: 'Subordinate' };
+  }
+  return { leader: '领导', subordinate: '下属' };
+}
+
 // ============================================================================
 // 类型定义
 // ============================================================================
@@ -331,10 +342,12 @@ class ManasimSimulatorService {
 
       // 3. 构建 Simulator 的对话历史
       // 注意：simulator 和 user 的消息都是"领导"（学员）视角
+      // 🌐 使用语言偏好获取角色标签
+      const roleLabels = getRoleLabels(promptLanguage);
       const dialogHistory = messages
         .map(m => {
           // user 和 simulator 都是学员，显示为"领导"
-          const role = (m.role === 'user' || (m.role as string) === 'simulator') ? '领导' : '下属';
+          const role = (m.role === 'user' || (m.role as string) === 'simulator') ? roleLabels.leader : roleLabels.subordinate;
           return `${role}: ${m.content}`;
         })
         .join('\n');

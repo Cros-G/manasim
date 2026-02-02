@@ -25,11 +25,24 @@ import {
 // 最少对话轮数（3个来回 = 6条消息）
 const MIN_MESSAGE_COUNT = 6;
 
+/**
+ * 🌐 获取对话角色标签（支持多语言）
+ * @param language 语言设置：'en' | 'zh' | undefined
+ */
+function getRoleLabels(language?: string): { learner: string; aiSubordinate: string } {
+  if (language === 'en' || language === 'English') {
+    return { learner: 'Learner', aiSubordinate: 'AI Subordinate' };
+  }
+  return { learner: '学员', aiSubordinate: 'AI扮演的下属' };
+}
+
 class ManasimEvaluationService {
   /**
    * 生成评估报告
+   * @param conversationId 对话ID
+   * @param promptLanguage 可选的语言设置，不传则使用系统全局设置
    */
-  async generateEvaluation(conversationId: string): Promise<ManasimEvaluation> {
+  async generateEvaluation(conversationId: string, promptLanguage?: string): Promise<ManasimEvaluation> {
     // 1. 获取对话信息（包含消息）
     const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
     if (!conversation) {
@@ -55,8 +68,10 @@ class ManasimEvaluationService {
 
     // 6. 准备提示词变量
     // 🔥 修复：Simulator 模式下 role='simulator' 也代表学员
+    // 🌐 使用语言偏好获取角色标签
+    const roleLabels = getRoleLabels(promptLanguage);
     const dialogHistory = messages
-      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? '学员' : 'AI扮演的下属'}：${m.content}`)
+      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? roleLabels.learner : roleLabels.aiSubordinate}：${m.content}`)
       .join('\n\n');
 
     // 🆕 使用场景关联的子能力（含权重）
@@ -146,10 +161,14 @@ class ManasimEvaluationService {
   /**
    * 🆕 为 Eval 系统生成评估（返回原始输出和变量，供 Grader 使用）
    * 不保存到 manasim_evaluations 表，由调用方决定如何处理
+   * @param conversationId 对话ID
+   * @param model 可选的模型覆盖
+   * @param promptLanguage 可选的语言设置
    */
   async generateEvaluationForEval(
     conversationId: string,
-    model?: string
+    model?: string,
+    promptLanguage?: string
   ): Promise<{
     analysisOutput: string;       // 能力分析原始 JSON 输出
     outcomeOutput: string;        // 可能结果原始文本输出
@@ -185,8 +204,10 @@ class ManasimEvaluationService {
     const scenarioSubCapabilities = await manasimCapabilityService.getScenarioSubCapabilities(scenario.id);
 
     // 6. 准备提示词变量
+    // 🌐 使用语言偏好获取角色标签
+    const roleLabels = getRoleLabels(promptLanguage);
     const dialogHistory = messages
-      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? '学员' : 'AI扮演的下属'}：${m.content}`)
+      .map((m: ManasimMessage) => `${m.role === 'user' || m.role === 'simulator' ? roleLabels.learner : roleLabels.aiSubordinate}：${m.content}`)
       .join('\n\n');
 
     const subCapabilitiesSnapshot: SubCapabilitySnapshot[] = scenarioSubCapabilities.map(sub => ({

@@ -40,6 +40,27 @@ import {
 const DEFAULT_MAX_CONCURRENT = 10;
 
 /**
+ * 🌐 获取对话角色标签（支持多语言）
+ * @param language 语言设置：'en' | 'zh' | undefined
+ */
+function getRoleLabels(language?: string): { leader: string; subordinate: string; learner: string; aiSubordinate: string } {
+  if (language === 'en' || language === 'English') {
+    return {
+      leader: 'Leader',
+      subordinate: 'Subordinate',
+      learner: 'Learner',
+      aiSubordinate: 'AI Subordinate'
+    };
+  }
+  return {
+    leader: '领导',
+    subordinate: '下属',
+    learner: '学员',
+    aiSubordinate: 'AI扮演的下属'
+  };
+}
+
+/**
  * 简单的信号量实现
  */
 class Semaphore {
@@ -283,9 +304,11 @@ class ManasimEvalRunnerService {
           try {
             // 获取对话历史
             const { messages } = await manasimConversationService.getConversation(conversationId);
+            // 🌐 使用语言偏好获取角色标签
+            const roleLabels = getRoleLabels(task.prompt_language);
             const dialogHistory = messages
               .map(m => {
-                const role = (m.role === 'user' || (m.role as string) === 'simulator') ? '领导' : '下属';
+                const role = (m.role === 'user' || (m.role as string) === 'simulator') ? roleLabels.leader : roleLabels.subordinate;
                 return `${role}: ${m.content}`;
               })
               .join('\n');
@@ -591,7 +614,8 @@ class ManasimEvalRunnerService {
 
     try {
       // 3. 执行 ManaSim 评估（能力分析 + 可能结果）
-      const evalResult = await manasimEvaluationService.generateEvaluationForEval(conversationId, model);
+      // 🌐 传入语言设置，确保对话历史使用正确的角色标签
+      const evalResult = await manasimEvaluationService.generateEvaluationForEval(conversationId, model, task.prompt_language);
 
       if (!evalResult.canEvaluate) {
         console.log(`[EvalRunner] Trial ${trialId} - 跳过评估: ${evalResult.skipReason}`);
@@ -772,6 +796,8 @@ class ManasimEvalRunnerService {
       position: string;
       career_length: string;
       tenure: string;
+      // 🌐 语言设置
+      prompt_language: string;
     } = {
       scenario_title: '',
       scenario_background: '',
@@ -788,7 +814,9 @@ class ManasimEvalRunnerService {
       age: '',
       position: '',
       career_length: '',
-      tenure: ''
+      tenure: '',
+      // 🌐 语言设置
+      prompt_language: task.prompt_language || 'zh'
     };
     
     if (trial?.conversation_id) {
@@ -894,6 +922,8 @@ class ManasimEvalRunnerService {
       name: string;
       age: string;
       position: string;
+      // 🌐 语言设置
+      prompt_language: string;
       career_length: string;
       tenure: string;
     }
@@ -933,12 +963,14 @@ class ManasimEvalRunnerService {
       // 包含：开场白 + 前 N-1 轮完整对话 + 当前轮领导发言
       const historyEndIdx = currentTurnAssistantIdx;  // 不包含当前轮的 AI 下属消息
       const historyMessages = scenarioContext.messages.slice(0, historyEndIdx);
+      // 🌐 使用语言偏好获取角色标签
+      const nodeRoleLabels = getRoleLabels(scenarioContext.prompt_language);
       const dialogHistory = historyMessages
         .map(m => {
-          const role = m.role === 'assistant' ? '下属' : '领导';
+          const role = m.role === 'assistant' ? nodeRoleLabels.subordinate : nodeRoleLabels.leader;
           return `${role}: ${m.content}`;
         })
-        .join('\n') || '（第一轮，无历史对话）';
+        .join('\n') || (scenarioContext.prompt_language === 'en' || scenarioContext.prompt_language === 'English' ? '(First turn, no dialog history)' : '（第一轮，无历史对话）');
       
       // 🔥 当前轮领导说的话（在 AI 下属回复之前）
       const currentLeaderMessage = scenarioContext.messages[currentTurnLeaderIdx]?.content || '';
@@ -1151,10 +1183,12 @@ class ManasimEvalRunnerService {
       console.log(`[EvalRunner] prepareGraderVariables - 第一条消息: ${messages[0]?.content?.substring(0, 100)}...`);
     }
 
+    // 🌐 使用语言偏好获取角色标签
+    const graderRoleLabels = getRoleLabels(task.prompt_language);
     // 构建对话历史
     const dialogHistory = messages
       .map(m => {
-        const role = m.role === 'assistant' ? '下属' : '领导';
+        const role = m.role === 'assistant' ? graderRoleLabels.subordinate : graderRoleLabels.leader;
         return `${role}: ${m.content}`;
       })
       .join('\n');

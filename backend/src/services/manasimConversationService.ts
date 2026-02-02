@@ -398,10 +398,16 @@ class ManasimConversationService {
 
   /**
    * 格式化对话历史
+   * @param messages 消息数组
+   * @param promptLanguage 可选的语言设置，默认中文
    */
-  formatDialogHistory(messages: { role: 'user' | 'assistant' | 'simulator'; content: string }[]): string {
+  formatDialogHistory(messages: { role: 'user' | 'assistant' | 'simulator'; content: string }[], promptLanguage?: string): string {
+    // 🌐 根据语言设置选择角色标签
+    const isEnglish = promptLanguage === 'en' || promptLanguage === 'English';
+    const leaderLabel = isEnglish ? 'Leader' : '领导';
+    const subordinateLabel = isEnglish ? 'Subordinate' : '下属';
     return messages
-      .map(m => `${m.role === 'assistant' ? '下属' : '领导'}: ${m.content}`)
+      .map(m => `${m.role === 'assistant' ? subordinateLabel : leaderLabel}: ${m.content}`)
       .join('\n');
   }
 
