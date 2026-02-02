@@ -920,6 +920,24 @@ else
 fi
 
 # ============================================================================
+# 121. 更新评估级 Grader 提示词（添加百分制映射关系）
+# ============================================================================
+echo ""
+echo "📝 121. 更新评估级 Grader 提示词（百分制映射）..."
+
+# 这个迁移是 UPDATE 操作，可以安全重复执行
+# 检查提示词是否已包含百分制映射（通过检查特征字符串）
+has_score_mapping=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_eval_graders WHERE id='grader-eval-analysis' AND prompt_template LIKE '%百分制评分%';" 2>/dev/null || echo "0")
+has_score_mapping=${has_score_mapping:-0}
+if [ "$has_score_mapping" -eq 0 ]; then
+    echo "   添加百分制与等级映射关系到评估级 Grader..."
+    sqlite3 chatbot.db < migrations/121_update_eval_grader_score_mapping.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已包含百分制映射，跳过"
+fi
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 
