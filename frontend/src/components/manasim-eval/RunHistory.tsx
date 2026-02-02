@@ -234,9 +234,11 @@ const RunHistory: React.FC = () => {
       title: 'Eval 名称',
       dataIndex: 'eval_name_snapshot',
       key: 'eval_name_snapshot',
+      width: 200,
+      ellipsis: true,
       render: (text: string, record: ManasimEvalRun) => (
         <Space direction="vertical" size={0}>
-          <Text strong>{text}</Text>
+          <Text strong style={{ whiteSpace: 'nowrap' }}>{text}</Text>
           <Text type="secondary" style={{ fontSize: '12px' }}>
             ID: {record.id.slice(0, 8)}...
           </Text>
@@ -369,6 +371,7 @@ const RunHistory: React.FC = () => {
               columns={columns}
               rowKey="id"
               pagination={{ pageSize: 10 }}
+              scroll={{ x: 1200 }}
             />
           )}
         </Spin>
