@@ -19,7 +19,7 @@ export const API_BASE_URL = getApiBaseUrl();
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000, // 普通请求保持10秒超时
+  timeout: 30000, // 普通请求 30 秒超时（审计日志数据量大）
   headers: {
     'Content-Type': 'application/json',
   },
