@@ -299,10 +299,11 @@ class ManasimEvalRunnerService {
           historyInfo = [...historyInfo, ...result.new_info];
         }
 
-        // 🔥 检测 Simulator 发言是否包含结束信号（受设置控制）
-        if (intentDetectionEnabled && result.simulator_message) {
+        // 🔥 检测 AI 下属回复是否包含结束信号（受设置控制）
+        // 修改说明：意图分类在 AI 下属回复之后执行，判断 AI 下属是否发出了结束信号
+        if (intentDetectionEnabled && result.assistant_message) {
           try {
-            // 获取对话历史
+            // 获取对话历史（此时已包含 AI 下属的最新回复）
             const { messages } = await manasimConversationService.getConversation(conversationId);
             // 🌐 使用语言偏好获取角色标签
             const roleLabels = getRoleLabels(task.prompt_language);
@@ -320,16 +321,16 @@ class ManasimEvalRunnerService {
               background = scenario?.background || '';
             }
 
-            // 调用意图分类服务
+            // 调用意图分类服务（传入 AI 下属的回复）
             const intentResult = await manasimIntentService.classifyIntent(
-              result.simulator_message,
+              result.assistant_message,
               dialogHistory,
               background,
               task.model,
               conversationId
             );
 
-            console.log(`[EvalRunner] Trial ${trialId} - 意图分类: ${intentResult.classification} (${intentResult.reason || ''})`);
+            console.log(`[EvalRunner] Trial ${trialId} - 意图分类（AI下属回复）: ${intentResult.classification} (${intentResult.reason || ''})`);
 
             // 如果是 ending，结束对话
             if (intentResult.classification === 'ending') {
@@ -378,6 +379,7 @@ class ManasimEvalRunnerService {
    * 执行一轮 Simulator 对话（Eval 专用，使用非流式调用以提升性能）
    * Phase 3: 增加 trialId 和 turnNumber 参数，用于记录 LLM 调用
    * 🔥 返回 simulator_message 以支持自然结束模式
+   * 🔥 返回 assistant_message 用于意图分类（判断 AI 下属是否发出结束信号）
    * 🔥 使用非流式调用 AI 下属，避免流式传输的额外开销
    */
   private async runSimulatorTurnSync(
@@ -388,7 +390,7 @@ class ManasimEvalRunnerService {
     promptLanguage?: string,
     trialId?: string,
     turnNumber?: number
-  ): Promise<{ error?: string; new_info?: string[]; simulator_message?: string }> {
+  ): Promise<{ error?: string; new_info?: string[]; simulator_message?: string; assistant_message?: string }> {
     try {
       // 记录开始时间（使用 SQLite 兼容的格式 YYYY-MM-DD HH:MM:SS）
       const now = new Date();
@@ -397,6 +399,7 @@ class ManasimEvalRunnerService {
       // 收集输出
       let newInfo: string[] = [];
       let simulatorMessage = '';  // 🔥 记录 Simulator 的发言
+      let assistantMessage = '';  // 🔥 记录 AI 下属的回复（用于意图分类）
 
       // 🔥 Eval 场景：使用非流式调用（useStreaming = false），性能提升 3-5 倍
       for await (const event of manasimSimulatorService.runSimulatorTurn(
@@ -417,6 +420,10 @@ class ManasimEvalRunnerService {
         if (event.type === 'simulator_done' && event.content) {
           simulatorMessage = event.content;
         }
+        // 🔥 捕获 AI 下属的回复（用于意图分类）
+        if (event.type === 'done' && event.assistant_message) {
+          assistantMessage = event.assistant_message;
+        }
       }
 
       // Phase 3: 从审计日志获取这一轮的所有 LLM 调用并记录
@@ -424,7 +431,7 @@ class ManasimEvalRunnerService {
         await this.recordLLMCallsFromAuditLogs(trialId, turnNumber, conversationId, turnStartTime);
       }
 
-      return { new_info: newInfo, simulator_message: simulatorMessage };
+      return { new_info: newInfo, simulator_message: simulatorMessage, assistant_message: assistantMessage };
     } catch (error: any) {
       return { error: error.message || '执行失败' };
     }

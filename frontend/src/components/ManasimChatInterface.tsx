@@ -935,6 +935,22 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               console.log('[V3 Stream] 最终 TMI 状态:', event.updated_tmi_state);
               doneResult = event;
               
+              // 🔥 处理意图分类结果（在 AI 下属回复后判断）
+              const intentClassification = (event as any).intent_classification as IntentClassification;
+              const intentReason = (event as any).intent_reason as string;
+              if (intentClassification) {
+                console.log('[V3 Stream] 意图分类（AI下属回复后）:', intentClassification, intentReason);
+                setLastIntentResult({ classification: intentClassification, reason: intentReason });
+                
+                if (intentClassification === 'ending') {
+                  setIsConversationEnded(true);
+                  message.info({
+                    content: `对话已结束：${intentReason}`,
+                    duration: 5
+                  });
+                }
+              }
+              
               // 🔥 重要：用 done 事件的最终完整 TMI 状态更新（包含 AI 判断的 trust/mindset/interest 变化）
               if (event.updated_tmi_state) {
                 setTmiState(prev => {

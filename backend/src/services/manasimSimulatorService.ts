@@ -312,6 +312,7 @@ class ManasimSimulatorService {
     new_info?: string[];
     model_used?: string;
     message?: string;
+    assistant_message?: string;  // 🔥 AI 下属的回复（用于意图分类）
     // 意图分类相关
     intent_classification?: 'normal' | 'abnormal' | 'ending';
     intent_reason?: string;
@@ -487,7 +488,8 @@ class ManasimSimulatorService {
           type: 'done' as const,
           facilitator_output: result.facilitator_output,
           updated_tmi_state: result.updated_tmi_state,
-          model_used: result.model_used || ''  // 确保不是 undefined
+          model_used: result.model_used || '',  // 确保不是 undefined
+          assistant_message: result.content || ''  // 🔥 AI 下属的回复（用于意图分类）
         };
       }
 

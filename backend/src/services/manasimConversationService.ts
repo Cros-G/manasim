@@ -1227,51 +1227,6 @@ class ManasimConversationService {
         throw new Error('场景没有配置陪练角色');
       }
 
-      // 🔍 1.5 意图分类：判定用户发言是否正常（Simulator 模式跳过）
-      if (!skipSaveUserMessage) {
-        const existingHistory = this.formatDialogHistory(messages);
-        const actualModel = model || await systemSettingsService.getDefaultModel();
-        
-        try {
-          const intentResult = await manasimIntentService.classifyIntent(
-            userMessage,
-            existingHistory,
-            scenario?.background || '',
-            actualModel,
-            conversationId
-          );
-          
-          console.log(`🔍 [ManaSim V3 Stream] 意图分类结果: ${intentResult.classification}`);
-          
-          // yield 意图分类事件（无论结果如何都发送，让前端知道判定结果）
-          yield {
-            type: 'intent_classified',
-            intent_classification: intentResult.classification,
-            intent_reason: intentResult.reason
-          };
-          
-          // 如果是 ending，终止对话
-          if (intentResult.classification === 'ending') {
-            console.log('🛑 [ManaSim V3 Stream] 检测到结束信号，终止对话');
-            yield {
-              type: 'done',
-              intent_classification: 'ending',
-              intent_reason: intentResult.reason,
-              message: '对话已结束'
-            };
-            return;
-          }
-          
-          // 如果是 abnormal，记录但继续（前端会显示警告）
-          if (intentResult.classification === 'abnormal') {
-            console.log('⚠️ [ManaSim V3 Stream] 检测到异常发言，继续处理但已标记');
-          }
-        } catch (intentError) {
-          console.error('[ManaSim V3 Stream] 意图分类失败，默认继续:', intentError);
-          // 意图分类失败不阻塞对话
-        }
-      }
-
       // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程
       if (scenario?.tmi_mode === 'numeric' && scenario.numeric_tmi_definition) {
         console.log('📊 [ManaSim V3 Stream] 检测到数值式 TMI 模式，切换到数值式流程');
@@ -1505,12 +1460,40 @@ class ManasimConversationService {
 
       console.log('🎉 [ManaSim V3 Stream] 流式回复处理完成');
 
-      // yield 完成事件（使用最终的 TMI 状态）
+      // 🔍 13. 意图分类：在 AI 下属回复后判断是否结束（非 Simulator 模式）
+      let intentClassification: 'normal' | 'abnormal' | 'ending' = 'normal';
+      let intentReason: string = '';
+      
+      if (!skipSaveUserMessage && fullContent) {
+        try {
+          // 重新获取完整对话历史（包含 AI 刚说的话）
+          const { messages: updatedMessages } = await this.getConversation(conversationId);
+          const fullDialogHistory = this.formatDialogHistory(updatedMessages, promptLanguage as 'zh' | 'en');
+          
+          const intentResult = await manasimIntentService.classifyIntent(
+            fullContent,  // 🔥 判断 AI 下属的回复
+            fullDialogHistory,
+            scenario?.background || '',
+            actualModel,
+            conversationId
+          );
+          
+          intentClassification = intentResult.classification;
+          intentReason = intentResult.reason;
+          console.log(`🔍 [ManaSim V3 Stream] 意图分类（AI下属回复）: ${intentClassification} (${intentReason})`);
+        } catch (intentError) {
+          console.error('[ManaSim V3 Stream] 意图分类失败，默认继续:', intentError);
+        }
+      }
+
+      // yield 完成事件（使用最终的 TMI 状态，包含意图分类结果）
       const doneEvent: any = {
         type: 'done',
         facilitator_output: { ...facilitatorOutput, posture: managerPosture },
         updated_tmi_state: finalTMIState,
         model_used: actualModel,
+        intent_classification: intentClassification,
+        intent_reason: intentReason,
       };
       if (userMessageId) {
         doneEvent.user_message_id = userMessageId;  // 🔥 用于前端触发点评
@@ -1768,12 +1751,40 @@ class ManasimConversationService {
 
       console.log('🎉 [ManaSim Numeric Stream] 数值式流式回复处理完成');
 
-      // yield 完成事件
+      // 🔍 12. 意图分类：在 AI 下属回复后判断是否结束（非 Simulator 模式）
+      let intentClassification: 'normal' | 'abnormal' | 'ending' = 'normal';
+      let intentReason: string = '';
+      
+      if (!skipSaveUserMessage && fullContent) {
+        try {
+          // 重新获取完整对话历史（包含 AI 刚说的话）
+          const { messages: updatedMessages } = await this.getConversation(conversationId);
+          const fullDialogHistory = this.formatDialogHistory(updatedMessages, promptLanguage);
+          
+          const intentResult = await manasimIntentService.classifyIntent(
+            fullContent,  // 🔥 判断 AI 下属的回复
+            fullDialogHistory,
+            scenario?.background || '',
+            actualModel,
+            conversationId
+          );
+          
+          intentClassification = intentResult.classification;
+          intentReason = intentResult.reason;
+          console.log(`🔍 [ManaSim Numeric Stream] 意图分类（AI下属回复）: ${intentClassification} (${intentReason})`);
+        } catch (intentError) {
+          console.error('[ManaSim Numeric Stream] 意图分类失败，默认继续:', intentError);
+        }
+      }
+
+      // yield 完成事件（包含意图分类结果）
       const doneEvent: any = {
         type: 'done',
         facilitator_output: numericFacilitatorResult.output,
         updated_tmi_state: updatedNumericTMIState,
         model_used: actualModel,
+        intent_classification: intentClassification,
+        intent_reason: intentReason,
       };
       if (userMessageId) {
         doneEvent.user_message_id = userMessageId;  // 🔥 用于前端触发点评
