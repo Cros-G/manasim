@@ -937,6 +937,18 @@ else
     echo "   ⏭️ 已包含百分制映射，跳过"
 fi
 
+# 执行迁移 122: 更新场景生成器提示词（支持 TMI 数值式 + 子能力关联）
+echo "📦 执行迁移 122: 更新场景生成器提示词..."
+# 检查提示词是否已包含子能力列表变量
+has_sub_cap_var=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE id='manasim-prompt-scenario-generator' AND template LIKE '%sub_capabilities_list%';" 2>/dev/null || echo "0")
+has_sub_cap_var=${has_sub_cap_var:-0}
+if [ "$has_sub_cap_var" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/122_update_scenario_generator_prompt.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 提示词已包含子能力列表变量，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================

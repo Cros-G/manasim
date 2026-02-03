@@ -71,6 +71,11 @@ const ScenarioManagement: React.FC = () => {
   const [aiInput, setAiInput] = useState('');
   const [aiGenerating, setAiGenerating] = useState(false);
   const [generatedPartner, setGeneratedPartner] = useState<Partial<ManasimPartner> | null>(null);
+  // 🆕 智能创建生成的 TMI 数值式和子能力关联
+  const [generatedNumericTmi, setGeneratedNumericTmi] = useState<NumericTMIDefinition | null>(null);
+  const [generatedSubCapabilities, setGeneratedSubCapabilities] = useState<{ id: string; name: string; weight: number }[]>([]);
+  // 🆕 子能力列表（用于选择器）
+  const [allSubCapabilities, setAllSubCapabilities] = useState<ManasimSubCapability[]>([]);
 
   // 场景详情弹窗状态
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -294,6 +299,7 @@ const ScenarioManagement: React.FC = () => {
   useEffect(() => {
     loadScenarios();
     loadCapabilitiesForSelector();
+    loadSubCapabilitiesForSelector();  // 🆕 加载子能力列表（用于智能创建）
   }, []);
 
   // 导出所有场景
@@ -430,7 +436,7 @@ const ScenarioManagement: React.FC = () => {
     }
   };
 
-  // 智能生成场景（增强模式：含数值式 TMI + 子能力推荐）
+  // 智能生成场景
   const handleAiGenerate = async () => {
     if (!aiInput.trim() || aiInput.trim().length < 10) {
       message.warning('请输入至少10个字符的场景描述');
@@ -439,72 +445,46 @@ const ScenarioManagement: React.FC = () => {
 
     try {
       setAiGenerating(true);
-      
-      // 使用增强模式生成
-      const response = await manasimApi.scenarios.generate(aiInput, {
-        enhanced: true,
-        includeNumericTMI: true,
-        includeSubCapabilities: true
-      });
-      
-      const { 
-        scenario, 
-        partner, 
-        numeric_tmi_definition,
-        suggested_sub_capabilities,
-        sub_capability_reasoning
-      } = response.data?.data || {};
+      const response = await manasimApi.scenarios.generate(aiInput);
+      const { scenario, partner, numeric_tmi_definition, sub_capabilities } = response.data?.data || {};
 
       if (scenario) {
         // 关闭 AI 弹窗
         setAiModalVisible(false);
         setAiInput('');
 
-        // 进入创建模式，使用三栏布局展示完整配置
-        setIsCreateMode(true);
-        setDetailModalVisible(true);
-        
-        // 填充场景数据
-        setScenarioEditMode(true);
-        setScenarioEditData(scenario);
-        
-        // 填充角色数据
-        if (partner) {
-          setPartnerEditMode(true);
-          setPartnerEditData(partner);
-        }
-        
-        // 填充数值式 TMI（如果有）
-        if (numeric_tmi_definition) {
-          setTmiMode('numeric');
-          setEditingNumericTmi(numeric_tmi_definition);
-          console.log('[智能创建] 数值式 TMI 已生成:', numeric_tmi_definition);
-        }
-        
-        // 填充子能力推荐（如果有）
-        if (suggested_sub_capabilities && suggested_sub_capabilities.length > 0) {
-          const links = suggested_sub_capabilities.map(s => ({
-            sub_capability_id: s.sub_capability_id,
-            weight: s.weight
-          }));
-          setScenarioSubCapLinks(links);
-          console.log('[智能创建] 子能力推荐已生成:', links);
-          if (sub_capability_reasoning) {
-            console.log('[智能创建] 推荐理由:', sub_capability_reasoning);
-          }
-        }
+        // 保存生成的 partner 数据
+        setGeneratedPartner(partner || null);
 
-        message.success('🎉 场景智能生成成功！请检查并保存（含数值式 TMI 和子能力推荐）');
+        // 🆕 保存生成的 TMI 数值式和子能力关联
+        setGeneratedNumericTmi(numeric_tmi_definition || null);
+        setGeneratedSubCapabilities(sub_capabilities || []);
+
+        // 填充场景表单并打开
+        setEditingScenario(null);
+        form.setFieldsValue({
+          ...scenario,
+          // 🆕 如果有 TMI 数值式，设置 tmi_mode
+          tmi_mode: numeric_tmi_definition ? 'numeric' : 'semantic'
+        });
+        setModalVisible(true);
+
+        // 🆕 根据生成结果给出不同的提示
+        const hasAdvanced = numeric_tmi_definition || (sub_capabilities && sub_capabilities.length > 0);
+        if (hasAdvanced) {
+          message.success('场景生成成功（含 TMI 配置和子能力），请检查并保存');
+        } else {
+          message.success('场景生成成功，请检查并保存');
+        }
       }
     } catch (error: any) {
-      console.error('[智能创建] 失败:', error);
       message.error(error.response?.data?.message || 'AI 生成失败，请重试');
     } finally {
       setAiGenerating(false);
     }
   };
 
-  // 保存场景（支持同时创建陪练角色）
+  // 保存场景（支持同时创建陪练角色和子能力关联）
   const handleSaveScenarioWithPartner = async (values: any) => {
     try {
       if (editingScenario) {
@@ -512,13 +492,43 @@ const ScenarioManagement: React.FC = () => {
         message.success('场景更新成功');
       } else {
         // 创建新场景，如果有生成的 partner 则一起创建
-        const createData: { scenario: any; partner?: any } = { scenario: values };
+        const createData: { 
+          scenario: any; 
+          partner?: any;
+          sub_capabilities?: { sub_capability_id: string; weight: number }[];
+        } = { scenario: values };
+        
         if (generatedPartner) {
           createData.partner = generatedPartner;
         }
+        
+        // 🆕 如果有生成的 TMI 数值式，加入场景数据
+        if (generatedNumericTmi) {
+          createData.scenario.numeric_tmi_definition = generatedNumericTmi;
+          createData.scenario.tmi_mode = 'numeric';
+        }
+        
+        // 🆕 如果有生成的子能力关联，转换格式
+        if (generatedSubCapabilities && generatedSubCapabilities.length > 0) {
+          createData.sub_capabilities = generatedSubCapabilities.map(sc => ({
+            sub_capability_id: sc.id,
+            weight: sc.weight
+          }));
+        }
+        
         await manasimApi.scenarios.create(createData);
-        message.success(generatedPartner ? '场景和陪练角色创建成功' : '场景创建成功');
+        
+        // 🆕 根据创建内容给出详细提示
+        const parts = ['场景'];
+        if (generatedPartner) parts.push('陪练角色');
+        if (generatedNumericTmi) parts.push('TMI配置');
+        if (generatedSubCapabilities.length > 0) parts.push('子能力关联');
+        message.success(`${parts.join('、')}创建成功`);
+        
+        // 清理状态
         setGeneratedPartner(null);
+        setGeneratedNumericTmi(null);
+        setGeneratedSubCapabilities([]);
       }
       setModalVisible(false);
       loadScenarios();
@@ -826,10 +836,7 @@ const ScenarioManagement: React.FC = () => {
       const createData: { scenario: any; partner?: any } = {
         scenario: {
           ...scenarioEditData,
-          tmip_definition: editingTmip || null,
-          // 🆕 包含数值式 TMI（如果有）
-          numeric_tmi_definition: editingNumericTmi || null,
-          tmi_mode: editingNumericTmi ? 'numeric' : (editingTmip ? 'semantic' : 'semantic')
+          tmip_definition: editingTmip || null
         }
       };
       
@@ -838,20 +845,7 @@ const ScenarioManagement: React.FC = () => {
         createData.partner = partnerEditData;
       }
       
-      const createRes = await manasimApi.scenarios.create(createData);
-      const createdScenarioId = createRes.data?.data?.id;
-      
-      // 🆕 如果有子能力关联，保存它们
-      if (createdScenarioId && scenarioSubCapLinks.length > 0) {
-        try {
-          await capabilityApi.updateScenarioSubCapabilities(createdScenarioId, scenarioSubCapLinks);
-          console.log('[创建] 子能力关联保存成功');
-        } catch (subCapErr) {
-          console.error('[创建] 子能力关联保存失败（场景已创建）:', subCapErr);
-          message.warning('场景已创建，但子能力关联保存失败，请手动配置');
-        }
-      }
-      
+      await manasimApi.scenarios.create(createData);
       message.success('场景创建成功');
       
       // 关闭弹窗并重置状态
@@ -863,9 +857,6 @@ const ScenarioManagement: React.FC = () => {
       setPartnerEditData(null);
       setTmipEditMode(false);
       setEditingTmip(null);
-      // 🆕 重置数值式 TMI 和子能力状态
-      setEditingNumericTmi(null);
-      setScenarioSubCapLinks([]);
       
       // 刷新列表
       loadScenarios();
@@ -1031,6 +1022,75 @@ const ScenarioManagement: React.FC = () => {
           <Form.Item name="ai_partner_intro" label="对话角色介绍">
             <TextArea rows={2} placeholder="你的下属小李..." />
           </Form.Item>
+
+          {/* 🆕 智能创建生成的高级配置预览 */}
+          {(generatedNumericTmi || generatedSubCapabilities.length > 0) && !editingScenario && (
+            <Collapse 
+              style={{ marginBottom: 16 }}
+              items={[
+                {
+                  key: 'advanced',
+                  label: (
+                    <span style={{ color: '#52c41a' }}>
+                      ✨ AI 生成的高级配置（将一并保存）
+                    </span>
+                  ),
+                  children: (
+                    <div>
+                      {/* TMI 数值式配置 */}
+                      {generatedNumericTmi && (
+                        <div style={{ marginBottom: 16 }}>
+                          <Text strong>📊 TMI 数值式配置</Text>
+                          <div style={{ marginTop: 8, fontSize: 12 }}>
+                            <Row gutter={16}>
+                              <Col span={8}>
+                                <div style={{ background: '#f0f5ff', padding: 8, borderRadius: 4 }}>
+                                  <Text type="secondary">Trust (初始: {generatedNumericTmi.trust.initial_score})</Text>
+                                  <div>{generatedNumericTmi.trust.definition || '信任程度'}</div>
+                                </div>
+                              </Col>
+                              <Col span={8}>
+                                <div style={{ background: '#fff7e6', padding: 8, borderRadius: 4 }}>
+                                  <Text type="secondary">Mindset (初始: {generatedNumericTmi.mindset.initial_score})</Text>
+                                  <div>{generatedNumericTmi.mindset.definition || '心态开放程度'}</div>
+                                </div>
+                              </Col>
+                              <Col span={8}>
+                                <div style={{ background: '#f6ffed', padding: 8, borderRadius: 4 }}>
+                                  <Text type="secondary">Interest (初始: {generatedNumericTmi.interest.initial_score})</Text>
+                                  <div>{generatedNumericTmi.interest.definition || '参与度'}</div>
+                                </div>
+                              </Col>
+                            </Row>
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* 子能力关联 */}
+                      {generatedSubCapabilities.length > 0 && (
+                        <div>
+                          <Text strong>🎯 关联子能力（{generatedSubCapabilities.length} 个）</Text>
+                          <div style={{ marginTop: 8 }}>
+                            {generatedSubCapabilities.map((sc, index) => (
+                              <Tag key={sc.id} color="blue" style={{ marginBottom: 4 }}>
+                                {sc.name} ({sc.weight}%)
+                              </Tag>
+                            ))}
+                          </div>
+                          <div style={{ marginTop: 4 }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                              权重合计: {generatedSubCapabilities.reduce((sum, sc) => sum + sc.weight, 0)}%
+                            </Text>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                }
+              ]}
+              defaultActiveKey={['advanced']}
+            />
+          )}
 
           <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
             <Space>

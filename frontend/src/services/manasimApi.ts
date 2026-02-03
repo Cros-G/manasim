@@ -24,6 +24,7 @@ import {
   CreateSubCapabilityRequest,
   UpdateSubCapabilityRequest,
   ScenarioSubCapability,  // 🆕 场景关联子能力
+  NumericTMIDefinition,   // 🆕 数值式 TMI 定义
   // 评估类型
   ManasimEvaluation,
   // Scenario Eval 类型
@@ -123,7 +124,11 @@ export const scenarioApi = {
   /**
    * 创建场景
    */
-  create: (data: { scenario: Partial<ManasimScenario>; partner?: Partial<ManasimPartner> }) =>
+  create: (data: { 
+    scenario: Partial<ManasimScenario>; 
+    partner?: Partial<ManasimPartner>;
+    sub_capabilities?: { sub_capability_id: string; weight: number }[];
+  }) =>
     api.post<{ success: boolean; data: { id: string } }>('/scenarios', data),
 
   /**
@@ -134,40 +139,18 @@ export const scenarioApi = {
 
   /**
    * 智能生成场景（从文本描述）
-   * @param userInput 场景描述文本
-   * @param options 可选配置
-   * @param options.model AI 模型
-   * @param options.enhanced 是否使用增强模式（含数值式 TMI 和子能力推荐）
-   * @param options.includeNumericTMI 是否生成数值式 TMI（增强模式下）
-   * @param options.includeSubCapabilities 是否推荐子能力（增强模式下）
+   * 🆕 支持生成 TMI 数值式定义和子能力关联
    */
-  generate: (userInput: string, options?: {
-    model?: string;
-    enhanced?: boolean;
-    includeNumericTMI?: boolean;
-    includeSubCapabilities?: boolean;
-  }) =>
+  generate: (userInput: string, model?: string) =>
     api.post<{ 
       success: boolean; 
       data: { 
         scenario: Partial<ManasimScenario>; 
         partner: Partial<ManasimPartner>;
-        numeric_tmi_definition?: any;  // 增强模式返回
-        suggested_sub_capabilities?: Array<{
-          sub_capability_id: string;
-          sub_capability_name: string;
-          weight: number;
-          reason: string;
-        }>;  // 增强模式返回
-        sub_capability_reasoning?: string;  // 增强模式返回
+        numeric_tmi_definition?: NumericTMIDefinition;
+        sub_capabilities?: { id: string; name: string; weight: number }[];
       } 
-    }>('/scenarios/generate', { 
-      user_input: userInput, 
-      model: options?.model,
-      enhanced: options?.enhanced,
-      include_numeric_tmi: options?.includeNumericTMI,
-      include_sub_capabilities: options?.includeSubCapabilities
-    }, { timeout: 180000 }),  // 增强模式需要更长时间
+    }>('/scenarios/generate', { user_input: userInput, model }),
 
   /**
    * 删除场景
