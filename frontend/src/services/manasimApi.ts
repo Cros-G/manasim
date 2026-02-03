@@ -134,15 +134,40 @@ export const scenarioApi = {
 
   /**
    * 智能生成场景（从文本描述）
+   * @param userInput 场景描述文本
+   * @param options 可选配置
+   * @param options.model AI 模型
+   * @param options.enhanced 是否使用增强模式（含数值式 TMI 和子能力推荐）
+   * @param options.includeNumericTMI 是否生成数值式 TMI（增强模式下）
+   * @param options.includeSubCapabilities 是否推荐子能力（增强模式下）
    */
-  generate: (userInput: string, model?: string) =>
+  generate: (userInput: string, options?: {
+    model?: string;
+    enhanced?: boolean;
+    includeNumericTMI?: boolean;
+    includeSubCapabilities?: boolean;
+  }) =>
     api.post<{ 
       success: boolean; 
       data: { 
         scenario: Partial<ManasimScenario>; 
-        partner: Partial<ManasimPartner> 
+        partner: Partial<ManasimPartner>;
+        numeric_tmi_definition?: any;  // 增强模式返回
+        suggested_sub_capabilities?: Array<{
+          sub_capability_id: string;
+          sub_capability_name: string;
+          weight: number;
+          reason: string;
+        }>;  // 增强模式返回
+        sub_capability_reasoning?: string;  // 增强模式返回
       } 
-    }>('/scenarios/generate', { user_input: userInput, model }),
+    }>('/scenarios/generate', { 
+      user_input: userInput, 
+      model: options?.model,
+      enhanced: options?.enhanced,
+      include_numeric_tmi: options?.includeNumericTMI,
+      include_sub_capabilities: options?.includeSubCapabilities
+    }, { timeout: 180000 }),  // 增强模式需要更长时间
 
   /**
    * 删除场景

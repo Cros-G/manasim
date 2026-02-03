@@ -343,7 +343,9 @@ export type ManasimPromptType =
   | 'evaluation_outcome'  // 评估-谈话可能结果
   | 'evaluation_analysis' // 评估-能力分析
   // 意图分类
-  | 'manager_intent_classifier';  // 经理发言意图分类器（normal/abnormal/ending）
+  | 'manager_intent_classifier'  // 经理发言意图分类器（normal/abnormal/ending）
+  // 智能创建增强
+  | 'sub_capability_suggester';  // 子能力推荐器（智能创建时推荐关联的子能力）
 
 /**
  * ManaSim 提示词

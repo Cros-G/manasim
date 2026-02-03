@@ -486,6 +486,208 @@ class ManasimScenarioService {
   }
 
   /**
+   * 增强版智能场景生成（含数值式 TMI 和子能力推荐）
+   * 
+   * @param userInput 用户输入的场景描述
+   * @param options 可选配置
+   * @param model 可选的 AI 模型
+   * @returns 完整的场景配置（含 numeric_tmi 和推荐的子能力）
+   */
+  async generateScenarioFromTextEnhanced(
+    userInput: string,
+    options: {
+      includeNumericTMI?: boolean;      // 是否生成数值式 TMI（默认 true）
+      includeSubCapabilities?: boolean; // 是否推荐子能力（默认 true）
+    } = {},
+    model?: string
+  ): Promise<{
+    scenario: Partial<ManasimScenario>;
+    partner: Partial<ManasimPartner>;
+    numeric_tmi_definition?: NumericTMIDefinition;
+    suggested_sub_capabilities?: Array<{
+      sub_capability_id: string;
+      sub_capability_name: string;
+      weight: number;
+      reason: string;
+    }>;
+    sub_capability_reasoning?: string;
+  }> {
+    const {
+      includeNumericTMI = true,
+      includeSubCapabilities = true
+    } = options;
+
+    console.log('[ManaSim 增强] 开始智能生成场景，输入长度:', userInput.length);
+    console.log('[ManaSim 增强] 选项:', { includeNumericTMI, includeSubCapabilities });
+
+    // Step 1: 生成基础场景和角色
+    const { scenario, partner } = await this.generateScenarioFromText(userInput, model);
+    console.log('[ManaSim 增强] Step 1 完成: 基础场景生成');
+
+    const result: {
+      scenario: Partial<ManasimScenario>;
+      partner: Partial<ManasimPartner>;
+      numeric_tmi_definition?: NumericTMIDefinition;
+      suggested_sub_capabilities?: Array<{
+        sub_capability_id: string;
+        sub_capability_name: string;
+        weight: number;
+        reason: string;
+      }>;
+      sub_capability_reasoning?: string;
+    } = { scenario, partner };
+
+    // Step 2: 生成数值式 TMI（如果启用）
+    if (includeNumericTMI) {
+      try {
+        const numericTMI = await this.generateNumericTMIFromDescription(
+          {
+            task_title: scenario.task_title || '',
+            background: scenario.background || '',
+            learner_goal: scenario.learner_goal || ''
+          },
+          {
+            name: partner.name,
+            age: partner.age,
+            position: partner.position,
+            career_length: partner.career_length,
+            tenure: partner.tenure,
+            bio: partner.bio,
+            verbal_language_styles: partner.verbal_language_styles,
+            non_verbal_language_styles: partner.non_verbal_language_styles
+          },
+          model
+        );
+        result.numeric_tmi_definition = numericTMI.numericTMI;
+        console.log('[ManaSim 增强] Step 2 完成: 数值式 TMI 生成');
+      } catch (error) {
+        console.error('[ManaSim 增强] Step 2 失败（数值式 TMI 生成）:', error);
+        // 不阻塞，继续执行
+      }
+    }
+
+    // Step 3: 推荐子能力（如果启用）
+    if (includeSubCapabilities) {
+      try {
+        const subCapResult = await this.suggestSubCapabilitiesForScenario(
+          {
+            task_title: scenario.task_title || '',
+            background: scenario.background || '',
+            learner_goal: scenario.learner_goal || ''
+          },
+          {
+            name: partner.name,
+            position: partner.position,
+            bio: partner.bio
+          },
+          model
+        );
+        result.suggested_sub_capabilities = subCapResult.suggestions;
+        result.sub_capability_reasoning = subCapResult.overall_reasoning;
+        console.log('[ManaSim 增强] Step 3 完成: 子能力推荐，数量:', subCapResult.suggestions.length);
+      } catch (error) {
+        console.error('[ManaSim 增强] Step 3 失败（子能力推荐）:', error);
+        // 不阻塞
+      }
+    }
+
+    console.log('[ManaSim 增强] 智能生成完成');
+    return result;
+  }
+
+  /**
+   * 根据场景描述生成数值式 TMI（无需 scenarioId）
+   * 用于智能创建时，场景还未保存的情况
+   */
+  async generateNumericTMIFromDescription(
+    scenarioInfo: {
+      task_title: string;
+      background: string;
+      learner_goal: string;
+    },
+    partnerInfo: {
+      name?: string;
+      age?: number;
+      position?: string;
+      career_length?: string;
+      tenure?: string;
+      bio?: string;
+      verbal_language_styles?: string;
+      non_verbal_language_styles?: string;
+    },
+    model?: string
+  ): Promise<{ numericTMI: NumericTMIDefinition; rawResponse: string }> {
+    // 获取并渲染提示词
+    const prompt = await manasimPromptService.getPromptByType('scenario_to_numeric_tmi');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      scenario_background: `
+场景标题：${scenarioInfo.task_title}
+
+场景背景：
+${scenarioInfo.background}
+
+学员目标：${scenarioInfo.learner_goal}
+`,
+      partner_description: partnerInfo.name ? `
+姓名：${partnerInfo.name}
+年龄：${partnerInfo.age || '未知'}岁
+职位：${partnerInfo.position || '未知'}
+工龄：${partnerInfo.career_length || '未知'}
+司龄：${partnerInfo.tenure || '未知'}
+
+角色说明：
+${partnerInfo.bio || '未提供'}
+
+语言风格：${partnerInfo.verbal_language_styles || '普通'}
+非语言表达：${partnerInfo.non_verbal_language_styles || '普通'}
+` : '未提供角色信息',
+      key_points: '无明确考点'
+    });
+
+    // 调用 AI
+    const actualModel = model || await systemSettingsService.getDefaultModel();
+    console.log('[ManaSim] 从描述生成数值式 TMI，使用模型:', actualModel);
+    const startTime = Date.now();
+
+    const client = openaiService.getClient(actualModel);
+    const request = {
+      model: actualModel,
+      messages: [
+        { role: 'system' as const, content: renderedPrompt },
+        { role: 'user' as const, content: '请根据上述场景信息，设计该场景特有的数值式 TMI 评估标准。' }
+      ],
+      temperature: 0.7
+    };
+    const completion = await client.chat.completions.create(request);
+
+    const rawResponse = completion.choices[0]?.message?.content || '';
+    const durationMs = Date.now() - startTime;
+    console.log('[ManaSim] 数值式 TMI 生成完成，耗时:', durationMs, 'ms');
+
+    // 解析 JSON 响应
+    const numericTMI = this.parseNumericTMIResponse(rawResponse);
+
+    // 记录审计日志
+    await auditService.logAIInteraction({
+      systemPrompt: renderedPrompt,
+      userInput: '请根据上述场景信息，设计该场景特有的数值式 TMI 评估标准。',
+      aiRawOutput: rawResponse,
+      aiParsedOutput: JSON.stringify(numericTMI),
+      modelUsed: actualModel,
+      isParsingSuccessful: true,
+      promptTokens: completion.usage?.prompt_tokens || 0,
+      completionTokens: completion.usage?.completion_tokens || 0,
+      totalTokens: completion.usage?.total_tokens || 0,
+      responseTimeMs: durationMs,
+      callType: 'manasim_scenario_to_numeric_tmi',
+      promptId: prompt.id,
+      promptName: prompt.name
+    });
+
+    return { numericTMI, rawResponse };
+  }
+
+  /**
    * 解析场景生成器的 AI 响应
    */
   private parseScenarioGeneratorResponse(rawResponse: string): {
@@ -1032,6 +1234,197 @@ ${partner.bio}
       result.errors = errors;
     }
     return result;
+  }
+
+  // ============================================================================
+  // 智能创建增强：子能力推荐
+  // ============================================================================
+
+  /**
+   * 根据场景信息智能推荐子能力
+   * 
+   * @param scenarioInfo 场景信息（未保存的场景数据）
+   * @param partnerInfo 角色信息（未保存的角色数据）
+   * @param model 可选的 AI 模型
+   * @returns 推荐的子能力列表（含权重和理由）
+   */
+  async suggestSubCapabilitiesForScenario(
+    scenarioInfo: {
+      task_title: string;
+      background: string;
+      learner_goal: string;
+    },
+    partnerInfo: {
+      name?: string;
+      position?: string;
+      bio?: string;
+    },
+    model?: string
+  ): Promise<{
+    suggestions: Array<{
+      sub_capability_id: string;
+      sub_capability_name: string;
+      weight: number;
+      reason: string;
+    }>;
+    overall_reasoning: string;
+    rawResponse: string;
+  }> {
+    console.log('[ManaSim] 开始推荐子能力，场景:', scenarioInfo.task_title);
+
+    // 1. 获取所有可用的子能力
+    const allSubCapabilities = await manasimCapabilityService.getSubCapabilitiesForSelector();
+    
+    if (allSubCapabilities.length === 0) {
+      throw new Error('子能力库为空，无法进行推荐。请先在「能力框架」中创建子能力。');
+    }
+
+    // 格式化子能力列表供 LLM 参考
+    const formattedSubCaps = allSubCapabilities.map((sc, idx) => 
+      `${idx + 1}. ID: ${sc.id}\n   名称: ${sc.name}\n   定义: ${sc.definition}`
+    ).join('\n\n');
+
+    // 2. 获取并渲染提示词
+    const prompt = await manasimPromptService.getPromptByType('sub_capability_suggester');
+    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+      scenario_title: scenarioInfo.task_title,
+      scenario_background: scenarioInfo.background,
+      learner_goal: scenarioInfo.learner_goal,
+      partner_description: partnerInfo.name 
+        ? `姓名：${partnerInfo.name}\n职位：${partnerInfo.position || '未知'}\n角色说明：${partnerInfo.bio || '未提供'}`
+        : '未提供角色信息',
+      available_sub_capabilities: formattedSubCaps
+    });
+
+    // 3. 调用 AI
+    const actualModel = model || await systemSettingsService.getDefaultModel();
+    console.log('[ManaSim] 推荐子能力，使用模型:', actualModel);
+    const startTime = Date.now();
+
+    const client = openaiService.getClient(actualModel);
+    const request = {
+      model: actualModel,
+      messages: [
+        { role: 'system' as const, content: renderedPrompt },
+        { role: 'user' as const, content: '请根据场景信息推荐 5 个最相关的子能力。' }
+      ],
+      temperature: 0.5  // 略低温度以获得更稳定的推荐
+    };
+    
+    const completion = await client.chat.completions.create(request);
+    const rawResponse = completion.choices[0]?.message?.content || '';
+    const durationMs = Date.now() - startTime;
+    console.log('[ManaSim] 子能力推荐完成，耗时:', durationMs, 'ms');
+
+    // 4. 解析响应
+    const parsed = this.parseSubCapabilitySuggestions(rawResponse, allSubCapabilities);
+
+    // 5. 记录审计日志
+    await auditService.logAIInteraction({
+      conversationId: undefined,
+      systemPrompt: renderedPrompt,
+      userInput: '请根据场景信息推荐 5 个最相关的子能力。',
+      aiRawOutput: rawResponse,
+      aiParsedOutput: JSON.stringify(parsed),
+      modelUsed: actualModel,
+      isParsingSuccessful: parsed.suggestions.length > 0,
+      promptTokens: completion.usage?.prompt_tokens || 0,
+      completionTokens: completion.usage?.completion_tokens || 0,
+      totalTokens: completion.usage?.total_tokens || 0,
+      responseTimeMs: durationMs,
+      callType: 'manasim_sub_capability_suggest',
+      promptId: prompt.id,
+      promptName: prompt.name
+    });
+
+    return { ...parsed, rawResponse };
+  }
+
+  /**
+   * 解析子能力推荐响应
+   */
+  private parseSubCapabilitySuggestions(
+    rawResponse: string,
+    validSubCapabilities: Array<{ id: string; name: string; definition: string }>
+  ): {
+    suggestions: Array<{
+      sub_capability_id: string;
+      sub_capability_name: string;
+      weight: number;
+      reason: string;
+    }>;
+    overall_reasoning: string;
+  } {
+    try {
+      // 提取 JSON
+      const jsonMatch = rawResponse.match(/```json\s*([\s\S]*?)\s*```/);
+      let jsonStr = jsonMatch && jsonMatch[1] ? jsonMatch[1] : rawResponse;
+      
+      const startIdx = jsonStr.indexOf('{');
+      const endIdx = jsonStr.lastIndexOf('}');
+      if (startIdx !== -1 && endIdx !== -1) {
+        jsonStr = jsonStr.substring(startIdx, endIdx + 1);
+      }
+
+      const parsed = JSON.parse(jsonStr);
+      const suggestions = parsed.suggestions || [];
+      
+      // 验证并修正子能力 ID
+      const validatedSuggestions: Array<{
+        sub_capability_id: string;
+        sub_capability_name: string;
+        weight: number;
+        reason: string;
+      }> = [];
+
+      const validIds = new Set(validSubCapabilities.map(sc => sc.id));
+      const validNames = new Map(validSubCapabilities.map(sc => [sc.name.toLowerCase(), sc]));
+
+      for (const sug of suggestions) {
+        // 如果 ID 有效，直接使用
+        if (validIds.has(sug.sub_capability_id)) {
+          validatedSuggestions.push({
+            sub_capability_id: sug.sub_capability_id,
+            sub_capability_name: sug.sub_capability_name,
+            weight: sug.weight,
+            reason: sug.reason || ''
+          });
+        } else {
+          // 尝试通过名称匹配
+          const matchedByName = validNames.get(sug.sub_capability_name?.toLowerCase());
+          if (matchedByName) {
+            validatedSuggestions.push({
+              sub_capability_id: matchedByName.id,
+              sub_capability_name: matchedByName.name,
+              weight: sug.weight,
+              reason: sug.reason || ''
+            });
+          } else {
+            console.warn('[ManaSim] 子能力推荐中发现无效的子能力:', sug.sub_capability_id, sug.sub_capability_name);
+          }
+        }
+      }
+
+      // 验证权重和
+      const totalWeight = validatedSuggestions.reduce((sum, s) => sum + s.weight, 0);
+      if (totalWeight !== 100 && validatedSuggestions.length > 0) {
+        console.warn('[ManaSim] 子能力推荐权重和不为 100，当前为:', totalWeight);
+        // 尝试自动调整：将差值加到/减自第一个
+        const diff = 100 - totalWeight;
+        validatedSuggestions[0].weight += diff;
+      }
+
+      return {
+        suggestions: validatedSuggestions,
+        overall_reasoning: parsed.overall_reasoning || ''
+      };
+    } catch (error) {
+      console.error('[ManaSim] 解析子能力推荐响应失败:', error);
+      return {
+        suggestions: [],
+        overall_reasoning: '解析失败'
+      };
+    }
   }
 }
 

@@ -430,7 +430,7 @@ const ScenarioManagement: React.FC = () => {
     }
   };
 
-  // 智能生成场景
+  // 智能生成场景（增强模式：含数值式 TMI + 子能力推荐）
   const handleAiGenerate = async () => {
     if (!aiInput.trim() || aiInput.trim().length < 10) {
       message.warning('请输入至少10个字符的场景描述');
@@ -439,25 +439,65 @@ const ScenarioManagement: React.FC = () => {
 
     try {
       setAiGenerating(true);
-      const response = await manasimApi.scenarios.generate(aiInput);
-      const { scenario, partner } = response.data?.data || {};
+      
+      // 使用增强模式生成
+      const response = await manasimApi.scenarios.generate(aiInput, {
+        enhanced: true,
+        includeNumericTMI: true,
+        includeSubCapabilities: true
+      });
+      
+      const { 
+        scenario, 
+        partner, 
+        numeric_tmi_definition,
+        suggested_sub_capabilities,
+        sub_capability_reasoning
+      } = response.data?.data || {};
 
       if (scenario) {
         // 关闭 AI 弹窗
         setAiModalVisible(false);
         setAiInput('');
 
-        // 保存生成的 partner 数据
-        setGeneratedPartner(partner || null);
+        // 进入创建模式，使用三栏布局展示完整配置
+        setIsCreateMode(true);
+        setDetailModalVisible(true);
+        
+        // 填充场景数据
+        setScenarioEditMode(true);
+        setScenarioEditData(scenario);
+        
+        // 填充角色数据
+        if (partner) {
+          setPartnerEditMode(true);
+          setPartnerEditData(partner);
+        }
+        
+        // 填充数值式 TMI（如果有）
+        if (numeric_tmi_definition) {
+          setTmiMode('numeric');
+          setEditingNumericTmi(numeric_tmi_definition);
+          console.log('[智能创建] 数值式 TMI 已生成:', numeric_tmi_definition);
+        }
+        
+        // 填充子能力推荐（如果有）
+        if (suggested_sub_capabilities && suggested_sub_capabilities.length > 0) {
+          const links = suggested_sub_capabilities.map(s => ({
+            sub_capability_id: s.sub_capability_id,
+            weight: s.weight
+          }));
+          setScenarioSubCapLinks(links);
+          console.log('[智能创建] 子能力推荐已生成:', links);
+          if (sub_capability_reasoning) {
+            console.log('[智能创建] 推荐理由:', sub_capability_reasoning);
+          }
+        }
 
-        // 填充场景表单并打开
-        setEditingScenario(null);
-        form.setFieldsValue(scenario);
-        setModalVisible(true);
-
-        message.success('场景生成成功，请检查并保存');
+        message.success('🎉 场景智能生成成功！请检查并保存（含数值式 TMI 和子能力推荐）');
       }
     } catch (error: any) {
+      console.error('[智能创建] 失败:', error);
       message.error(error.response?.data?.message || 'AI 生成失败，请重试');
     } finally {
       setAiGenerating(false);
@@ -786,7 +826,10 @@ const ScenarioManagement: React.FC = () => {
       const createData: { scenario: any; partner?: any } = {
         scenario: {
           ...scenarioEditData,
-          tmip_definition: editingTmip || null
+          tmip_definition: editingTmip || null,
+          // 🆕 包含数值式 TMI（如果有）
+          numeric_tmi_definition: editingNumericTmi || null,
+          tmi_mode: editingNumericTmi ? 'numeric' : (editingTmip ? 'semantic' : 'semantic')
         }
       };
       
@@ -795,7 +838,20 @@ const ScenarioManagement: React.FC = () => {
         createData.partner = partnerEditData;
       }
       
-      await manasimApi.scenarios.create(createData);
+      const createRes = await manasimApi.scenarios.create(createData);
+      const createdScenarioId = createRes.data?.data?.scenario?.id;
+      
+      // 🆕 如果有子能力关联，保存它们
+      if (createdScenarioId && scenarioSubCapLinks.length > 0) {
+        try {
+          await capabilityApi.updateScenarioSubCapabilities(createdScenarioId, scenarioSubCapLinks);
+          console.log('[创建] 子能力关联保存成功');
+        } catch (subCapErr) {
+          console.error('[创建] 子能力关联保存失败（场景已创建）:', subCapErr);
+          message.warning('场景已创建，但子能力关联保存失败，请手动配置');
+        }
+      }
+      
       message.success('场景创建成功');
       
       // 关闭弹窗并重置状态
@@ -807,6 +863,9 @@ const ScenarioManagement: React.FC = () => {
       setPartnerEditData(null);
       setTmipEditMode(false);
       setEditingTmip(null);
+      // 🆕 重置数值式 TMI 和子能力状态
+      setEditingNumericTmi(null);
+      setScenarioSubCapLinks([]);
       
       // 刷新列表
       loadScenarios();

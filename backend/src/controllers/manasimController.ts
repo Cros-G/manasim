@@ -470,7 +470,14 @@ export async function getInfoExtractorResult(
 }
 
 /**
- * 智能生成场景
+ * 智能生成场景（支持增强模式）
+ * 
+ * 请求体参数：
+ * - user_input: string - 场景描述（必填，至少10个字符）
+ * - model?: string - AI 模型
+ * - enhanced?: boolean - 是否使用增强模式（默认 false，向后兼容）
+ * - include_numeric_tmi?: boolean - 是否生成数值式 TMI（增强模式下默认 true）
+ * - include_sub_capabilities?: boolean - 是否推荐子能力（增强模式下默认 true）
  */
 export async function generateScenario(
   req: Request,
@@ -478,15 +485,35 @@ export async function generateScenario(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { user_input, model } = req.body;
+    const { 
+      user_input, 
+      model,
+      enhanced = false,
+      include_numeric_tmi = true,
+      include_sub_capabilities = true
+    } = req.body;
 
     if (!user_input || typeof user_input !== 'string' || user_input.trim().length < 10) {
       res.status(400).json({ success: false, message: '请输入至少10个字符的场景描述' });
       return;
     }
 
-    const result = await manasimScenarioService.generateScenarioFromText(user_input, model);
-    res.json({ success: true, data: result });
+    if (enhanced) {
+      // 增强模式：生成基础场景 + 数值式 TMI + 子能力推荐
+      const result = await manasimScenarioService.generateScenarioFromTextEnhanced(
+        user_input,
+        {
+          includeNumericTMI: include_numeric_tmi,
+          includeSubCapabilities: include_sub_capabilities
+        },
+        model
+      );
+      res.json({ success: true, data: result });
+    } else {
+      // 传统模式：仅生成基础场景
+      const result = await manasimScenarioService.generateScenarioFromText(user_input, model);
+      res.json({ success: true, data: result });
+    }
   } catch (error) {
     next(error);
   }
