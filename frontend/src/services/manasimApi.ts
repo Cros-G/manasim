@@ -73,7 +73,7 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 30000
+  timeout: 120000  // 2分钟，智能创建需要更长时间
 });
 
 // 请求拦截器 - 动态设置 baseURL
