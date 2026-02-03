@@ -839,7 +839,7 @@ const ScenarioManagement: React.FC = () => {
       }
       
       const createRes = await manasimApi.scenarios.create(createData);
-      const createdScenarioId = createRes.data?.data?.scenario?.id;
+      const createdScenarioId = createRes.data?.data?.id;
       
       // 🆕 如果有子能力关联，保存它们
       if (createdScenarioId && scenarioSubCapLinks.length > 0) {
