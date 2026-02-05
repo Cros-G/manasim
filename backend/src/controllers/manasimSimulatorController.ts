@@ -6,6 +6,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { manasimSimulatorService } from '../services/manasimSimulatorService';
+import { systemSettingsService } from '../services/systemSettingsService';
 
 // ============================================================================
 // Simulator CRUD API
@@ -248,10 +249,16 @@ export async function runSimulatorTurn(
   res.setHeader('X-Accel-Buffering', 'no');
 
   try {
+    // 🔥 获取系统设置的提示词语言
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
+    console.log(`[Simulator API] 使用提示词语言: ${promptLanguage}`);
+    
     const stream = manasimSimulatorService.runSimulatorTurn(
       conversationId,
       simulator_id,
-      history_info || []
+      history_info || [],
+      undefined,  // overrideModel
+      promptLanguage  // 🔥 传递语言设置
     );
 
     for await (const event of stream) {

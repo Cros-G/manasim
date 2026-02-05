@@ -11,6 +11,7 @@ import { manasimPromptService } from '../services/manasimPromptService';
 import { manasimFacilitatorService } from '../services/manasimFacilitatorService';
 import { manasimEvaluationService } from '../services/manasimEvaluationService';
 import { manasimCommentService } from '../services/manasimCommentService';
+import { systemSettingsService } from '../services/systemSettingsService';
 
 /**
  * 获取所有场景
@@ -414,8 +415,12 @@ export async function sendMessageV3Stream(
   res.flushHeaders();
 
   try {
-    // 使用 for await...of 遍历 AsyncGenerator（传入累积的 history_info）
-    const stream = manasimConversationService.streamMessageV3(id, content, model, history_info || []);
+    // 🔥 获取系统设置的提示词语言
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
+    console.log(`[ManaSim V3 Stream] 使用提示词语言: ${promptLanguage}`);
+    
+    // 使用 for await...of 遍历 AsyncGenerator（传入累积的 history_info 和语言设置）
+    const stream = manasimConversationService.streamMessageV3(id, content, model, history_info || [], false, promptLanguage);
     
     for await (const event of stream) {
       // 每次 yield 都会暂停 generator，给 flush 机会
@@ -665,8 +670,12 @@ export async function sendMessageV3StreamWithTTS(
       }
     })();
 
+    // 🔥 获取系统设置的提示词语言
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
+    console.log(`[TTS Stream] 使用提示词语言: ${promptLanguage}`);
+    
     // 使用现有的 V3 流式服务获取 Manager 输出流
-    const stream = manasimConversationService.streamMessageV3(id, content, model, history_info || []);
+    const stream = manasimConversationService.streamMessageV3(id, content, model, history_info || [], false, promptLanguage);
     
     // ========================================================================
     // 流式处理状态
