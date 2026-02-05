@@ -519,27 +519,38 @@ class ManasimSimulatorService {
         let assistantContent = '';
         let lastDoneEvent: any = null;
 
+        console.log('📊 [Simulator] 开始收集 AI 下属回复事件...');
+        
         for await (const event of aiStream) {
+          console.log(`📊 [Simulator] 收到事件: type=${event.type}`);
+          
           // 收集 AI 回复内容
           if (event.type === 'chunk' && event.content) {
             assistantContent += event.content;
           }
           // 暂存 done 事件，后面补充意图分类结果
           if (event.type === 'done') {
+            console.log('📊 [Simulator] 收到 done 事件，暂存');
             lastDoneEvent = event;
             continue;  // 先不 yield，等意图分类完成后再 yield
           }
           yield event;
         }
+        
+        console.log(`📊 [Simulator] 事件收集完成, assistantContent 长度: ${assistantContent.length}, lastDoneEvent: ${lastDoneEvent ? '有' : '无'}`)
 
         // 🔍 在 AI 下属回复后进行意图分类
         let intentClassification: 'normal' | 'abnormal' | 'ending' = 'normal';
         let intentReason = '';
         
+        console.log(`📊 [Simulator] 准备调用意图分类, assistantContent 长度: ${assistantContent.length}`);
+        
         if (assistantContent) {
           try {
             // 获取完整对话历史
             const { messages: updatedMessages } = await manasimConversationService.getConversation(conversationId);
+            console.log(`📊 [Simulator] 获取到 ${updatedMessages.length} 条消息`);
+            
             const dialogHistory = updatedMessages
               .map(m => {
                 const roleLabel = (m.role === 'user' || (m.role as string) === 'simulator') 
@@ -548,6 +559,8 @@ class ManasimSimulatorService {
                 return `${roleLabel}: ${m.content}`;
               })
               .join('\n');
+              
+            console.log(`📊 [Simulator] 对话历史（最后200字）: ...${dialogHistory.slice(-200)}`);
 
             const intentResult = await manasimIntentService.classifyIntent(
               assistantContent,  // 判断 AI 下属的回复
@@ -559,20 +572,25 @@ class ManasimSimulatorService {
             
             intentClassification = intentResult.classification;
             intentReason = intentResult.reason;
-            console.log(`🔍 [Simulator] 意图分类: ${intentClassification} (${intentReason})`);
+            console.log(`🔍 [Simulator] 意图分类结果: ${intentClassification} (${intentReason})`);
           } catch (intentError) {
             console.error('[Simulator] 意图分类失败，默认继续:', intentError);
           }
+        } else {
+          console.log('⚠️ [Simulator] assistantContent 为空，跳过意图分类');
         }
 
         // 🔥 yield 带有意图分类结果的 done 事件
         if (lastDoneEvent) {
+          console.log(`📊 [Simulator] yield done 事件, intent_classification: ${intentClassification}`);
           yield {
             ...lastDoneEvent,
             intent_classification: intentClassification,
             intent_reason: intentReason,
             assistant_message: assistantContent  // 方便调用方使用
           };
+        } else {
+          console.log('⚠️ [Simulator] lastDoneEvent 为空，无法 yield done 事件！');
         }
       } else {
         // 🔥 非流式模式：用于 Eval 场景，性能更好
