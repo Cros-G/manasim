@@ -509,6 +509,7 @@ class ManasimConversationService {
   private mapRowToMessage(row: ManasimMessageRow): ManasimMessage {
     let cognitiveState: ManasimCognitiveState | undefined;
     let facilitatorOutput: any;
+    let metadata: { strategy?: string; hasStrategy?: boolean } | undefined;
 
     if (row.cognitive_state) {
       try {
@@ -526,6 +527,15 @@ class ManasimConversationService {
       }
     }
 
+    // 🔥 解析 metadata（策略等额外信息）
+    if (row.metadata) {
+      try {
+        metadata = JSON.parse(row.metadata);
+      } catch {
+        // 忽略
+      }
+    }
+
     return {
       id: row.id,
       conversation_id: row.conversation_id,
@@ -533,7 +543,8 @@ class ManasimConversationService {
       content: row.content,
       cognitive_state: cognitiveState,
       facilitator_output: facilitatorOutput,
-      timestamp: new Date(row.timestamp)
+      timestamp: new Date(row.timestamp),
+      metadata  // 🔥 包含策略信息
     };
   }
 
@@ -1225,6 +1236,31 @@ class ManasimConversationService {
 
       if (!partner) {
         throw new Error('场景没有配置陪练角色');
+      }
+
+      // 🛡️ 1.5 Prompt Hacking 检测（仅在用户直接发言时检测，Simulator 模式跳过）
+      // 放在分支之前，确保两种 TMI 模式都会执行检测
+      if (!skipSaveUserMessage) {
+        try {
+          const hackModel = model || await systemSettingsService.getDefaultModel();
+          const hackingResult = await manasimIntentService.detectPromptHacking(
+            userMessage,
+            hackModel,
+            conversationId
+          );
+          
+          if (hackingResult.isHacking) {
+            console.log('🚨 [ManaSim V3 Stream] 检测到 Prompt Hacking，终止对话');
+            yield {
+              type: 'error',
+              message: '检测到异常输入，请专注于管理对话练习。'
+            };
+            return;
+          }
+        } catch (hackingError) {
+          console.error('[ManaSim V3 Stream] Prompt Hacking 检测失败，继续执行:', hackingError);
+          // 检测失败不阻塞对话
+        }
       }
 
       // 🔀 检测场景 TMI 模式，如果是数值式则走数值式流程

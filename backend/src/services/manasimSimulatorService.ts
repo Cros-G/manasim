@@ -45,6 +45,48 @@ export interface ManasimSimulator {
   updated_at: Date;
 }
 
+/**
+ * 解析后的 Simulator 回复结构
+ * 支持策略+回复的格式：
+ * 策略：[策略内容]
+ * [回复内容]
+ */
+export interface ParsedSimulatorReply {
+  strategy: string | null;  // 策略内容（如果有）
+  content: string;          // 实际回复内容
+  hasStrategy: boolean;     // 是否包含策略
+}
+
+/**
+ * 解析 Simulator 回复，分离策略和回复内容
+ * 格式：第一行 "策略：xxx"，第二行是回复内容
+ */
+export function parseStrategyReply(rawReply: string): ParsedSimulatorReply {
+  const lines = rawReply.trim().split('\n');
+  
+  // 检查第一行是否以 "策略：" 或 "策略:" 开头
+  const firstLine = lines[0]?.trim() || '';
+  const strategyMatch = firstLine.match(/^策略[：:]\s*(.+)$/);
+  
+  if (strategyMatch && strategyMatch[1] && lines.length >= 2) {
+    // 有策略格式
+    const strategy = strategyMatch[1].trim();
+    const content = lines.slice(1).join('\n').trim();
+    return {
+      strategy,
+      content,
+      hasStrategy: true
+    };
+  }
+  
+  // 无策略格式，返回原始内容
+  return {
+    strategy: null,
+    content: rawReply.trim(),
+    hasStrategy: false
+  };
+}
+
 export interface ManasimSimulatorRow {
   id: string;
   name: string;
@@ -313,6 +355,9 @@ class ManasimSimulatorService {
     model_used?: string;
     message?: string;
     assistant_message?: string;  // 🔥 AI 下属的回复（用于意图分类）
+    // 🔥 策略解析相关
+    strategy?: string | null;     // 解析出的策略内容
+    hasStrategy?: boolean;        // 是否包含策略
     // 意图分类相关
     intent_classification?: 'normal' | 'abnormal' | 'ending';
     intent_reason?: string;
@@ -395,7 +440,18 @@ class ManasimSimulatorService {
 
       const durationMs = Date.now() - startTime;
       console.log('✅ [Simulator] Simulator 回复生成完成:', simulatorReply.substring(0, 50));
-      yield { type: 'simulator_done', content: simulatorReply };
+      
+      // 🔥 6. 保存 Simulator 消息（解析策略和回复）
+      const parsedReply = await this.saveSimulatorMessage(conversationId, simulatorReply);
+      console.log('📝 [Simulator] 解析结果:', parsedReply.hasStrategy ? `策略: ${parsedReply.strategy?.substring(0, 20)}...` : '无策略');
+      
+      // 🔥 yield simulator_done，包含策略信息
+      yield { 
+        type: 'simulator_done', 
+        content: parsedReply.content,  // 🔥 返回解析后的纯回复
+        strategy: parsedReply.strategy,
+        hasStrategy: parsedReply.hasStrategy
+      };
 
       // 🔥 记录 Simulator 审计日志
       await auditService.logAIInteraction({
@@ -403,7 +459,7 @@ class ManasimSimulatorService {
         systemPrompt: renderedPrompt,
         userInput: '请生成你的下一句回复。',
         aiRawOutput: simulatorReply,
-        aiParsedOutput: simulatorReply,
+        aiParsedOutput: parsedReply.content,  // 🔥 记录解析后的内容
         modelUsed: simulator.model,
         isParsingSuccessful: true,
         promptTokens,
@@ -430,9 +486,6 @@ class ManasimSimulatorService {
         }
       };
 
-      // 6. 保存 Simulator 消息（role = 'simulator'）
-      await this.saveSimulatorMessage(conversationId, simulatorReply);
-
       // 7. 调用 AI 下属
       console.log('📝 [Simulator] 生成 AI 下属回复...');
       yield { type: 'assistant_start' };
@@ -442,7 +495,7 @@ class ManasimSimulatorService {
         console.log('📝 [Simulator] 使用流式调用 AI 下属');
         const aiStream = manasimConversationService.streamMessageV3(
           conversationId,
-          simulatorReply,  // Simulator 的回复作为用户输入
+          parsedReply.content,  // 🔥 用解析后的纯回复作为用户输入（不含策略）
           overrideModel,   // 使用指定的模型（或默认模型）
           historyInfo,
           true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
@@ -457,7 +510,7 @@ class ManasimSimulatorService {
         console.log('📝 [Simulator] 使用非流式调用 AI 下属 (Eval 优化)');
         const result = await manasimConversationService.processMessageV3NumericNonStreaming(
           conversationId,
-          simulatorReply,  // Simulator 的回复作为用户输入
+          parsedReply.content,  // 🔥 用解析后的纯回复作为用户输入（不含策略）
           overrideModel,   // 使用指定的模型（或默认模型）
           historyInfo,
           true,            // skipSaveUserMessage: 跳过保存用户消息（已保存为 simulator）
@@ -505,19 +558,29 @@ class ManasimSimulatorService {
 
   /**
    * 保存 Simulator 消息
+   * 🔥 支持策略解析：如果回复包含策略，只保存回复内容到 content，策略保存到 metadata
    */
   private async saveSimulatorMessage(
     conversationId: string,
-    content: string
-  ): Promise<void> {
+    rawContent: string
+  ): Promise<ParsedSimulatorReply> {
     const messageId = uuidv4();
     const now = new Date().toISOString();
 
+    // 🔥 解析策略和回复
+    const parsed = parseStrategyReply(rawContent);
+    
+    // 准备 metadata
+    const metadata = parsed.hasStrategy ? JSON.stringify({
+      strategy: parsed.strategy,
+      hasStrategy: true
+    }) : null;
+
     await db.run(
       `INSERT INTO manasim_messages 
-       (id, conversation_id, role, content, timestamp)
-       VALUES (?, ?, 'simulator', ?, ?)`,
-      [messageId, conversationId, content, now]
+       (id, conversation_id, role, content, metadata, timestamp)
+       VALUES (?, ?, 'simulator', ?, ?, ?)`,
+      [messageId, conversationId, parsed.content, metadata, now]  // 🔥 只保存回复内容
     );
 
     // 更新对话的 updated_at
@@ -525,6 +588,8 @@ class ManasimSimulatorService {
       'UPDATE manasim_conversations SET updated_at = ? WHERE id = ?',
       [now, conversationId]
     );
+
+    return parsed;  // 🔥 返回解析结果供后续使用
   }
 
   /**

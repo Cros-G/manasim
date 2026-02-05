@@ -13,7 +13,7 @@ import {
 } from '@ant-design/icons';
 import {
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, 
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, Cell
 } from 'recharts';
 import type { ManasimEvaluation } from '../types/manasim';
 
@@ -34,7 +34,7 @@ interface ManasimEvaluationModalProps {
   error: string | null;
   onClose: () => void;
   onRetry: () => void;
-  onRegenerate?: () => void;  // 重新评估
+  onRegenerate?: () => void;  // 重新评估（使用当前模式）
 }
 
 const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
@@ -95,7 +95,7 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
         <Space>
           <Button onClick={onClose}>关闭</Button>
           {onRegenerate && evaluation && !loading && (
-            <Button icon={<ReloadOutlined />} onClick={onRegenerate}>
+            <Button icon={<ReloadOutlined />} onClick={() => onRegenerate()}>
               重新评估
             </Button>
           )}
@@ -168,7 +168,7 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
                       fill="#1890ff"
                       fillOpacity={0.5}
                     />
-                    <Tooltip 
+                    <RechartsTooltip 
                       formatter={(value: any) => [`${value ?? 0} 分`, '得分']}
                       labelFormatter={(label: any) => `📌 ${label}`}
                     />
@@ -180,7 +180,7 @@ const ManasimEvaluationModal: React.FC<ManasimEvaluationModalProps> = ({
                   <BarChart data={radarData} layout="vertical">
                     <XAxisAny type="number" domain={[0, 100]} />
                     <YAxisAny dataKey="name" type="category" width={80} tick={{ fontSize: 12 }} />
-                    <Tooltip />
+                    <RechartsTooltip />
                     <BarAny dataKey="value" radius={[0, 4, 4, 0]}>
                       {radarData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={getScoreColor(entry.value)} />

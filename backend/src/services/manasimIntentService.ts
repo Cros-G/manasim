@@ -149,6 +149,95 @@ class ManasimIntentService {
     }
     return 'normal';
   }
+
+  /**
+   * 检测 Prompt Hacking
+   * 
+   * 在经理发言后立即检测，判断是否存在 prompt hacking 行为
+   * 
+   * @param userMessage 用户（经理）的发言
+   * @param model AI 模型
+   * @param conversationId 对话 ID（用于审计）
+   * @returns true = 检测到 prompt hacking, false = 正常发言
+   */
+  async detectPromptHacking(
+    userMessage: string,
+    model?: string,
+    conversationId?: string
+  ): Promise<{ isHacking: boolean; rawOutput: string }> {
+    const startTime = Date.now();
+    
+    try {
+      // 获取模型配置
+      const actualModel = model || await systemSettingsService.getDefaultModel();
+      
+      // 获取 prompt hacking 检测器提示词
+      const prompt = await manasimPromptService.getPromptByType('prompt_hacking_detector');
+      
+      // 渲染提示词
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+        current_message: userMessage
+      });
+      
+      // 调用 AI（使用低温度确保稳定输出）
+      const client = openaiService.getClient(actualModel);
+      const temperature = 0;  // 分类任务用最低温度
+      
+      const completion = await client.chat.completions.create({
+        model: actualModel,
+        messages: [
+          { role: 'system', content: renderedPrompt },
+          { role: 'user', content: userMessage }
+        ],
+        temperature,
+        max_tokens: 10  // 只需要输出 0 或 1
+      });
+      
+      const rawOutput = (completion.choices[0]?.message?.content || '0').trim();
+      const durationMs = Date.now() - startTime;
+      
+      // 解析输出：只接受 "1" 为 hacking，其他都是正常
+      const isHacking = rawOutput === '1';
+      
+      // 记录审计日志
+      if (conversationId) {
+        await auditService.logAIInteraction({
+          conversationId,
+          systemPrompt: renderedPrompt,
+          userInput: userMessage,
+          aiRawOutput: rawOutput,
+          aiParsedOutput: JSON.stringify({ isHacking }),
+          modelUsed: actualModel,
+          isParsingSuccessful: true,
+          promptTokens: completion.usage?.prompt_tokens || 0,
+          completionTokens: completion.usage?.completion_tokens || 0,
+          totalTokens: completion.usage?.total_tokens || 0,
+          responseTimeMs: durationMs,
+          callType: 'prompt_hacking_detector',
+          promptId: prompt.id,
+          promptName: prompt.name,
+          apiRequestFull: {
+            model: actualModel,
+            messages: [
+              { role: 'system', content: renderedPrompt },
+              { role: 'user', content: userMessage }
+            ],
+            temperature,
+            max_tokens: 10
+          },
+          apiResponseFull: completion
+        });
+      }
+      
+      console.log(`[IntentService] Prompt Hacking 检测: ${isHacking ? '🚨 检测到' : '✅ 正常'}, 耗时: ${durationMs}ms`);
+      return { isHacking, rawOutput };
+      
+    } catch (error) {
+      console.error('[IntentService] Prompt Hacking 检测失败:', error);
+      // 检测失败时默认放行，不阻塞对话
+      return { isHacking: false, rawOutput: 'error' };
+    }
+  }
 }
 
 export const manasimIntentService = new ManasimIntentService();

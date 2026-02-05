@@ -25,6 +25,30 @@ import {
 // 最少对话轮数（3个来回 = 6条消息）
 const MIN_MESSAGE_COUNT = 6;
 
+// 单个子能力评估最大重试次数
+const MAX_RETRY_COUNT = 3;
+
+/**
+ * 单个子能力评估结果（内部使用）
+ */
+interface SingleSubCapabilityResult {
+  subCapabilityId: string;
+  subCapabilityName: string;
+  success: boolean;
+  scenarioAnalysis?: {
+    good_behaviors: string;
+    bad_behaviors: string;
+  } | undefined;
+  evaluation?: {
+    level: number;
+    score: number;
+    highlights: string[];
+    improvements: string[];
+  } | undefined;
+  error?: string | undefined;
+  rawOutput?: string | undefined;  // 保存原始输出用于审计
+}
+
 /**
  * 🌐 获取对话角色标签（支持多语言）
  * @param language 语言设置：'en' | 'zh' | undefined
@@ -41,8 +65,16 @@ class ManasimEvaluationService {
    * 生成评估报告
    * @param conversationId 对话ID
    * @param promptLanguage 可选的语言设置，不传则使用系统全局设置
+   * @param evaluationMode 评估模式：
+   *   - 'unified'（整体评估）：一次调用评估所有子能力
+   *   - 'independent'（独立评估）：每个子能力独立评估，有场景化分析
+   *   默认 'independent'
    */
-  async generateEvaluation(conversationId: string, promptLanguage?: string): Promise<ManasimEvaluation> {
+  async generateEvaluation(
+    conversationId: string, 
+    promptLanguage?: string,
+    evaluationMode: 'unified' | 'independent' = 'independent'
+  ): Promise<ManasimEvaluation> {
     // 1. 获取对话信息（包含消息）
     const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
     if (!conversation) {
@@ -117,7 +149,12 @@ class ManasimEvaluationService {
       // 能力评估相关
       sub_capabilities_list: subCapabilitiesList,
       sub_capabilities_with_criteria: subCapabilitiesWithCriteria,
-      // AI 陪练信息
+      // AI 陪练信息（V3 子能力评估需要的变量）
+      partner_name: partner?.name || '',
+      partner_position: partner?.position || '',
+      partner_bio: partner?.bio || '',
+      partner_hidden_info: partner?.hidden_info || '',
+      // AI 陪练信息（旧版本兼容）
       name: partner?.name || '',
       age: partner?.age?.toString() || '',
       position: partner?.position || '',
@@ -132,7 +169,9 @@ class ManasimEvaluationService {
     };
 
     // 6. 串行调用：先能力分析，再谈话结果（结果需要依赖能力分析）
-    const analysisResult = await this.callAnalysisPrompt(conversationId, variables, subCapabilitiesSnapshot);
+    // 根据 evaluationMode 参数选择整体评估或独立评估模式
+    console.log(`[Evaluation] 使用 ${evaluationMode === 'unified' ? '整体评估' : '独立评估'} 模式进行能力分析`);
+    const analysisResult = await this.callAnalysisPrompt(conversationId, variables, subCapabilitiesSnapshot, evaluationMode, promptLanguage);
     
     // 7. 将能力分析结果格式化，作为谈话结果的输入
     const analysisForOutcome = this.formatAnalysisForOutcome(analysisResult, subCapabilitiesSnapshot);
@@ -399,56 +438,397 @@ class ManasimEvaluationService {
 
   /**
    * 调用能力分析提示词
+   * 支持两种评估模式：
+   *   - 'unified'（整体评估）：一次调用评估所有子能力
+   *   - 'independent'（独立评估）：每个子能力独立评估
+   * @param evaluationMode 评估模式
+   * @param promptLanguage 可选的语言设置
    */
   private async callAnalysisPrompt(
     conversationId: string,
     variables: Record<string, string>,
-    subCapabilities: SubCapabilitySnapshot[]
+    subCapabilities: SubCapabilitySnapshot[],
+    evaluationMode: 'unified' | 'independent' = 'independent',
+    promptLanguage?: string
   ): Promise<EvaluationAnalysisOutput> {
-    const startTime = Date.now();
-    const prompt = await manasimPromptService.getPromptByType('evaluation_analysis');
-    const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, variables);
-
-    // 从系统设置获取评估模型
+    // 获取评估模型
     const model = await systemSettingsService.getEvaluationDefaultModel();
-    const client = openaiService.getClient(model);
     
-    const request = {
-      model,
-      messages: [
-        { role: 'system' as const, content: renderedPrompt }
-      ],
-      temperature: 0.3  // 低温度提高 JSON 格式稳定性
+    if (evaluationMode === 'unified') {
+      // 整体评估：一次调用评估所有子能力
+      return this.callAnalysisPromptUnified(conversationId, variables, subCapabilities, model, promptLanguage);
+    } else {
+      // 独立评估（默认）：每个子能力独立评估，有场景化分析
+      return this.callAnalysisPromptIndependent(conversationId, variables, subCapabilities, model);
+    }
+  }
+
+
+  // ============================================================================
+  // 整体评估方法（Unified）：一次调用评估所有子能力
+  // ============================================================================
+
+  /**
+   * 整体评估：一次性评估所有子能力（使用 evaluation_analysis 提示词）
+   * 特点：单次调用，简单快速，但无场景化分析
+   */
+  private async callAnalysisPromptUnified(
+    conversationId: string,
+    variables: Record<string, string>,
+    subCapabilities: SubCapabilitySnapshot[],
+    model: string,
+    promptLanguage?: string
+  ): Promise<EvaluationAnalysisOutput> {
+    console.log(`[Evaluation:Unified] 开始整体评估 ${subCapabilities.length} 个子能力...`);
+    const startTime = Date.now();
+
+    // 转换语言参数类型
+    const lang: 'zh' | 'en' | undefined = promptLanguage === 'zh' || promptLanguage === 'en' ? promptLanguage : undefined;
+
+    try {
+      const prompt = await manasimPromptService.getPromptByType('evaluation_analysis', lang);
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, variables);
+
+      const client = openaiService.getClient(model);
+      const request = {
+        model,
+        messages: [{ role: 'system' as const, content: renderedPrompt }],
+        temperature: 0.3
+      };
+
+      const completion = await client.chat.completions.create(request);
+      const rawOutput = completion.choices[0]?.message?.content?.trim() || '';
+      const durationMs = Date.now() - startTime;
+
+      // 解析 JSON
+      const parsed = this.parseAnalysisOutput(rawOutput, subCapabilities);
+
+      // 审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: '[评估-能力分析(整体评估)]',
+        aiRawOutput: rawOutput,
+        aiParsedOutput: JSON.stringify(parsed),
+        modelUsed: model,
+        isParsingSuccessful: true,
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'manasim_evaluation_analysis_unified',
+        promptId: prompt.id,
+        promptName: prompt.name,
+        apiRequestFull: request,
+        apiResponseFull: completion
+      });
+
+      console.log(`[Evaluation:Unified] 整体评估完成, 耗时 ${durationMs}ms`);
+      return parsed;
+
+    } catch (error) {
+      console.error('[Evaluation:Unified] 整体评估失败:', error);
+      
+      // 返回默认值
+      const defaultScores: Record<string, number> = {};
+      const defaultSummaries: Record<string, SubCapabilitySummary> = {};
+      
+      for (const sub of subCapabilities) {
+        defaultScores[sub.id] = 50;
+        defaultSummaries[sub.id] = { highlights: [], improvements: [] };
+      }
+
+      return {
+        scores: defaultScores,
+        summaries: defaultSummaries,
+        encouragement: '评估生成遇到问题，请重试。'
+      };
+    }
+  }
+
+  // ============================================================================
+  // 独立评估方法（Independent）：每个子能力独立评估，有场景化分析
+  // ============================================================================
+
+  /**
+   * 评估单个子能力（带重试）
+   * @param subCapability 子能力快照
+   * @param variables 通用变量（场景、对话历史等）
+   * @param model AI 模型
+   * @param conversationId 对话 ID（用于审计）
+   */
+  private async evaluateSingleSubCapability(
+    subCapability: SubCapabilitySnapshot,
+    variables: Record<string, string>,
+    model: string,
+    conversationId: string
+  ): Promise<SingleSubCapabilityResult> {
+    const subCapabilityVariables = {
+      ...variables,
+      sub_capability_name: subCapability.name,
+      sub_capability_definition: subCapability.definition,
+      level_1_criteria: subCapability.level_1_criteria,
+      level_2_criteria: subCapability.level_2_criteria,
+      level_3_criteria: subCapability.level_3_criteria,
+      level_4_criteria: subCapability.level_4_criteria,
+      level_5_criteria: subCapability.level_5_criteria
     };
-    
-    const completion = await client.chat.completions.create(request);
-    const rawOutput = completion.choices[0]?.message?.content?.trim() || '';
-    const durationMs = Date.now() - startTime;
-    
-    // 解析 JSON
-    const parsed = this.parseAnalysisOutput(rawOutput, subCapabilities);
 
-    // 审计日志
-    await auditService.logAIInteraction({
-      conversationId,
-      systemPrompt: renderedPrompt,
-      userInput: '[评估-能力分析]',
-      aiRawOutput: rawOutput,
-      aiParsedOutput: JSON.stringify(parsed),
-      modelUsed: model,
-      isParsingSuccessful: parsed.encouragement !== '评估生成遇到问题，请重试。',
-      promptTokens: completion.usage?.prompt_tokens || 0,
-      completionTokens: completion.usage?.completion_tokens || 0,
-      totalTokens: completion.usage?.total_tokens || 0,
-      responseTimeMs: durationMs,
-      callType: 'manasim_evaluation_analysis',
-      promptId: prompt.id,
-      promptName: prompt.name,
-      apiRequestFull: request,
-      apiResponseFull: completion
-    });
+    let lastError: string = '';
+    let lastRawOutput: string = '';
 
-    return parsed;
+    // 重试逻辑
+    for (let attempt = 1; attempt <= MAX_RETRY_COUNT; attempt++) {
+      try {
+        const startTime = Date.now();
+        const prompt = await manasimPromptService.getPromptByType('sub_capability_evaluator');
+        const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, subCapabilityVariables);
+
+        const client = openaiService.getClient(model);
+        const request = {
+          model,
+          messages: [{ role: 'system' as const, content: renderedPrompt }],
+          temperature: 0.3
+        };
+
+        const completion = await client.chat.completions.create(request);
+        const rawOutput = completion.choices[0]?.message?.content?.trim() || '';
+        lastRawOutput = rawOutput;
+        const durationMs = Date.now() - startTime;
+
+        // 解析 JSON
+        const parsed = this.parseSingleSubCapabilityOutput(rawOutput);
+
+        // 审计日志（包含完整的 scenario_analysis）
+        await auditService.logAIInteraction({
+          conversationId,
+          systemPrompt: renderedPrompt,
+          userInput: `[评估-子能力:${subCapability.name}] 第${attempt}次尝试`,
+          aiRawOutput: rawOutput,
+          aiParsedOutput: JSON.stringify(parsed),
+          modelUsed: model,
+          isParsingSuccessful: parsed.success,
+          promptTokens: completion.usage?.prompt_tokens || 0,
+          completionTokens: completion.usage?.completion_tokens || 0,
+          totalTokens: completion.usage?.total_tokens || 0,
+          responseTimeMs: durationMs,
+          callType: 'manasim_sub_capability_evaluation',
+          promptId: prompt.id,
+          promptName: `${prompt.name} - ${subCapability.name}`
+        });
+
+        if (parsed.success) {
+          console.log(`[Evaluation:Independent] ✅ ${subCapability.name} 评估成功 (尝试 ${attempt}/${MAX_RETRY_COUNT})`);
+          return {
+            subCapabilityId: subCapability.id,
+            subCapabilityName: subCapability.name,
+            success: true,
+            scenarioAnalysis: parsed.scenarioAnalysis,
+            evaluation: parsed.evaluation,
+            rawOutput
+          };
+        }
+
+        lastError = parsed.error || 'JSON 解析失败';
+        console.warn(`[Evaluation:Independent] ⚠️ ${subCapability.name} 评估失败 (尝试 ${attempt}/${MAX_RETRY_COUNT}): ${lastError}`);
+
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        console.error(`[Evaluation:Independent] ❌ ${subCapability.name} 调用失败 (尝试 ${attempt}/${MAX_RETRY_COUNT}):`, lastError);
+      }
+    }
+
+    // 3 次都失败
+    console.error(`[Evaluation:Independent] ❌❌❌ ${subCapability.name} 评估彻底失败，返回空结果`);
+    return {
+      subCapabilityId: subCapability.id,
+      subCapabilityName: subCapability.name,
+      success: false,
+      error: `评估失败（已重试 ${MAX_RETRY_COUNT} 次）: ${lastError}`,
+      rawOutput: lastRawOutput
+    };
+  }
+
+  /**
+   * 解析单个子能力评估输出
+   */
+  private parseSingleSubCapabilityOutput(content: string): {
+    success: boolean;
+    scenarioAnalysis?: { good_behaviors: string; bad_behaviors: string } | undefined;
+    evaluation?: { level: number; score: number; highlights: string[]; improvements: string[] } | undefined;
+    error?: string | undefined;
+  } {
+    let jsonStr = content;
+
+    // 提取 JSON
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      jsonStr = jsonMatch[1].trim();
+    }
+
+    // 修复 JSON 格式问题
+    jsonStr = this.fixLLMJson(jsonStr);
+
+    try {
+      const parsed = JSON.parse(jsonStr);
+
+      // 验证必要字段
+      if (!parsed.evaluation || typeof parsed.evaluation.score !== 'number') {
+        return { success: false, error: '缺少 evaluation.score 字段' };
+      }
+
+      const scenarioAnalysis = parsed.scenario_analysis ? {
+        good_behaviors: String(parsed.scenario_analysis.good_behaviors || ''),
+        bad_behaviors: String(parsed.scenario_analysis.bad_behaviors || '')
+      } : undefined;
+
+      return {
+        success: true,
+        scenarioAnalysis,
+        evaluation: {
+          level: Number(parsed.evaluation.level) || 3,
+          score: Math.min(100, Math.max(0, Number(parsed.evaluation.score))),
+          highlights: Array.isArray(parsed.evaluation.highlights) 
+            ? parsed.evaluation.highlights.map(String).slice(0, 3) 
+            : [],
+          improvements: Array.isArray(parsed.evaluation.improvements) 
+            ? parsed.evaluation.improvements.map(String).slice(0, 3) 
+            : []
+        }
+      };
+    } catch (error) {
+      return { 
+        success: false, 
+        error: `JSON 解析错误: ${error instanceof Error ? error.message : String(error)}` 
+      };
+    }
+  }
+
+  /**
+   * 生成鼓励语
+   */
+  private async generateEncouragement(
+    results: SingleSubCapabilityResult[],
+    learnerGoal: string,
+    model: string,
+    conversationId: string
+  ): Promise<string> {
+    // 汇总评估结果
+    const summaryLines: string[] = [];
+    for (const result of results) {
+      if (result.success && result.evaluation) {
+        const scoreLevel = result.evaluation.score >= 80 ? '优秀' : 
+                          result.evaluation.score >= 60 ? '良好' : 
+                          result.evaluation.score >= 40 ? '一般' : '需改进';
+        summaryLines.push(`- ${result.subCapabilityName}: ${scoreLevel}（${result.evaluation.score}分）`);
+        if (result.evaluation.highlights.length > 0) {
+          summaryLines.push(`  亮点: ${result.evaluation.highlights.join('；')}`);
+        }
+        if (result.evaluation.improvements.length > 0) {
+          summaryLines.push(`  待提升: ${result.evaluation.improvements.join('；')}`);
+        }
+      } else {
+        summaryLines.push(`- ${result.subCapabilityName}: 评估失败`);
+      }
+    }
+
+    const evaluationSummary = summaryLines.join('\n');
+
+    try {
+      const startTime = Date.now();
+      const prompt = await manasimPromptService.getPromptByType('encouragement_generator');
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {
+        learner_goal: learnerGoal,
+        evaluation_summary: evaluationSummary
+      });
+
+      const client = openaiService.getClient(model);
+      const completion = await client.chat.completions.create({
+        model,
+        messages: [{ role: 'system', content: renderedPrompt }],
+        temperature: 0.7,
+        max_tokens: 200
+      });
+
+      const rawOutput = completion.choices[0]?.message?.content?.trim() || '继续加油！';
+      const durationMs = Date.now() - startTime;
+
+      // 审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: '[评估-鼓励语生成]',
+        aiRawOutput: rawOutput,
+        aiParsedOutput: rawOutput,
+        modelUsed: model,
+        isParsingSuccessful: true,
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'manasim_encouragement_generation',
+        promptId: prompt.id,
+        promptName: prompt.name
+      });
+
+      return rawOutput;
+    } catch (error) {
+      console.error('[Evaluation:Independent] 鼓励语生成失败:', error);
+      return '你的表现有亮点也有提升空间，继续练习会越来越好！';
+    }
+  }
+
+  /**
+   * 独立评估：并行评估所有子能力，每个子能力有场景化分析
+   */
+  private async callAnalysisPromptIndependent(
+    conversationId: string,
+    variables: Record<string, string>,
+    subCapabilities: SubCapabilitySnapshot[],
+    model: string
+  ): Promise<EvaluationAnalysisOutput> {
+    console.log(`[Evaluation:Independent] 开始并行评估 ${subCapabilities.length} 个子能力...`);
+    const startTime = Date.now();
+
+    // 并行评估所有子能力
+    const results = await Promise.all(
+      subCapabilities.map(sub => this.evaluateSingleSubCapability(sub, variables, model, conversationId))
+    );
+
+    // 聚合结果
+    const scores: Record<string, number> = {};
+    const summaries: Record<string, SubCapabilitySummary> = {};
+
+    for (const result of results) {
+      if (result.success && result.evaluation) {
+        scores[result.subCapabilityId] = result.evaluation.score;
+        summaries[result.subCapabilityId] = {
+          highlights: result.evaluation.highlights,
+          improvements: result.evaluation.improvements
+        };
+      } else {
+        // 评估失败：分数设为 -1（前端显示 ?），空亮点/待提升
+        scores[result.subCapabilityId] = -1;  // -1 表示评估失败
+        summaries[result.subCapabilityId] = {
+          highlights: [],
+          improvements: ['评估失败，请重试']
+        };
+      }
+    }
+
+    // 生成鼓励语
+    const encouragement = await this.generateEncouragement(
+      results,
+      variables['learner_goal'] || '',
+      model,
+      conversationId
+    );
+
+    const totalMs = Date.now() - startTime;
+    const successCount = results.filter(r => r.success).length;
+    console.log(`[Evaluation:Independent] 评估完成: ${successCount}/${subCapabilities.length} 成功, 耗时 ${totalMs}ms`);
+
+    return { scores, summaries, encouragement };
   }
 
   /**

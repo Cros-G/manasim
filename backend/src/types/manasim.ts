@@ -230,6 +230,11 @@ export interface ManasimMessage {
   cognitive_state?: ManasimCognitiveState | undefined;  // 该轮认知状态快照
   facilitator_output?: ManasimFacilitatorOutput | undefined;  // Facilitator 输出
   timestamp: Date;
+  // 🔥 元数据，用于存储策略等额外信息
+  metadata?: {
+    strategy?: string;      // Simulator 的策略内容
+    hasStrategy?: boolean;  // 是否包含策略
+  } | undefined;
 }
 
 // ============================================================================
@@ -343,9 +348,12 @@ export type ManasimPromptType =
   | 'evaluation_outcome'  // 评估-谈话可能结果
   | 'evaluation_analysis' // 评估-能力分析
   // 意图分类
-  | 'manager_intent_classifier'  // 经理发言意图分类器（normal/abnormal/ending）
-  // 智能创建增强
-  | 'sub_capability_suggester';  // 子能力推荐器（智能创建时推荐关联的子能力）
+  | 'manager_intent_classifier'   // 经理发言意图分类器（normal/abnormal/ending）
+  // 安全检测
+  | 'prompt_hacking_detector'     // Prompt Hacking 检测器（1=检测到/0=正常）
+  // 评估 V3：独立子能力评估
+  | 'sub_capability_evaluator'    // 单个子能力评估器（场景化分析 + 评分）
+  | 'encouragement_generator';    // 鼓励语生成器（基于所有子能力评估结果）
 
 /**
  * ManaSim 提示词
@@ -426,6 +434,7 @@ export interface ManasimMessageRow {
   content: string;
   cognitive_state: string | null;     // JSON
   facilitator_output: string | null;  // JSON
+  metadata: string | null;            // 🔥 JSON，存储策略等额外信息
   timestamp: string;
 }
 

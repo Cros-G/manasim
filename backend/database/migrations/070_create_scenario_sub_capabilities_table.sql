@@ -28,3 +28,5 @@ CREATE INDEX IF NOT EXISTS idx_scenario_sub_caps_sub_cap ON manasim_scenario_sub
 
 
 
+
+

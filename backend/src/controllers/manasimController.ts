@@ -839,6 +839,10 @@ export async function sendMessageV3StreamWithTTS(
 
 /**
  * 生成评估报告
+ * 支持 evaluation_mode 查询参数：
+ *   - 'unified'（整体评估）：一次调用评估所有子能力
+ *   - 'independent'（独立评估）：每个子能力独立评估，有场景化分析（默认）
+ * 示例：POST /api/manasim/conversations/:id/evaluate?evaluation_mode=unified
  */
 export async function generateEvaluation(
   req: Request,
@@ -847,7 +851,11 @@ export async function generateEvaluation(
 ): Promise<void> {
   try {
     const conversationId = req.params['id'] as string;
-    const evaluation = await manasimEvaluationService.generateEvaluation(conversationId);
+    // 获取 evaluation_mode 查询参数，默认 'independent'
+    const modeParam = req.query['evaluation_mode'] as string | undefined;
+    const evaluationMode: 'unified' | 'independent' = modeParam === 'unified' ? 'unified' : 'independent';
+    
+    const evaluation = await manasimEvaluationService.generateEvaluation(conversationId, undefined, evaluationMode);
     res.json({ success: true, data: evaluation });
   } catch (error: any) {
     // 业务错误返回 400

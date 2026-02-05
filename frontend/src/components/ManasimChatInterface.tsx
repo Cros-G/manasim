@@ -12,7 +12,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Card, Input, Button, List, Space, Typography, Spin, message,
-  Collapse, Tag, Progress, Descriptions, Tooltip, Select, Switch, Popover
+  Collapse, Tag, Progress, Descriptions, Tooltip, Select, Switch, Popover, Dropdown
 } from 'antd';
 import {
   ArrowLeftOutlined, SendOutlined, UserOutlined, RobotOutlined,
@@ -102,6 +102,8 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   const [evaluation, setEvaluation] = useState<ManasimEvaluation | null>(null);
   const [evaluationLoading, setEvaluationLoading] = useState(false);
   const [evaluationError, setEvaluationError] = useState<string | null>(null);
+  // 评估模式：'unified'(整体评估) | 'independent'(独立评估，默认)
+  const [evaluationMode, setEvaluationMode] = useState<'unified' | 'independent'>('independent');
   const infoExtractorPollRef = useRef<NodeJS.Timeout | null>(null);
 
   // Scenario Eval 状态（AI 下属行为评估）
@@ -1348,15 +1350,22 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                           
                         case 'simulator_done':
                           // Simulator 回复完成，添加消息
+                          // 🔥 使用事件中解析后的 content（不含策略），并保存策略到 metadata
                           const simMsg: DisplayMessage = {
                             id: `sim-${Date.now()}`,
                             conversation_id: conversationId,
                             role: 'simulator' as any,
-                            content: simulatorText,
-                            timestamp: new Date().toISOString()
+                            content: event.content || simulatorText,  // 优先使用解析后的纯回复
+                            timestamp: new Date().toISOString(),
+                            // 🔥 保存策略信息到 metadata
+                            metadata: event.hasStrategy ? {
+                              strategy: event.strategy,
+                              hasStrategy: true
+                            } : undefined
                           };
                           setMessages(prev => [...prev, simMsg]);
                           setSimulatorContent('');
+                          console.log('📝 [Simulator] 消息已添加，策略:', event.strategy || '无');
                           break;
                           
                         case 'assistant_start':
@@ -1471,14 +1480,38 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     });
   };
 
-  // 打开评估弹窗（先检查是否有已保存的评估）
-  const handleOpenEvaluation = async () => {
+  // 打开评估弹窗（先检查是否有已保存的评估，或使用指定模式生成新评估）
+  const handleOpenEvaluation = async (mode?: 'unified' | 'independent') => {
+    const targetMode = mode ?? evaluationMode;
+    if (mode) setEvaluationMode(mode);  // 如果指定了模式，更新状态
+    
     setEvaluationVisible(true);
     setEvaluationLoading(true);
     setEvaluationError(null);
     
+    // 如果指定了模式，直接生成新评估（不检查已保存的）
+    if (mode) {
+      try {
+        const response = await manasimApi.evaluations.generate(conversationId, targetMode);
+        if (response.data?.success && response.data.data) {
+          setEvaluation(response.data.data);
+          message.success(`评估完成（${targetMode === 'unified' ? '整体评估' : '独立评估'}）`);
+        } else {
+          const err = response.data?.error as any;
+          setEvaluationError(typeof err === 'string' ? err : err?.message || '评估生成失败');
+        }
+      } catch (error: any) {
+        console.error('评估生成失败:', error);
+        const err = error.response?.data?.error as any;
+        setEvaluationError(typeof err === 'string' ? err : err?.message || error.message || '评估生成失败');
+      } finally {
+        setEvaluationLoading(false);
+      }
+      return;
+    }
+    
+    // 未指定模式时，先检查已保存的评估
     try {
-      // 1. 先尝试获取已保存的评估
       const existingResponse = await manasimApi.evaluations.get(conversationId);
       if (existingResponse.data?.success && existingResponse.data.data) {
         // 有已保存的评估，直接显示
@@ -1490,9 +1523,9 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
       // 404 表示没有评估，继续生成新的
     }
     
-    // 2. 没有已保存的评估，生成新的
+    // 没有已保存的评估，使用当前模式生成新的
     try {
-      const response = await manasimApi.evaluations.generate(conversationId);
+      const response = await manasimApi.evaluations.generate(conversationId, targetMode);
       if (response.data?.success && response.data.data) {
         setEvaluation(response.data.data);
       } else {
@@ -1508,16 +1541,18 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     }
   };
 
-  // 重新生成评估
-  const handleRegenerateEvaluation = async () => {
+  // 重新生成评估（使用指定模式或当前模式）
+  const handleRegenerateEvaluation = async (mode?: 'unified' | 'independent') => {
+    const targetMode = mode ?? evaluationMode;
+    if (mode) setEvaluationMode(mode);  // 切换模式时更新状态
     setEvaluationLoading(true);
     setEvaluationError(null);
     
     try {
-      const response = await manasimApi.evaluations.generate(conversationId);
+      const response = await manasimApi.evaluations.generate(conversationId, targetMode);
       if (response.data?.success && response.data.data) {
         setEvaluation(response.data.data);
-        message.success('评估已更新');
+        message.success(`评估已更新（${targetMode === 'unified' ? '整体评估' : '独立评估'}）`);
       } else {
         const err = response.data?.error as any;
         setEvaluationError(typeof err === 'string' ? err : err?.message || '评估生成失败');
@@ -1619,6 +1654,25 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
               ) : (
                 // 正常消息
                 <>
+                  {/* 🔥 Simulator 策略展示（如果有） */}
+                  {isSimulator && msg.metadata?.hasStrategy && msg.metadata?.strategy && (
+                    <div style={{
+                      marginBottom: 8,
+                      padding: '6px 10px',
+                      background: 'rgba(255,255,255,0.15)',
+                      borderRadius: 6,
+                      borderLeft: '3px solid rgba(255,255,255,0.5)',
+                      fontSize: 13
+                    }}>
+                      <Space size={4}>
+                        <BulbOutlined style={{ color: 'rgba(255,255,255,0.8)' }} />
+                        <Text style={{ color: 'rgba(255,255,255,0.9)', fontStyle: 'italic' }}>
+                          {msg.metadata.strategy}
+                        </Text>
+                      </Space>
+                    </div>
+                  )}
+                  
                   <Paragraph style={{ margin: '4px 0 0', color: isUser ? 'white' : 'inherit', whiteSpace: 'pre-wrap' }}>
                     {renderMessageContent(msg.content, isUser)}
                   </Paragraph>
@@ -2251,16 +2305,34 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 />
               </Space>
             </Tooltip>
-            {/* 学员能力评估按钮 */}
-            <Tooltip title={messages.length < 6 ? '至少需要3轮对话才能评估' : '生成学员能力评估报告'}>
-              <Button
-                icon={<BarChartOutlined />}
-                onClick={handleOpenEvaluation}
-                disabled={messages.length < 6 || simulatorRunning}
-              >
-                能力评估
-              </Button>
-            </Tooltip>
+            {/* 学员能力评估按钮（支持模式选择） */}
+            <Dropdown.Button
+              icon={<BarChartOutlined />}
+              disabled={messages.length < 6 || simulatorRunning}
+              onClick={() => handleOpenEvaluation()}
+              menu={{
+                items: [
+                  {
+                    key: 'view',
+                    label: '📋 查看已有评估',
+                    onClick: () => handleOpenEvaluation()
+                  },
+                  { type: 'divider' },
+                  {
+                    key: 'independent',
+                    label: '🌿 重新评估（独立/精细）',
+                    onClick: () => handleOpenEvaluation('independent')
+                  },
+                  {
+                    key: 'unified',
+                    label: '🔗 重新评估（整体/快速）',
+                    onClick: () => handleOpenEvaluation('unified')
+                  }
+                ]
+              }}
+            >
+              能力评估
+            </Dropdown.Button>
             {/* AI 下属行为评估按钮 */}
             <Tooltip title="评估 AI 下属在对话中的表现">
               <Button
@@ -2477,7 +2549,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
         error={evaluationError}
         onClose={handleCloseEvaluation}
         onRetry={handleRetry}
-        onRegenerate={handleRegenerateEvaluation}
+        onRegenerate={() => handleRegenerateEvaluation()}
       />
 
       {/* Scenario Eval 弹窗 */}

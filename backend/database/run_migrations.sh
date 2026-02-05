@@ -954,6 +954,28 @@ echo "📦 执行迁移 123: 审计日志表索引..."
 sqlite3 chatbot.db "CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON ai_audit_logs(created_at DESC);" 2>&1 || true
 echo "   ✅ 完成"
 
+# 执行迁移 124: 添加独立子能力评估器提示词
+echo "📦 执行迁移 124: 独立子能力评估器提示词..."
+has_sub_cap_evaluator=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'sub_capability_evaluator';" 2>/dev/null || echo "0")
+has_sub_cap_evaluator=${has_sub_cap_evaluator:-0}
+if [ "$has_sub_cap_evaluator" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/124_add_sub_capability_evaluator_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# 执行迁移 125: 给消息表添加 metadata 字段
+echo "📦 执行迁移 125: 消息表 metadata 字段..."
+has_metadata=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_messages);" 2>/dev/null | grep -c "metadata")
+has_metadata=${has_metadata:-0}
+if [ "$has_metadata" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/125_add_metadata_to_messages.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
@@ -987,6 +1009,22 @@ if [ "$diag_tbl" -gt 0 ]; then
     echo "   ✅ manasim_eval_diagnosis_reports 表存在"
 else
     echo "   ❌ manasim_eval_diagnosis_reports 表不存在"
+fi
+
+# 检查消息表 metadata 字段
+metadata_field=$(sqlite3 chatbot.db "PRAGMA table_info(manasim_messages);" 2>/dev/null | grep -c "metadata")
+if [ "$metadata_field" -gt 0 ]; then
+    echo "   ✅ manasim_messages.metadata 字段存在"
+else
+    echo "   ❌ manasim_messages.metadata 字段不存在"
+fi
+
+# 检查独立子能力评估器提示词
+sub_cap_evaluator=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type = 'sub_capability_evaluator';" 2>/dev/null || echo "0")
+if [ "$sub_cap_evaluator" -gt 0 ]; then
+    echo "   ✅ sub_capability_evaluator 提示词存在 ($sub_cap_evaluator 条)"
+else
+    echo "   ❌ sub_capability_evaluator 提示词不存在"
 fi
 
 echo ""

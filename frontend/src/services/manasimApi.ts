@@ -140,6 +140,7 @@ export const scenarioApi = {
   /**
    * 智能生成场景（从文本描述）
    * 🆕 支持生成 TMI 数值式定义和子能力关联
+   * 🔧 显式设置 3 分钟超时，AI 生成需要较长时间
    */
   generate: (userInput: string, model?: string) =>
     api.post<{ 
@@ -150,7 +151,7 @@ export const scenarioApi = {
         numeric_tmi_definition?: NumericTMIDefinition;
         sub_capabilities?: { id: string; name: string; weight: number }[];
       } 
-    }>('/scenarios/generate', { user_input: userInput, model }),
+    }>('/scenarios/generate', { user_input: userInput, model }, { timeout: 180000 }),  // 3 分钟
 
   /**
    * 删除场景
@@ -653,14 +654,25 @@ export const capabilityApi = {
 // 评估 API
 // ============================================================================
 
+/**
+ * 评估模式类型
+ * - unified: 整体评估（一次调用评估所有子能力，快速但无场景化分析）
+ * - independent: 独立评估（每个子能力独立评估，有场景化分析，默认）
+ */
+export type EvaluationMode = 'unified' | 'independent';
+
 export const evaluationApi = {
   /**
    * 生成评估报告
+   * @param conversationId 对话ID
+   * @param evaluationMode 评估模式：'unified' 整体评估 | 'independent' 独立评估（默认）
    */
-  generate: (conversationId: string) =>
-    api.post<{ success: boolean; data?: ManasimEvaluation; error?: string }>(
-      `/conversations/${conversationId}/evaluate`
-    ),
+  generate: (conversationId: string, evaluationMode?: EvaluationMode) => {
+    const params = evaluationMode ? `?evaluation_mode=${evaluationMode}` : '';
+    return api.post<{ success: boolean; data?: ManasimEvaluation; error?: string }>(
+      `/conversations/${conversationId}/evaluate${params}`
+    );
+  },
 
   /**
    * 获取评估报告

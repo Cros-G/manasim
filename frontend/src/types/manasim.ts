@@ -225,6 +225,11 @@ export interface ManasimMessage {
   cognitive_state?: ManasimCognitiveState;
   facilitator_output?: ManasimFacilitatorOutput;
   timestamp: string;
+  // 🔥 元数据，用于存储策略等额外信息
+  metadata?: {
+    strategy?: string;      // Simulator 的策略内容
+    hasStrategy?: boolean;  // 是否包含策略
+  };
 }
 
 // ============================================================================
