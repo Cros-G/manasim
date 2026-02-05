@@ -991,6 +991,18 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 127: 更新评估-能力分析英文提示词
+echo "📝 检查 127: 评估-能力分析英文提示词..."
+# 检查英文提示词是否包含 Content Style Requirements（新增的部分）
+has_style_req=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language='en' AND prompt_type='evaluation_analysis' AND template LIKE '%Content Style Requirements%';" 2>/dev/null || echo "0")
+has_style_req=${has_style_req:-0}
+if [ "$has_style_req" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/127_update_evaluation_analysis_english.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
