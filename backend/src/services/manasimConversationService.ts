@@ -168,9 +168,10 @@ class ManasimConversationService {
     // 3. 获取模型配置
     const actualModel = model || await systemSettingsService.getDefaultModel();
 
-    // 4. 格式化对话历史
+    // 4. 格式化对话历史（🔥 从系统设置获取语言）
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
     const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-    const dialogHistory = this.formatDialogHistory(allMessages);
+    const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
     // 5. 调用 Facilitator（并行三子任务）
     console.log('📍 [ManaSim] Facilitator 阶段开始');
@@ -977,9 +978,10 @@ class ManasimConversationService {
     // 3. 获取模型配置
     const actualModel = model || await systemSettingsService.getDefaultModel();
 
-    // 4. 格式化对话历史
+    // 4. 格式化对话历史（🔥 从系统设置获取语言）
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
     const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-    const dialogHistory = this.formatDialogHistory(allMessages);
+    const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
     // 5. 获取或初始化 TMI 状态：优先从 TMIP 定义读取
     const currentTMIState = this.getInitialTMIStateV2(
@@ -1097,9 +1099,10 @@ class ManasimConversationService {
     // 3. 获取模型配置
     const actualModel = model || await systemSettingsService.getDefaultModel();
 
-    // 4. 格式化对话历史
+    // 4. 格式化对话历史（🔥 从系统设置获取语言）
+    const promptLanguage = await systemSettingsService.getActiveManasimLanguage();
     const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-    const dialogHistory = this.formatDialogHistory(allMessages);
+    const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
     // 5. 获取或初始化 TMI 状态：优先从 TMIP 定义读取
     const currentTMIState = this.getInitialTMIStateV2(
