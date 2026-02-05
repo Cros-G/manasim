@@ -991,13 +991,13 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
-# 127: 更新评估-能力分析英文提示词
-echo "📝 检查 127: 评估-能力分析英文提示词..."
-# 检查英文提示词是否包含 Content Style Requirements（新增的部分）
-has_style_req=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language='en' AND prompt_type='evaluation_analysis' AND template LIKE '%Content Style Requirements%';" 2>/dev/null || echo "0")
-has_style_req=${has_style_req:-0}
-if [ "$has_style_req" -eq 0 ]; then
-    sqlite3 chatbot.db < migrations/127_update_evaluation_analysis_english.sql 2>&1 || true
+# 127-128: 更新评估-能力分析英文提示词（跳过 127，直接用 128 最终版）
+echo "📝 检查 128: 评估-能力分析英文提示词..."
+# 检查英文提示词是否包含 "Scenario Context"（128 精简版的标志）
+has_refined=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language='en' AND prompt_type='evaluation_analysis' AND template LIKE '%Scenario Context%';" 2>/dev/null || echo "0")
+has_refined=${has_refined:-0}
+if [ "$has_refined" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/128_refine_evaluation_analysis_english.sql 2>&1 || true
     echo "   ✅ 完成"
 else
     echo "   ⏭️ 已执行过，跳过"
