@@ -1015,6 +1015,18 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 131: 修复数值式模式下属回复英文提示词
+echo "📝 检查 131: 数值式模式下属回复英文提示词..."
+# 检查是否包含 "Important Reminders"（131 修复版的标志）
+has_numeric_fixed=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language='en' AND prompt_type='manager_numeric' AND template LIKE '%Important Reminders%';" 2>/dev/null || echo "0")
+has_numeric_fixed=${has_numeric_fixed:-0}
+if [ "$has_numeric_fixed" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/131_fix_numeric_subordinate_reply_english.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
