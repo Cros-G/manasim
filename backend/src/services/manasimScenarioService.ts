@@ -560,14 +560,15 @@ class ManasimScenarioService {
       };
 
       // 构建陪练角色数据
+      // 🔥 兼容旧 prompt 的 leader_role 和新 prompt 的 hidden_info
       const partner: Partial<ManasimPartner> = {
         name: parsed.partner?.name || '未命名角色',
-        age: parsed.partner?.age || 30,
+        age: parsed.partner?.age || null,
         position: parsed.partner?.position || '',
         career_length: parsed.partner?.career_length || '',
         tenure: parsed.partner?.tenure || '',
         bio: parsed.partner?.bio || '',
-        hidden_info: parsed.partner?.hidden_info || '',
+        hidden_info: parsed.partner?.hidden_info || parsed.partner?.leader_role || '',
         verbal_language_styles: parsed.partner?.verbal_language_styles || '',
         non_verbal_language_styles: parsed.partner?.non_verbal_language_styles || '',
         initial_status: {

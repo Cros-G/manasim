@@ -979,6 +979,18 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 126: 更新场景生成器提示词（添加 hidden_info，修改规则）
+echo "📝 检查 126: 场景生成器提示词 (hidden_info)..."
+# 检查 prompt 是否包含 hidden_info 字段
+has_hidden_info=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE prompt_type='scenario_generator' AND template LIKE '%hidden_info%';" 2>/dev/null || echo "0")
+has_hidden_info=${has_hidden_info:-0}
+if [ "$has_hidden_info" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/126_update_scenario_generator_hidden_info.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
