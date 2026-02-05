@@ -1279,9 +1279,9 @@ class ManasimConversationService {
       // 3. 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
 
-      // 4. 格式化对话历史
+      // 4. 格式化对话历史（🔥 传递语言设置）
       const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-      const dialogHistory = this.formatDialogHistory(allMessages);
+      const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
       // 5. 获取 TMI 状态：从对话历史恢复或使用初始状态
       // 检查是否有用户消息（有用户消息说明是继续对话，需要恢复状态）
@@ -1511,7 +1511,8 @@ class ManasimConversationService {
             fullDialogHistory,
             scenario?.background || '',
             actualModel,
-            conversationId
+            conversationId,
+            promptLanguage as 'zh' | 'en'  // 🔥 传递语言设置
           );
           
           intentClassification = intentResult.classification;
@@ -1587,9 +1588,9 @@ class ManasimConversationService {
       // 2. 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
 
-      // 3. 格式化对话历史
+      // 3. 格式化对话历史（🔥 传递语言设置）
       const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-      const dialogHistory = this.formatDialogHistory(allMessages);
+      const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
       // 4. 获取数值式 TMI 状态：从对话历史恢复或使用初始状态
       // 🔥 修复：Simulator 模式下 role='simulator' 代替了 role='user'
@@ -1802,7 +1803,8 @@ class ManasimConversationService {
             fullDialogHistory,
             scenario?.background || '',
             actualModel,
-            conversationId
+            conversationId,
+            promptLanguage as 'zh' | 'en'  // 🔥 传递语言设置
           );
           
           intentClassification = intentResult.classification;
@@ -1882,9 +1884,9 @@ class ManasimConversationService {
       // 3. 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
 
-      // 4. 格式化对话历史
+      // 4. 格式化对话历史（🔥 传递语言设置）
       const allMessages = [...messages, { role: 'user' as const, content: userMessage }];
-      const dialogHistory = this.formatDialogHistory(allMessages);
+      const dialogHistory = this.formatDialogHistory(allMessages, promptLanguage);
 
       // 5. 获取数值式 TMI 状态
       const hasUserMessages = messages.some(m => m.role === 'user' || m.role === 'simulator');

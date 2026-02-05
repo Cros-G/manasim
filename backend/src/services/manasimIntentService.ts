@@ -35,13 +35,15 @@ class ManasimIntentService {
    * @param scenarioBackground 场景背景
    * @param model AI 模型
    * @param conversationId 对话 ID（用于审计）
+   * @param promptLanguage 提示词语言（zh | en）
    */
   async classifyIntent(
     userMessage: string,
     dialogHistory: string,
     scenarioBackground: string,
     model?: string,
-    conversationId?: string
+    conversationId?: string,
+    promptLanguage?: 'zh' | 'en'  // 🔥 新增语言参数
   ): Promise<IntentClassificationResult> {
     const startTime = Date.now();
     
@@ -49,8 +51,8 @@ class ManasimIntentService {
       // 获取模型配置
       const actualModel = model || await systemSettingsService.getDefaultModel();
       
-      // 获取意图分类提示词
-      const prompt = await manasimPromptService.getPromptByType('manager_intent_classifier');
+      // 获取意图分类提示词（🔥 传递语言设置）
+      const prompt = await manasimPromptService.getPromptByType('manager_intent_classifier', promptLanguage);
       
       // 渲染提示词
       const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, {

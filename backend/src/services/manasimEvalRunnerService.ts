@@ -321,13 +321,14 @@ class ManasimEvalRunnerService {
               background = scenario?.background || '';
             }
 
-            // 调用意图分类服务（传入 AI 下属的回复）
+            // 调用意图分类服务（传入 AI 下属的回复，🔥 传递语言设置）
             const intentResult = await manasimIntentService.classifyIntent(
               result.assistant_message,
               dialogHistory,
               background,
               task.model,
-              conversationId
+              conversationId,
+              task.prompt_language as 'zh' | 'en'  // 🔥 传递语言设置
             );
 
             console.log(`[EvalRunner] Trial ${trialId} - 意图分类（AI下属回复）: ${intentResult.classification} (${intentResult.reason || ''})`);

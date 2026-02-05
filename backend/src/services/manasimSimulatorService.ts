@@ -567,7 +567,8 @@ class ManasimSimulatorService {
               dialogHistory,
               scenario?.background || '',
               overrideModel,
-              conversationId
+              conversationId,
+              promptLanguage as 'zh' | 'en'  // 🔥 传递语言设置
             );
             
             intentClassification = intentResult.classification;
@@ -645,7 +646,8 @@ class ManasimSimulatorService {
               dialogHistory,
               scenario?.background || '',
               overrideModel,
-              conversationId
+              conversationId,
+              promptLanguage as 'zh' | 'en'  // 🔥 传递语言设置
             );
             
             intentClassification = intentResult.classification;
