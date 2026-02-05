@@ -939,10 +939,13 @@ fi
 
 # 执行迁移 122: 更新场景生成器提示词（支持 TMI 数值式 + 子能力关联）
 echo "📦 执行迁移 122: 更新场景生成器提示词..."
-# 检查提示词是否已包含子能力列表变量
+# 🔥 先检查提示词是否存在，不存在则必须执行
+has_scenario_gen=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE id='manasim-prompt-scenario-generator';" 2>/dev/null || echo "0")
+has_scenario_gen=${has_scenario_gen:-0}
 has_sub_cap_var=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE id='manasim-prompt-scenario-generator' AND template LIKE '%sub_capabilities_list%';" 2>/dev/null || echo "0")
 has_sub_cap_var=${has_sub_cap_var:-0}
-if [ "$has_sub_cap_var" -eq 0 ]; then
+if [ "$has_scenario_gen" -eq 0 ] || [ "$has_sub_cap_var" -eq 0 ]; then
+    echo "   执行场景生成器提示词迁移（存在: $has_scenario_gen, 含子能力: $has_sub_cap_var）..."
     sqlite3 chatbot.db < migrations/122_update_scenario_generator_prompt.sql 2>&1 || true
     echo "   ✅ 完成"
 else
