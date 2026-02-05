@@ -382,9 +382,9 @@ class ManasimSimulatorService {
         throw new Error('Simulator 不存在');
       }
 
-      // 2. 获取对话和场景信息
+      // 2. 获取对话和场景信息（🔥 包含 Partner）
       const { conversation, messages } = await manasimConversationService.getConversation(conversationId);
-      const { scenario } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
+      const { scenario, partner } = await manasimScenarioService.getScenarioById(conversation.scenario_id);
 
       // 3. 构建 Simulator 的对话历史
       // 注意：simulator 和 user 的消息都是"领导"（学员）视角
@@ -398,12 +398,24 @@ class ManasimSimulatorService {
         })
         .join('\n');
 
-      // 4. 渲染 Simulator 提示词
+      // 4. 渲染 Simulator 提示词（🔥 传入所有变量）
       const renderedPrompt = this.renderSimulatorPrompt(
         simulator.system_prompt,
-        scenario?.background || '',
-        scenario?.learner_goal || '',
-        dialogHistory
+        {
+          // 场景变量
+          background: scenario?.background || '',
+          scenario_background: scenario?.background || '',  // 兼容两种命名
+          learner_goal: scenario?.learner_goal || '',
+          ai_partner_intro: scenario?.ai_partner_intro || '',
+          // Partner 变量
+          name: partner?.name || '',
+          age: partner?.age?.toString() || '',
+          position: partner?.position || '',
+          career_length: partner?.career_length || '',
+          tenure: partner?.tenure || '',
+          // 对话历史
+          dialog_history: dialogHistory
+        }
       );
 
       // 5. 流式调用 Simulator LLM
@@ -594,17 +606,27 @@ class ManasimSimulatorService {
 
   /**
    * 渲染 Simulator 提示词
+   * 🔥 支持所有 Scenario 和 Partner 变量
    */
   private renderSimulatorPrompt(
     template: string,
-    background: string,
-    learnerGoal: string,
-    dialogHistory: string
+    variables: Record<string, string>
   ): string {
-    return template
-      .replace(/\{\{background\}\}/g, background)
-      .replace(/\{\{learner_goal\}\}/g, learnerGoal)
-      .replace(/\{\{dialog_history\}\}/g, dialogHistory);
+    let result = template;
+    
+    // 遍历所有变量进行替换
+    for (const [key, value] of Object.entries(variables)) {
+      const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+      result = result.replace(regex, value);
+    }
+    
+    // 🔥 检查是否有未渲染的变量（用于调试）
+    const unreplaced = result.match(/\{\{[^}]+\}\}/g);
+    if (unreplaced && unreplaced.length > 0) {
+      console.warn('⚠️ [Simulator] 存在未渲染的变量:', unreplaced);
+    }
+    
+    return result;
   }
 
   // ============================================================================
