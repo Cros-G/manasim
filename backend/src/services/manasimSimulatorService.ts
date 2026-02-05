@@ -9,6 +9,7 @@ import OpenAI from 'openai';
 import { db } from '../models/database';
 import { manasimScenarioService } from './manasimScenarioService';
 import { manasimConversationService } from './manasimConversationService';
+import { manasimIntentService } from './manasimIntentService';  // 🔥 意图分类
 import { auditService } from './auditService';
 
 // 创建 OpenAI 客户端（兼容阿里云通义千问）
@@ -514,8 +515,64 @@ class ManasimSimulatorService {
           promptLanguage   // 提示词语言
         );
 
+        // 🔥 收集 AI 下属回复，用于意图分类
+        let assistantContent = '';
+        let lastDoneEvent: any = null;
+
         for await (const event of aiStream) {
+          // 收集 AI 回复内容
+          if (event.type === 'chunk' && event.content) {
+            assistantContent += event.content;
+          }
+          // 暂存 done 事件，后面补充意图分类结果
+          if (event.type === 'done') {
+            lastDoneEvent = event;
+            continue;  // 先不 yield，等意图分类完成后再 yield
+          }
           yield event;
+        }
+
+        // 🔍 在 AI 下属回复后进行意图分类
+        let intentClassification: 'normal' | 'abnormal' | 'ending' = 'normal';
+        let intentReason = '';
+        
+        if (assistantContent) {
+          try {
+            // 获取完整对话历史
+            const { messages: updatedMessages } = await manasimConversationService.getConversation(conversationId);
+            const dialogHistory = updatedMessages
+              .map(m => {
+                const roleLabel = (m.role === 'user' || (m.role as string) === 'simulator') 
+                  ? (promptLanguage === 'en' ? 'Leader' : '领导')
+                  : (promptLanguage === 'en' ? 'Subordinate' : '下属');
+                return `${roleLabel}: ${m.content}`;
+              })
+              .join('\n');
+
+            const intentResult = await manasimIntentService.classifyIntent(
+              assistantContent,  // 判断 AI 下属的回复
+              dialogHistory,
+              scenario?.background || '',
+              overrideModel,
+              conversationId
+            );
+            
+            intentClassification = intentResult.classification;
+            intentReason = intentResult.reason;
+            console.log(`🔍 [Simulator] 意图分类: ${intentClassification} (${intentReason})`);
+          } catch (intentError) {
+            console.error('[Simulator] 意图分类失败，默认继续:', intentError);
+          }
+        }
+
+        // 🔥 yield 带有意图分类结果的 done 事件
+        if (lastDoneEvent) {
+          yield {
+            ...lastDoneEvent,
+            intent_classification: intentClassification,
+            intent_reason: intentReason,
+            assistant_message: assistantContent  // 方便调用方使用
+          };
         }
       } else {
         // 🔥 非流式模式：用于 Eval 场景，性能更好
@@ -548,13 +605,48 @@ class ManasimSimulatorService {
           yield { type: 'chunk' as const, content: result.content };
         }
 
-        // 完成事件
+        // 🔍 在 AI 下属回复后进行意图分类（非流式模式）
+        let intentClassification: 'normal' | 'abnormal' | 'ending' = 'normal';
+        let intentReason = '';
+        
+        if (result.content) {
+          try {
+            // 获取完整对话历史
+            const { messages: updatedMessages } = await manasimConversationService.getConversation(conversationId);
+            const dialogHistory = updatedMessages
+              .map(m => {
+                const roleLabel = (m.role === 'user' || (m.role as string) === 'simulator') 
+                  ? (promptLanguage === 'en' ? 'Leader' : '领导')
+                  : (promptLanguage === 'en' ? 'Subordinate' : '下属');
+                return `${roleLabel}: ${m.content}`;
+              })
+              .join('\n');
+
+            const intentResult = await manasimIntentService.classifyIntent(
+              result.content,  // 判断 AI 下属的回复
+              dialogHistory,
+              scenario?.background || '',
+              overrideModel,
+              conversationId
+            );
+            
+            intentClassification = intentResult.classification;
+            intentReason = intentResult.reason;
+            console.log(`🔍 [Simulator NonStream] 意图分类: ${intentClassification} (${intentReason})`);
+          } catch (intentError) {
+            console.error('[Simulator NonStream] 意图分类失败，默认继续:', intentError);
+          }
+        }
+
+        // 完成事件（包含意图分类结果）
         yield {
           type: 'done' as const,
           facilitator_output: result.facilitator_output,
           updated_tmi_state: result.updated_tmi_state,
           model_used: result.model_used || '',  // 确保不是 undefined
-          assistant_message: result.content || ''  // 🔥 AI 下属的回复（用于意图分类）
+          assistant_message: result.content || '',  // 🔥 AI 下属的回复
+          intent_classification: intentClassification,
+          intent_reason: intentReason
         };
       }
 
