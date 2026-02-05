@@ -434,8 +434,8 @@ class ManasimCapabilityService {
     }
 
     // 验证子能力数量（软性约束，只警告）
-    if (links.length !== 5) {
-      warnings.push(`建议关联 5 个子能力，当前为 ${links.length} 个`);
+    if (links.length < 3 || links.length > 5) {
+      warnings.push(`建议关联 3-5 个子能力，当前为 ${links.length} 个`);
     }
 
     // 验证子能力是否存在
@@ -471,14 +471,20 @@ class ManasimCapabilityService {
   }
 
   /**
-   * 检查场景是否可以发起评估（必须关联 5 个子能力）
+   * 检查场景是否可以发起评估（必须关联 3-5 个子能力）
    */
   async canEvaluate(scenarioId: string): Promise<{ canEvaluate: boolean; reason?: string }> {
     const subCaps = await this.getScenarioSubCapabilities(scenarioId);
-    if (subCaps.length !== 5) {
+    if (subCaps.length < 3) {
       return {
         canEvaluate: false,
-        reason: `场景必须关联 5 个子能力才能发起评估，当前为 ${subCaps.length} 个`
+        reason: `场景至少需要关联 3 个子能力才能发起评估，当前为 ${subCaps.length} 个`
+      };
+    }
+    if (subCaps.length > 5) {
+      return {
+        canEvaluate: false,
+        reason: `场景最多关联 5 个子能力，当前为 ${subCaps.length} 个`
       };
     }
     return { canEvaluate: true };

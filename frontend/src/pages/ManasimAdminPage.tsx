@@ -1737,7 +1737,7 @@ const ScenarioManagement: React.FC = () => {
                         {/* 🆕 关联子能力配置 */}
                         <div style={{ marginTop: 8, borderTop: '1px dashed #d9d9d9', paddingTop: 8 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                            <Text type="secondary" style={{ fontSize: 12 }}>关联子能力（需选择 5 个，权重和 = 100）</Text>
+                            <Text type="secondary" style={{ fontSize: 12 }}>关联子能力（需选择 3-5 个，权重和 = 100）</Text>
                             <Button
                               type="primary"
                               size="small"
@@ -1799,11 +1799,11 @@ const ScenarioManagement: React.FC = () => {
                                 {(() => {
                                   const total = scenarioSubCapLinks.reduce((s, l) => s + l.weight, 0);
                                   const isValid = total === 100;
-                                  const countOk = scenarioSubCapLinks.length === 5;
+                                  const countOk = scenarioSubCapLinks.length >= 3 && scenarioSubCapLinks.length <= 5;
                                   return (
                                     <Space>
                                       <Tag color={isValid ? 'green' : 'red'}>权重和: {total}/100</Tag>
-                                      <Tag color={countOk ? 'green' : 'orange'}>已选: {scenarioSubCapLinks.length}/5</Tag>
+                                      <Tag color={countOk ? 'green' : 'orange'}>已选: {scenarioSubCapLinks.length} 个（需 3-5）</Tag>
                                     </Space>
                                   );
                                 })()}
@@ -1923,11 +1923,12 @@ const ScenarioManagement: React.FC = () => {
                                 })}
                                 <div style={{ marginTop: 4 }}>
                                   {(() => {
-                                    const countOk = scenarioSubCapLinks.length === 5;
+                                    const count = scenarioSubCapLinks.length;
+                                    const countOk = count >= 3 && count <= 5;
                                     return countOk ? (
-                                      <Tag color="green">✓ 已关联 5 个子能力</Tag>
+                                      <Tag color="green">✓ 已关联 {count} 个子能力</Tag>
                                     ) : (
-                                      <Tag color="orange">⚠ 已关联 {scenarioSubCapLinks.length}/5 个子能力</Tag>
+                                      <Tag color="orange">⚠ 已关联 {count} 个子能力（需 3-5 个）</Tag>
                                     );
                                   })()}
                                 </div>
@@ -4118,7 +4119,7 @@ const CapabilityFramework: React.FC = () => {
       <Alert
         type="info"
         message="新架构说明"
-        description="子能力独立管理，不再依附于能力标签。每个场景可直接关联 5 个子能力进行评估。"
+        description="子能力独立管理，不再依附于能力标签。每个场景可直接关联 3-5 个子能力进行评估。"
         style={{ marginBottom: 16 }}
         showIcon
       />

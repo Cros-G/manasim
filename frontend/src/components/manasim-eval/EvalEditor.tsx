@@ -844,7 +844,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
         title={
           <Space>
             <span>评估级 Grader</span>
-            <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量。需要场景关联 5 个子能力才会执行。">
+            <Tooltip title="评估级 Grader 用于评估 ManaSim「评估-能力分析」和「评估-可能结果」的输出质量。需要场景关联 3-5 个子能力才会执行。">
               <Tag color="purple">全局</Tag>
             </Tooltip>
           </Space>
@@ -887,7 +887,7 @@ const EvalEditor: React.FC<EvalEditorProps> = ({ eval_, visible, onClose, onSave
           </div>
         )}
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
-          ⚠️ 注意：评估级 Grader 需要场景关联 5 个子能力才会执行。对话结束后会先执行「能力分析」和「可能结果」，再对输出进行评分。
+          ⚠️ 注意：评估级 Grader 需要场景关联 3-5 个子能力才会执行。对话结束后会先执行「能力分析」和「可能结果」，再对输出进行评分。
         </Text>
       </Card>
 
