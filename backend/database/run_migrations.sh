@@ -1003,6 +1003,18 @@ else
     echo "   ⏭️ 已执行过，跳过"
 fi
 
+# 129: 优化经理意图分类器英文提示词
+echo "📝 检查 129: 经理意图分类器英文提示词..."
+# 检查是否包含 "wrapping up"（129 精简版的标志）
+has_intent_refined=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM manasim_prompts WHERE language='en' AND prompt_type='manager_intent_classifier' AND template LIKE '%wrapping up%';" 2>/dev/null || echo "0")
+has_intent_refined=${has_intent_refined:-0}
+if [ "$has_intent_refined" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/129_refine_intent_classifier_english.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
 # ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
