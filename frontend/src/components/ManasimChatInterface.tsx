@@ -1448,6 +1448,25 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                               setTmiState(event.updated_tmi_state);
                             }
                           }
+                          
+                          // 🔥 处理意图分类（Simulator 模式）
+                          const simIntentClassification = (event as any).intent_classification as IntentClassification;
+                          const simIntentReason = (event as any).intent_reason as string;
+                          if (simIntentClassification) {
+                            console.log('[Simulator] 意图分类:', simIntentClassification, simIntentReason);
+                            setLastIntentResult({ classification: simIntentClassification, reason: simIntentReason });
+                            
+                            if (simIntentClassification === 'ending') {
+                              // 🔥 Simulator 模式下对话结束
+                              setIsConversationEnded(true);
+                              message.info({
+                                content: `对话已结束：${simIntentReason}`,
+                                duration: 5
+                              });
+                              // 停止 Simulator 自动对话
+                              simulatorStopRef.current = true;
+                            }
+                          }
                           break;
                           
                         case 'error':
