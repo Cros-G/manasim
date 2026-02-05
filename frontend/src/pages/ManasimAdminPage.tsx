@@ -76,6 +76,19 @@ const ScenarioManagement: React.FC = () => {
   const [generatedSubCapabilities, setGeneratedSubCapabilities] = useState<{ id: string; name: string; weight: number }[]>([]);
   // 🆕 子能力列表（用于选择器）
   const [allSubCapabilities, setAllSubCapabilities] = useState<ManasimSubCapability[]>([]);
+  
+  // 🔥 批量智能创建状态
+  interface BatchTask {
+    id: string;
+    input: string;
+    status: 'pending' | 'processing' | 'success' | 'failed';
+    error?: string;
+    scenarioTitle?: string;
+  }
+  const [batchModalVisible, setBatchModalVisible] = useState(false);
+  const [batchTasks, setBatchTasks] = useState<BatchTask[]>([]);
+  const [batchProcessing, setBatchProcessing] = useState(false);
+  const [batchNewInput, setBatchNewInput] = useState('');
 
   // 场景详情弹窗状态
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -481,6 +494,141 @@ const ScenarioManagement: React.FC = () => {
       message.error(error.response?.data?.message || 'AI 生成失败，请重试');
     } finally {
       setAiGenerating(false);
+    }
+  };
+
+  // 🔥 批量智能创建：添加任务
+  const handleBatchAddTask = () => {
+    if (!batchNewInput.trim() || batchNewInput.trim().length < 10) {
+      message.warning('请输入至少10个字符的场景描述');
+      return;
+    }
+    const newTask: BatchTask = {
+      id: `task-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      input: batchNewInput.trim(),
+      status: 'pending'
+    };
+    setBatchTasks(prev => [...prev, newTask]);
+    setBatchNewInput('');
+  };
+
+  // 🔥 批量智能创建：删除任务
+  const handleBatchRemoveTask = (taskId: string) => {
+    setBatchTasks(prev => prev.filter(t => t.id !== taskId));
+  };
+
+  // 🔥 批量智能创建：执行单个任务
+  const executeSingleBatchTask = async (task: BatchTask): Promise<void> => {
+    // 更新状态为 processing
+    setBatchTasks(prev => prev.map(t => 
+      t.id === task.id ? { ...t, status: 'processing' as const } : t
+    ));
+
+    try {
+      // 1. 调用 AI 生成场景配置
+      const response = await manasimApi.scenarios.generate(task.input);
+      const { scenario, partner, numeric_tmi_definition, sub_capabilities } = response.data?.data || {};
+
+      if (!scenario) {
+        throw new Error('生成失败：未返回场景数据');
+      }
+
+      // 2. 直接保存到数据库
+      const createData: {
+        scenario: any;
+        partner?: any;
+        sub_capabilities?: { sub_capability_id: string; weight: number }[];
+      } = { scenario };
+
+      if (partner) {
+        createData.partner = partner;
+      }
+
+      if (numeric_tmi_definition) {
+        createData.scenario.numeric_tmi_definition = numeric_tmi_definition;
+        createData.scenario.tmi_mode = 'numeric';
+      }
+
+      if (sub_capabilities && sub_capabilities.length > 0) {
+        createData.sub_capabilities = sub_capabilities.map((sc: any) => ({
+          sub_capability_id: sc.id,
+          weight: sc.weight
+        }));
+      }
+
+      await manasimApi.scenarios.create(createData);
+
+      // 更新状态为 success
+      setBatchTasks(prev => prev.map(t => 
+        t.id === task.id ? { ...t, status: 'success' as const, scenarioTitle: scenario.task_title } : t
+      ));
+    } catch (error: any) {
+      // 更新状态为 failed
+      setBatchTasks(prev => prev.map(t => 
+        t.id === task.id ? { 
+          ...t, 
+          status: 'failed' as const, 
+          error: error.response?.data?.message || error.message || '未知错误' 
+        } : t
+      ));
+    }
+  };
+
+  // 🔥 批量智能创建：执行所有任务（并发控制）
+  const handleBatchExecute = async () => {
+    const pendingTasks = batchTasks.filter(t => t.status === 'pending');
+    if (pendingTasks.length === 0) {
+      message.warning('没有待处理的任务');
+      return;
+    }
+
+    setBatchProcessing(true);
+    const CONCURRENCY = 20; // 并发数
+
+    // 使用并发控制
+    const runWithConcurrency = async (tasks: BatchTask[], limit: number) => {
+      const executing: Promise<void>[] = [];
+      
+      for (const task of tasks) {
+        const p = executeSingleBatchTask(task);
+        executing.push(p);
+        
+        if (executing.length >= limit) {
+          await Promise.race(executing);
+          // 移除已完成的 Promise
+          const completed = executing.filter(e => {
+            // @ts-ignore
+            return e._settled;
+          });
+          // 简化处理：等待所有完成后继续
+        }
+      }
+      
+      await Promise.allSettled(executing);
+    };
+
+    // 简化版并发控制
+    const chunks: BatchTask[][] = [];
+    for (let i = 0; i < pendingTasks.length; i += CONCURRENCY) {
+      chunks.push(pendingTasks.slice(i, i + CONCURRENCY));
+    }
+
+    for (const chunk of chunks) {
+      await Promise.allSettled(chunk.map(task => executeSingleBatchTask(task)));
+    }
+
+    setBatchProcessing(false);
+    loadScenarios(); // 刷新场景列表
+    
+    // 统计结果
+    const results = batchTasks.filter(t => pendingTasks.some(p => p.id === t.id));
+    const successCount = results.filter(t => t.status === 'success').length;
+    const failCount = results.filter(t => t.status === 'failed').length;
+    
+    if (failCount === 0) {
+      message.success(`批量创建完成！成功 ${successCount} 个`);
+    } else {
+      message.warning(`批量创建完成：成功 ${successCount} 个，失败 ${failCount} 个`);
     }
   };
 
@@ -955,6 +1103,13 @@ const ScenarioManagement: React.FC = () => {
             >
               智能创建
             </Button>
+            <Button 
+              icon={<ThunderboltOutlined />} 
+              onClick={() => setBatchModalVisible(true)}
+              style={{ background: '#eb2f96', borderColor: '#eb2f96', color: 'white' }}
+            >
+              批量智能创建
+            </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateScenario}>
               手动创建
             </Button>
@@ -1263,6 +1418,173 @@ const ScenarioManagement: React.FC = () => {
               style={{ background: '#722ed1', borderColor: '#722ed1' }}
             >
               {aiGenerating ? '生成中...' : '生成场景'}
+            </Button>
+          </Space>
+        </div>
+      </Modal>
+
+      {/* 🔥 批量智能创建弹窗 */}
+      <Modal
+        title={
+          <Space>
+            <ThunderboltOutlined style={{ color: '#eb2f96' }} />
+            <span>批量智能创建场景</span>
+            <Tag color="magenta">{batchTasks.length} 个任务</Tag>
+          </Space>
+        }
+        open={batchModalVisible}
+        onCancel={() => {
+          if (!batchProcessing) {
+            setBatchModalVisible(false);
+          }
+        }}
+        footer={null}
+        width={900}
+        maskClosable={!batchProcessing}
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Text type="secondary">
+            添加多个场景描述，一键批量生成并直接入库。最多同时处理 20 个任务。
+          </Text>
+        </div>
+
+        {/* 添加新任务 */}
+        <div style={{ marginBottom: 16 }}>
+          <TextArea
+            value={batchNewInput}
+            onChange={(e) => setBatchNewInput(e.target.value)}
+            placeholder="输入场景描述（至少10个字符），然后点击「添加到队列」"
+            rows={4}
+            disabled={batchProcessing}
+          />
+          <div style={{ marginTop: 8, textAlign: 'right' }}>
+            <Button 
+              type="dashed" 
+              icon={<PlusOutlined />}
+              onClick={handleBatchAddTask}
+              disabled={batchProcessing || batchNewInput.trim().length < 10}
+            >
+              添加到队列
+            </Button>
+          </div>
+        </div>
+
+        {/* 任务列表 */}
+        {batchTasks.length > 0 && (
+          <div style={{ 
+            maxHeight: 300, 
+            overflowY: 'auto', 
+            border: '1px solid #f0f0f0', 
+            borderRadius: 8,
+            marginBottom: 16 
+          }}>
+            {batchTasks.map((task, index) => (
+              <div 
+                key={task.id}
+                style={{ 
+                  padding: '12px 16px',
+                  borderBottom: index < batchTasks.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  background: task.status === 'success' ? '#f6ffed' : 
+                              task.status === 'failed' ? '#fff2f0' : 
+                              task.status === 'processing' ? '#e6f7ff' : 'white'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div style={{ flex: 1, marginRight: 16 }}>
+                    <div style={{ marginBottom: 4 }}>
+                      <Tag color={
+                        task.status === 'pending' ? 'default' :
+                        task.status === 'processing' ? 'processing' :
+                        task.status === 'success' ? 'success' : 'error'
+                      }>
+                        {task.status === 'pending' ? '待处理' :
+                         task.status === 'processing' ? '处理中...' :
+                         task.status === 'success' ? '成功' : '失败'}
+                      </Tag>
+                      {task.scenarioTitle && (
+                        <Text strong style={{ marginLeft: 8, color: '#52c41a' }}>
+                          {task.scenarioTitle}
+                        </Text>
+                      )}
+                    </div>
+                    <Text 
+                      type="secondary" 
+                      style={{ 
+                        fontSize: 12, 
+                        display: 'block',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        maxWidth: 600
+                      }}
+                    >
+                      {task.input}
+                    </Text>
+                    {task.error && (
+                      <Text type="danger" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                        错误：{task.error}
+                      </Text>
+                    )}
+                  </div>
+                  {task.status === 'pending' && !batchProcessing && (
+                    <Button 
+                      type="text" 
+                      danger 
+                      size="small"
+                      onClick={() => handleBatchRemoveTask(task.id)}
+                    >
+                      删除
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 底部操作 */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            {batchProcessing && (
+              <Text type="secondary">
+                处理中... {batchTasks.filter(t => t.status === 'success' || t.status === 'failed').length} / {batchTasks.filter(t => t.status !== 'pending' || batchProcessing).length}
+              </Text>
+            )}
+            {!batchProcessing && batchTasks.some(t => t.status === 'success' || t.status === 'failed') && (
+              <Space>
+                <Text type="success">
+                  成功: {batchTasks.filter(t => t.status === 'success').length}
+                </Text>
+                {batchTasks.filter(t => t.status === 'failed').length > 0 && (
+                  <Text type="danger">
+                    失败: {batchTasks.filter(t => t.status === 'failed').length}
+                  </Text>
+                )}
+              </Space>
+            )}
+          </div>
+          <Space>
+            <Button 
+              onClick={() => {
+                setBatchTasks([]);
+                setBatchNewInput('');
+              }}
+              disabled={batchProcessing}
+            >
+              清空队列
+            </Button>
+            <Button onClick={() => setBatchModalVisible(false)} disabled={batchProcessing}>
+              关闭
+            </Button>
+            <Button 
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              onClick={handleBatchExecute}
+              loading={batchProcessing}
+              disabled={batchTasks.filter(t => t.status === 'pending').length === 0}
+              style={{ background: '#eb2f96', borderColor: '#eb2f96' }}
+            >
+              {batchProcessing ? '批量处理中...' : `开始批量创建 (${batchTasks.filter(t => t.status === 'pending').length})`}
             </Button>
           </Space>
         </div>
