@@ -188,7 +188,7 @@ export class PsychologicalStateManager {
    * 更新心理状态 - 增量更新逻辑
    * AI返回的是需要更新的字段，应该合并到现有状态中，而不是替换
    */
-  updatePsychologicalState(currentState: PsychologicalState, update: PsychologicalStateUpdate): PsychologicalState {
+  updatePsychologicalState(currentState: PsychologicalState, update: PsychologicalStateUpdate, turnNumber?: number): PsychologicalState {
     console.log('=== 增量更新心理状态 ===');
     console.log('当前完整状态:', JSON.stringify(currentState, null, 2));
     console.log('AI返回的更新字段:', JSON.stringify(update, null, 2));
@@ -284,7 +284,7 @@ export class PsychologicalStateManager {
     // 处理嵌套的customerState结构
     if (update.customerState) {
       console.log('处理嵌套的customerState更新');
-      newState.customerState = this.deepMergeCustomerState(newState.customerState, update.customerState);
+      newState.customerState = this.deepMergeCustomerState(newState.customerState, update.customerState, turnNumber);
     }
     
     // 处理平铺的字段结构（AI直接返回trust, concernPoints等）
@@ -297,7 +297,8 @@ export class PsychologicalStateManager {
       console.log('增量更新concernPoints:', update.concernPoints.length, '个更新');
       newState.customerState.concernPoints = this.updateConcernPointsArray(
         newState.customerState.concernPoints, 
-        update.concernPoints
+        update.concernPoints,
+        turnNumber
       );
     }
     
@@ -305,7 +306,8 @@ export class PsychologicalStateManager {
       console.log('增量更新keyObjections:', update.keyObjections.length, '个更新');
       newState.customerState.keyObjections = this.updateKeyObjectionsArray(
         newState.customerState.keyObjections, 
-        update.keyObjections
+        update.keyObjections,
+        turnNumber
       );
     }
     
@@ -353,7 +355,7 @@ export class PsychologicalStateManager {
   /**
    * 深度合并客户状态（支持 classic 和 h 两种版本）
    */
-  private deepMergeCustomerState(current: CustomerState, update: Partial<CustomerState>): CustomerState {
+  private deepMergeCustomerState(current: CustomerState, update: Partial<CustomerState>, turnNumber?: number): CustomerState {
     const merged = { ...current } as any;
     const updateAny = update as any;
     
@@ -363,11 +365,11 @@ export class PsychologicalStateManager {
     }
     
     if (update.concernPoints) {
-      merged.concernPoints = this.updateConcernPointsArray(merged.concernPoints || [], update.concernPoints);
+      merged.concernPoints = this.updateConcernPointsArray(merged.concernPoints || [], update.concernPoints, turnNumber);
     }
     
     if (update.keyObjections) {
-      merged.keyObjections = this.updateKeyObjectionsArray(merged.keyObjections || [], update.keyObjections);
+      merged.keyObjections = this.updateKeyObjectionsArray(merged.keyObjections || [], update.keyObjections, turnNumber);
     }
     
     if (update.commitment) {
@@ -392,26 +394,30 @@ export class PsychologicalStateManager {
 
   /**
    * 增量更新关注点数组 - 按ID匹配更新
-   * 注意：只更新非 undefined 的字段，保留原有数据
+   * progressSummary 采用 append 模式：带轮次编号追加，保留完整进展历史
    */
-  private updateConcernPointsArray(current: ConcernPoint[], updates: ConcernPoint[]): ConcernPoint[] {
+  private updateConcernPointsArray(current: ConcernPoint[], updates: ConcernPoint[], turnNumber?: number): ConcernPoint[] {
     const result = [...current];
     
     for (const update of updates) {
       const existingIndex = result.findIndex(cp => cp.id === update.id);
       if (existingIndex >= 0 && result[existingIndex]) {
-        // 增量更新现有关注点（只更新非 undefined 的字段）
         const existing = result[existingIndex]!;
         result[existingIndex] = {
-          id: existing.id,  // ID 不变
+          id: existing.id,
           concern: update.concern !== undefined ? update.concern : existing.concern,
           interestPoint: update.interestPoint !== undefined ? update.interestPoint : existing.interestPoint,
           status: update.status !== undefined ? update.status : existing.status,
-          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+          progressSummary: update.progressSummary !== undefined
+            ? this.appendProgressSummary(existing.progressSummary || '', update.progressSummary, turnNumber)
+            : existing.progressSummary
         };
         console.log(`更新关注点 ${update.id}:`, result[existingIndex]);
       } else if (existingIndex < 0) {
-        // 添加新关注点
+        // 新关注点：如果有 turnNumber，给首条 progressSummary 也加上轮次前缀
+        if (update.progressSummary && turnNumber) {
+          update.progressSummary = `[Turn ${turnNumber}] ${update.progressSummary}`;
+        }
         result.push(update);
         console.log(`添加新关注点 ${update.id}:`, update);
       }
@@ -422,27 +428,30 @@ export class PsychologicalStateManager {
 
   /**
    * 增量更新异议数组 - 按ID匹配更新
-   * 注意：只更新非 undefined 的字段，保留原有数据
+   * progressSummary 采用 append 模式：带轮次编号追加，保留完整进展历史
    */
-  private updateKeyObjectionsArray(current: KeyObjection[], updates: KeyObjection[]): KeyObjection[] {
+  private updateKeyObjectionsArray(current: KeyObjection[], updates: KeyObjection[], turnNumber?: number): KeyObjection[] {
     const result = [...current];
     
     for (const update of updates) {
       const existingIndex = result.findIndex(ko => ko.id === update.id);
       if (existingIndex >= 0 && result[existingIndex]) {
-        // 增量更新现有异议（只更新非 undefined 的字段）
         const existing = result[existingIndex]!;
         result[existingIndex] = {
-          id: existing.id,  // ID 不变
+          id: existing.id,
           objection: update.objection !== undefined ? update.objection : existing.objection,
           solutionPath: update.solutionPath !== undefined ? update.solutionPath : existing.solutionPath,
           linkedTo: update.linkedTo !== undefined ? update.linkedTo : existing.linkedTo,
           status: update.status !== undefined ? update.status : existing.status,
-          progressSummary: update.progressSummary !== undefined ? update.progressSummary : existing.progressSummary
+          progressSummary: update.progressSummary !== undefined
+            ? this.appendProgressSummary(existing.progressSummary || '', update.progressSummary, turnNumber)
+            : existing.progressSummary
         };
         console.log(`更新异议 ${update.id}:`, result[existingIndex]);
       } else if (existingIndex < 0) {
-        // 添加新异议
+        if (update.progressSummary && turnNumber) {
+          update.progressSummary = `[Turn ${turnNumber}] ${update.progressSummary}`;
+        }
         result.push(update);
         console.log(`添加新异议 ${update.id}:`, update);
       }
@@ -611,6 +620,27 @@ export class PsychologicalStateManager {
   }
 
   /**
+   * 追加 progressSummary（append 模式）
+   * 格式：[Turn N] 新进展内容
+   * 多条之间用换行分隔
+   */
+  private appendProgressSummary(existing: string, newSummary: string, turnNumber?: number): string {
+    if (!newSummary || newSummary.trim() === '') {
+      return existing;
+    }
+
+    const entry = turnNumber
+      ? `[Turn ${turnNumber}] ${newSummary.trim()}`
+      : newSummary.trim();
+
+    if (!existing || existing.trim() === '') {
+      return entry;
+    }
+
+    return `${existing}\n${entry}`;
+  }
+
+  /**
    * 追加回应情况总结（向后兼容）
    */
   private appendSummary(existing: string, newSummary: string): string {
@@ -623,6 +653,47 @@ export class PsychologicalStateManager {
     }
 
     return existing + '---\n' + newSummary;
+  }
+
+  // ========== Multi-F 信息提取 & 发散记录 累积管理 ==========
+
+  /**
+   * 将本轮信息提取结果 append 到 PsychologicalState 中
+   * @param state 当前状态（会被直接修改）
+   * @param turnNumber 当前轮次
+   * @param newItems 本轮提取的信息项（可能为空数组）
+   */
+  appendExtractedInfo(
+    state: PsychologicalState,
+    turnNumber: number,
+    newItems: Array<{ category: string; content: string; source: string }>
+  ): void {
+    if (!newItems || newItems.length === 0) return;
+
+    const stateAny = state as any;
+    if (!Array.isArray(stateAny.extractedInfoHistory)) {
+      stateAny.extractedInfoHistory = [];
+    }
+    stateAny.extractedInfoHistory.push({ turn: turnNumber, items: newItems });
+    console.log(`[PsychState] 追加 ${newItems.length} 条提取信息 (Turn ${turnNumber})`);
+  }
+
+  /**
+   * 将本轮发散事件 append 到 PsychologicalState 中
+   * 只在 hasDivergence === true 时调用，原话由调用方提供
+   * @param state 当前状态（会被直接修改）
+   * @param entry 已拼接好的发散记录
+   */
+  appendDivergenceLog(
+    state: PsychologicalState,
+    entry: { turn: number; userText: string; assistantText: string; direction: string; degree: string }
+  ): void {
+    const stateAny = state as any;
+    if (!Array.isArray(stateAny.divergenceLog)) {
+      stateAny.divergenceLog = [];
+    }
+    stateAny.divergenceLog.push(entry);
+    console.log(`[PsychState] 追加发散记录 (Turn ${entry.turn}, degree: ${entry.degree})`);
   }
 }
 

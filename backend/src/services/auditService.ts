@@ -2,6 +2,13 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../models/database';
 import { AIAuditLog, AIAuditLogRow } from '../types';
 
+const LIST_COLUMNS = `
+  id, conversation_id, model_used, call_type, prompt_id, prompt_name,
+  is_parsing_successful, retry_count,
+  prompt_tokens, completion_tokens, total_tokens, response_time_ms,
+  user_input, created_at
+`;
+
 class AuditService {
   /**
    * 记录AI交互审计日志
@@ -75,14 +82,36 @@ class AuditService {
   }
 
   /**
-   * 获取所有审计日志
+   * 获取审计日志列表（轻量字段 + 服务端分页）
    */
-  async getAllAuditLogs(): Promise<AIAuditLog[]> {
+  async getAllAuditLogs(options: {
+    page?: number;
+    pageSize?: number;
+    callType?: string;
+  } = {}): Promise<{ data: AIAuditLog[]; total: number; page: number; pageSize: number }> {
+    const page = Math.max(1, options.page || 1);
+    const pageSize = Math.min(100, Math.max(1, options.pageSize || 20));
+    const offset = (page - 1) * pageSize;
+
+    let whereClause = '';
+    const params: any[] = [];
+    if (options.callType) {
+      whereClause = 'WHERE call_type = ?';
+      params.push(options.callType);
+    }
+
+    const countRow = await db.get<{ cnt: number }>(
+      `SELECT COUNT(*) as cnt FROM ai_audit_logs ${whereClause}`,
+      params
+    );
+    const total = countRow?.cnt || 0;
+
     const rows = await db.all<AIAuditLogRow>(
-      `SELECT * FROM ai_audit_logs ORDER BY created_at DESC LIMIT 100`
+      `SELECT ${LIST_COLUMNS} FROM ai_audit_logs ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset]
     );
 
-    return rows.map(this.mapRowToAuditLog);
+    return { data: rows.map(this.mapRowToAuditLog), total, page, pageSize };
   }
 
   /**
@@ -98,14 +127,38 @@ class AuditService {
   }
 
   /**
-   * 获取解析失败的审计日志
+   * 获取解析失败的审计日志（轻量 + 分页）
    */
-  async getFailedParsingLogs(): Promise<AIAuditLog[]> {
+  async getFailedParsingLogs(options: {
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<{ data: AIAuditLog[]; total: number; page: number; pageSize: number }> {
+    const page = Math.max(1, options.page || 1);
+    const pageSize = Math.min(100, Math.max(1, options.pageSize || 20));
+    const offset = (page - 1) * pageSize;
+
+    const countRow = await db.get<{ cnt: number }>(
+      `SELECT COUNT(*) as cnt FROM ai_audit_logs WHERE is_parsing_successful = 0`
+    );
+    const total = countRow?.cnt || 0;
+
     const rows = await db.all<AIAuditLogRow>(
-      `SELECT * FROM ai_audit_logs WHERE is_parsing_successful = 0 ORDER BY created_at DESC LIMIT 50`
+      `SELECT ${LIST_COLUMNS} FROM ai_audit_logs WHERE is_parsing_successful = 0 ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      [pageSize, offset]
     );
 
-    return rows.map(this.mapRowToAuditLog);
+    return { data: rows.map(this.mapRowToAuditLog), total, page, pageSize };
+  }
+
+  /**
+   * 按 ID 获取单条审计日志完整详情
+   */
+  async getAuditLogById(id: string): Promise<AIAuditLog | null> {
+    const row = await db.get<AIAuditLogRow>(
+      `SELECT * FROM ai_audit_logs WHERE id = ?`,
+      [id]
+    );
+    return row ? this.mapRowToAuditLog(row) : null;
   }
 
   /**

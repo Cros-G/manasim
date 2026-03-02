@@ -92,6 +92,13 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
   const [numericTmiState, setNumericTmiState] = useState<NumericTMIState | null>(null);
   const [numericTmiReasons, setNumericTmiReasons] = useState<{ trust: string; mindset: string; interest: string } | null>(null);  // 🔥 数值式 TMI 的 reason
   const [numericHistoryInfo, setNumericHistoryInfo] = useState<string[]>([]);  // 🔥 数值式 TMI 的 history_info
+  // Nudger 每轮检测历史
+  const [nudgerHistory, setNudgerHistory] = useState<Array<{
+    round: number;
+    has_issue: boolean;
+    reminder: string;
+    reasoning: string;
+  }>>([]);
   
   // V3 信息提取器状态
   const [infoExtractorResult, setInfoExtractorResult] = useState<InfoExtractorOutput | null>(null);
@@ -624,6 +631,27 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                   console.log('📋 [ManaSim] 初始化数值式 TMI:', numDef);
                 }
               }
+              // 🔥 恢复 nudger 历史（从所有 assistant 消息的 facilitator_output 中提取）
+              const restoredNudgerHistory: Array<{
+                round: number; has_issue: boolean; reminder: string; reasoning: string;
+              }> = [];
+              let nudgerRound = 0;
+              for (const msg of data.messages) {
+                if (msg.role === 'assistant' && (msg as any).facilitator_output?.nudger) {
+                  nudgerRound++;
+                  const n = (msg as any).facilitator_output.nudger;
+                  restoredNudgerHistory.push({
+                    round: nudgerRound,
+                    has_issue: Boolean(n.has_issue),
+                    reminder: n.reminder || '',
+                    reasoning: n.reasoning || ''
+                  });
+                }
+              }
+              if (restoredNudgerHistory.length > 0) {
+                setNudgerHistory(restoredNudgerHistory);
+                console.log('📋 [ManaSim] 恢复 Nudger 历史:', restoredNudgerHistory.length, '轮');
+              }
             } else {
               // 语义式 TMI 模式处理（原有逻辑）
               // 🔥 修复：优先从 conversation.cognitive_state 恢复（和后端逻辑一致）
@@ -907,6 +935,16 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 setInfoExtractorResult({ new_info: event.new_info, reasoning: '' });
               }
               setInfoExtractorPending(false);
+              // 🔥 Nudger 历史：追加本轮结果
+              const nudgerOutput = event.facilitator_output?.nudger;
+              if (nudgerOutput) {
+                setNudgerHistory(prev => [...prev, {
+                  round: prev.length + 1,
+                  has_issue: nudgerOutput.has_issue,
+                  reminder: nudgerOutput.reminder || '',
+                  reasoning: nudgerOutput.reasoning || ''
+                }]);
+              }
             } else if (event.type === 'text') {
               // TTS 模式：'text' 是用于显示的文本 token
               streamContent += event.content || '';
@@ -1425,6 +1463,18 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                                   history_info: merged
                                 };
                               });
+                            }
+                          }
+                          // 🔥 Nudger 历史：追加本轮结果（Simulator 模式）
+                          {
+                            const nudgerOutput = event.facilitator_output?.nudger;
+                            if (nudgerOutput) {
+                              setNudgerHistory(prev => [...prev, {
+                                round: prev.length + 1,
+                                has_issue: nudgerOutput.has_issue,
+                                reminder: nudgerOutput.reminder || '',
+                                reasoning: nudgerOutput.reasoning || ''
+                              }]);
                             }
                           }
                           break;
@@ -2057,6 +2107,77 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
     );
   };
 
+  // 渲染 Nudger 监控面板（每轮检测结果）
+  const renderNudgerPanel = () => {
+    // 仅在数值式 TMI 模式下显示
+    if (scenarioTmiMode !== 'numeric') return null;
+
+    const issueCount = nudgerHistory.filter(n => n.has_issue).length;
+
+    return (
+      <Collapse ghost style={{ marginTop: 8 }} defaultActiveKey={nudgerHistory.length > 0 ? ['nudger-history'] : []}>
+        <Panel
+          header={
+            <Space>
+              <BulbOutlined />
+              <span>Nudger 监控</span>
+              {nudgerHistory.length > 0 && <Tag color="blue">{nudgerHistory.length} 轮</Tag>}
+              {issueCount > 0 && <Tag color="orange">{issueCount} 次提醒</Tag>}
+            </Space>
+          }
+          key="nudger-history"
+        >
+          {nudgerHistory.length === 0 ? (
+            <Text type="secondary" style={{ fontSize: 12 }}>发送消息后将显示 Nudger 检测结果</Text>
+          ) : (
+            <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+              {nudgerHistory.map((item, index) => (
+                <Card
+                  key={index}
+                  size="small"
+                  style={{
+                    marginBottom: 8,
+                    borderLeft: item.has_issue ? '3px solid #fa8c16' : '3px solid #52c41a'
+                  }}
+                  bodyStyle={{ padding: '8px 12px' }}
+                >
+                  <div style={{ marginBottom: 4 }}>
+                    <Tag color="blue">第 {item.round} 轮</Tag>
+                    {item.has_issue ? (
+                      <Tag color="orange">检测到问题</Tag>
+                    ) : (
+                      <Tag color="green">正常</Tag>
+                    )}
+                  </div>
+                  {item.has_issue && item.reminder && (
+                    <div style={{
+                      marginTop: 4,
+                      padding: '4px 8px',
+                      backgroundColor: '#fff7e6',
+                      borderRadius: 4,
+                      fontSize: 12
+                    }}>
+                      <Text style={{ color: '#d46b08' }}>{item.reminder}</Text>
+                    </div>
+                  )}
+                  {item.reasoning && (
+                    <Tooltip title={item.reasoning}>
+                      <Text type="secondary" style={{ fontSize: 11, cursor: 'pointer' }}>
+                        {item.reasoning.length > 60
+                          ? item.reasoning.slice(0, 60) + '...'
+                          : item.reasoning}
+                      </Text>
+                    </Tooltip>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </Collapse>
+    );
+  };
+
   // 渲染 KB 命中历史面板
   const renderKBHistoryPanel = () => {
     // 提取所有有 facilitator_output 的消息对（用户发言 + AI 响应）
@@ -2538,6 +2659,7 @@ const ManasimChatInterface: React.FC<ManasimChatInterfaceProps> = ({
                 )
               )}
               {renderV3InfoExtractorPanel()}
+              {renderNudgerPanel()}
             </>
           ) : tmiMode === 'v2' ? (
             <>

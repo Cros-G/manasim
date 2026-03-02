@@ -38,7 +38,9 @@ import {
   // 数值式 TMI 类型
   NumericTMIState,
   NumericTMIDefinition,
-  NumericTMIBehaviorDriverOutput
+  NumericTMIBehaviorDriverOutput,
+  // Nudger 类型
+  NudgerOutput
 } from '../types/manasim';
 
 class ManasimFacilitatorService {
@@ -1375,6 +1377,127 @@ class ManasimFacilitatorService {
         new_tmi_state: currentState,
         reasoning: '解析失败'
       };
+    }
+  }
+
+  // ============================================================================
+  // Nudger：检测 AI 下属回复方向是否偏离
+  // ============================================================================
+
+  /**
+   * 运行 Nudger
+   * 
+   * 基于场景和当前对话，检测 AI 下属接下来的回复是否可能偏离合理方向。
+   * 如果检测到问题，返回一段提醒文本供 Manager 参考。
+   * 
+   * 设计为不阻塞主流程：出错时返回空提醒，不影响对话继续。
+   */
+  async runNudger(
+    dialogHistory: string,
+    learnerLastMessage: string,
+    currentState: NumericTMIState,
+    numericTmiDefinition: NumericTMIDefinition,
+    model: string,
+    conversationId?: string,
+    partner?: ManasimPartner | null,
+    scenario?: ManasimScenario | null,
+    promptLanguage?: 'zh' | 'en'
+  ): Promise<{ output: NudgerOutput; durationMs: number }> {
+    const startTime = Date.now();
+
+    try {
+      const prompt = await manasimPromptService.getPromptByType('nudger', promptLanguage);
+
+      const allVariables: Record<string, string> = {
+        dialog_history: dialogHistory,
+        learner_last_message: learnerLastMessage,
+        // TMI 当前分数
+        trust_score: String(currentState.trust),
+        mindset_score: String(currentState.mindset),
+        interest_score: String(currentState.interest),
+        // TMI 定义
+        trust_definition: numericTmiDefinition.trust.definition || '',
+        trust_increase_direction: numericTmiDefinition.trust.increase_direction || '',
+        trust_decrease_direction: numericTmiDefinition.trust.decrease_direction || '',
+        mindset_definition: numericTmiDefinition.mindset.definition || '',
+        mindset_increase_direction: numericTmiDefinition.mindset.increase_direction || '',
+        mindset_decrease_direction: numericTmiDefinition.mindset.decrease_direction || '',
+        interest_definition: numericTmiDefinition.interest.definition || '',
+        interest_increase_direction: numericTmiDefinition.interest.increase_direction || '',
+        interest_decrease_direction: numericTmiDefinition.interest.decrease_direction || '',
+        // 场景信息
+        task_title: scenario?.task_title || '',
+        scenario_background: scenario?.background || '',
+        background: scenario?.background || '',
+        background_thirdperson: scenario?.background_thirdperson || '',
+        learner_goal: scenario?.learner_goal || '',
+        ai_partner_intro: scenario?.ai_partner_intro || '',
+        // 角色信息
+        name: partner?.name || '',
+        position: partner?.position || '',
+        bio: partner?.bio || '',
+        hidden_info: partner?.hidden_info || '',
+      };
+
+      const renderedPrompt = manasimPromptService.renderPrompt(prompt.template, allVariables);
+      const { content, completion, request } = await this.callAIWithCompletion(model, renderedPrompt, learnerLastMessage);
+      const output = this.parseNudgerResponse(content);
+      const durationMs = Date.now() - startTime;
+      const isParsingSuccessful = output.reasoning !== '解析失败';
+
+      // 记录审计日志
+      await auditService.logAIInteraction({
+        conversationId,
+        systemPrompt: renderedPrompt,
+        userInput: learnerLastMessage,
+        aiRawOutput: content,
+        aiParsedOutput: JSON.stringify(output),
+        modelUsed: model,
+        isParsingSuccessful,
+        parsingError: isParsingSuccessful ? undefined : 'Nudger JSON 解析失败',
+        promptTokens: completion.usage?.prompt_tokens || 0,
+        completionTokens: completion.usage?.completion_tokens || 0,
+        totalTokens: completion.usage?.total_tokens || 0,
+        responseTimeMs: durationMs,
+        callType: 'manasim_nudger',
+        promptId: prompt.id,
+        promptName: prompt.name,
+        apiRequestFull: request,
+        apiResponseFull: completion
+      });
+
+      console.log(`[Nudger] 完成, 耗时: ${durationMs}ms, 检测到问题: ${output.has_issue}`);
+      return { output, durationMs };
+    } catch (error) {
+      console.error('[Nudger] 调用失败:', error);
+      // 不阻塞主流程，返回空提醒
+      return {
+        output: { has_issue: false, reminder: '', reasoning: '调用失败' },
+        durationMs: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * 解析 Nudger 响应
+   * 
+   * 期望 JSON 格式:
+   * { "has_issue": true/false, "reminder": "提醒内容", "reasoning": "分析过程" }
+   * 
+   * 解析失败时返回无问题（不阻塞主流程）。
+   */
+  parseNudgerResponse(rawResponse: string): NudgerOutput {
+    try {
+      const jsonStr = this.extractJsonFromResponse(rawResponse);
+      const parsed = JSON.parse(jsonStr);
+      return {
+        has_issue: Boolean(parsed.has_issue),
+        reminder: parsed.reminder || '',
+        reasoning: parsed.reasoning || ''
+      };
+    } catch {
+      console.warn('[Nudger] JSON 解析失败，返回空提醒');
+      return { has_issue: false, reminder: '', reasoning: '解析失败' };
     }
   }
 }

@@ -142,7 +142,7 @@ const PromptManagement: React.FC = () => {
   const [maPromptModalVisible, setMaPromptModalVisible] = useState(false);
   const [behaviorPrincipleModalVisible, setBehaviorPrincipleModalVisible] = useState(false);
   const [createMaVersionModalVisible, setCreateMaVersionModalVisible] = useState(false);
-  const [createVersionType, setCreateVersionType] = useState<'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state'>('facilitator');
+  const [createVersionType, setCreateVersionType] = useState<'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state' | 'facilitator_info_extractor' | 'facilitator_divergence'>('facilitator');
   const [maPromptForm] = Form.useForm();
   const [behaviorPrincipleForm] = Form.useForm();
   const [createVersionForm] = Form.useForm();
@@ -444,7 +444,8 @@ const PromptManagement: React.FC = () => {
     setEditingMaPrompt(prompt);
     maPromptForm.setFieldsValue({
       name: prompt.name,
-      template: prompt.template
+      template: prompt.template,
+      userMessage: prompt.userMessage || ''
     });
     setMaPromptModalVisible(true);
   };
@@ -457,7 +458,8 @@ const PromptManagement: React.FC = () => {
       setMaLoading(true);
       await maApi.prompts.update(editingMaPrompt.id, {
         name: values.name,
-        template: values.template
+        template: values.template,
+        userMessage: values.userMessage || null
       });
       message.success('MA 提示词更新成功');
       setMaPromptModalVisible(false);
@@ -502,7 +504,7 @@ const PromptManagement: React.FC = () => {
   };
 
   // 打开创建新版本模态框
-  const handleOpenCreateVersion = (promptType: 'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state') => {
+  const handleOpenCreateVersion = (promptType: 'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state' | 'facilitator_info_extractor' | 'facilitator_divergence') => {
     setCreateVersionType(promptType);
     createVersionForm.resetFields();
     setCreateMaVersionModalVisible(true);
@@ -514,7 +516,8 @@ const PromptManagement: React.FC = () => {
       setMaLoading(true);
       await maApi.prompts.createVersion(createVersionType, {
         name: values.name,
-        template: values.template
+        template: values.template,
+        userMessage: values.userMessage || null
       });
       message.success('创建新版本成功');
       setCreateMaVersionModalVisible(false);
@@ -630,7 +633,9 @@ const PromptManagement: React.FC = () => {
       'customer': 'Customer (客户)',
       'facilitator_trust': 'Multi-F: Trust (信任度判定)',
       'facilitator_stage': 'Multi-F: Stage (环节判定)',
-      'facilitator_state': 'Multi-F: State (状态更新)'
+      'facilitator_state': 'Multi-F: State (状态更新)',
+      'facilitator_info_extractor': 'Multi-F: Info Extractor (信息提取)',
+      'facilitator_divergence': 'Multi-F: Divergence (发散判定)'
     };
     
     // 根据 variant 确定环节类型顺序
@@ -676,7 +681,7 @@ const PromptManagement: React.FC = () => {
     </thead>
     <tbody>`;
 
-    const promptTypes = ['facilitator', 'customer', 'facilitator_trust', 'facilitator_stage', 'facilitator_state'];
+    const promptTypes = ['facilitator', 'customer', 'facilitator_trust', 'facilitator_stage', 'facilitator_state', 'facilitator_info_extractor', 'facilitator_divergence'];
     for (const promptType of promptTypes) {
       const zhPrompt = zhPrompts.find(p => p.promptType === promptType);
       const enPrompt = enPrompts.find(p => p.promptType === promptType);
@@ -1342,6 +1347,168 @@ const PromptManagement: React.FC = () => {
                     />
                   </Card>
 
+                  {/* Multi-F: Info Extractor */}
+                  <Card
+                    title={
+                      <Space>
+                        <Tag color="lime">Multi-F: Info Extractor</Tag>
+                        <span>信息提取器</span>
+                      </Space>
+                    }
+                    extra={
+                      <Button 
+                        type="primary" 
+                        size="small" 
+                        icon={<PlusOutlined />}
+                        onClick={() => handleOpenCreateVersion('facilitator_info_extractor')}
+                      >
+                        新建版本
+                      </Button>
+                    }
+                    style={{ marginBottom: 16 }}
+                  >
+                    <Table
+                      size="small"
+                      dataSource={maPrompts.filter(p => p.promptType === 'facilitator_info_extractor' && p.variant === activeVariant && p.language === activeLanguage)}
+                      rowKey="id"
+                      pagination={false}
+                      columns={[
+                        {
+                          title: '版本',
+                          dataIndex: 'version',
+                          width: 80,
+                          render: (v: number) => <Tag>v{v}</Tag>
+                        },
+                        {
+                          title: '名称',
+                          dataIndex: 'name',
+                          ellipsis: true
+                        },
+                        {
+                          title: '状态',
+                          dataIndex: 'isActive',
+                          width: 80,
+                          render: (active: boolean) => 
+                            active ? <Tag color="green">激活</Tag> : <Tag>未激活</Tag>
+                        },
+                        {
+                          title: '更新时间',
+                          dataIndex: 'updatedAt',
+                          width: 160,
+                          render: (date: Date) => new Date(date).toLocaleString()
+                        },
+                        {
+                          title: '操作',
+                          width: 200,
+                          render: (_: any, record: MAPrompt) => (
+                            <Space size="small">
+                              <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
+                                编辑
+                              </Button>
+                              {!record.isActive && (
+                                <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
+                                  激活
+                                </Button>
+                              )}
+                              <Button size="small" onClick={() => handleDuplicateMaVersion(record.id)}>
+                                复制
+                              </Button>
+                              {!record.isActive && (
+                                <Popconfirm
+                                  title="确定删除此版本？"
+                                  onConfirm={() => handleDeleteMaVersion(record.id)}
+                                >
+                                  <Button size="small" danger icon={<DeleteOutlined />} />
+                                </Popconfirm>
+                              )}
+                            </Space>
+                          )
+                        }
+                      ]}
+                    />
+                  </Card>
+
+                  {/* Multi-F: Divergence Detector */}
+                  <Card
+                    title={
+                      <Space>
+                        <Tag color="magenta">Multi-F: Divergence</Tag>
+                        <span>发散判定器</span>
+                      </Space>
+                    }
+                    extra={
+                      <Button 
+                        type="primary" 
+                        size="small" 
+                        icon={<PlusOutlined />}
+                        onClick={() => handleOpenCreateVersion('facilitator_divergence')}
+                      >
+                        新建版本
+                      </Button>
+                    }
+                    style={{ marginBottom: 16 }}
+                  >
+                    <Table
+                      size="small"
+                      dataSource={maPrompts.filter(p => p.promptType === 'facilitator_divergence' && p.variant === activeVariant && p.language === activeLanguage)}
+                      rowKey="id"
+                      pagination={false}
+                      columns={[
+                        {
+                          title: '版本',
+                          dataIndex: 'version',
+                          width: 80,
+                          render: (v: number) => <Tag>v{v}</Tag>
+                        },
+                        {
+                          title: '名称',
+                          dataIndex: 'name',
+                          ellipsis: true
+                        },
+                        {
+                          title: '状态',
+                          dataIndex: 'isActive',
+                          width: 80,
+                          render: (active: boolean) => 
+                            active ? <Tag color="green">激活</Tag> : <Tag>未激活</Tag>
+                        },
+                        {
+                          title: '更新时间',
+                          dataIndex: 'updatedAt',
+                          width: 160,
+                          render: (date: Date) => new Date(date).toLocaleString()
+                        },
+                        {
+                          title: '操作',
+                          width: 200,
+                          render: (_: any, record: MAPrompt) => (
+                            <Space size="small">
+                              <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
+                                编辑
+                              </Button>
+                              {!record.isActive && (
+                                <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
+                                  激活
+                                </Button>
+                              )}
+                              <Button size="small" onClick={() => handleDuplicateMaVersion(record.id)}>
+                                复制
+                              </Button>
+                              {!record.isActive && (
+                                <Popconfirm
+                                  title="确定删除此版本？"
+                                  onConfirm={() => handleDeleteMaVersion(record.id)}
+                                >
+                                  <Button size="small" danger icon={<DeleteOutlined />} />
+                                </Popconfirm>
+                              )}
+                            </Space>
+                          )
+                        }
+                      ]}
+                    />
+                  </Card>
+
                   {/* 行为准则 */}
                   <Card title="📋 环节类型行为准则">
                     {maBehaviorPrinciples.filter(p => p.variant === activeVariant && p.language === activeLanguage).length === 0 ? (
@@ -1614,17 +1781,21 @@ const PromptManagement: React.FC = () => {
         title={
           <Space>
             <Tag color={
-              editingMaPrompt?.promptType === 'facilitator' ? 'blue' : 
+              editingMaPrompt?.promptType === 'facilitator' ? 'blue' :
               editingMaPrompt?.promptType === 'customer' ? 'green' :
               editingMaPrompt?.promptType === 'facilitator_trust' ? 'purple' :
               editingMaPrompt?.promptType === 'facilitator_stage' ? 'orange' :
-              editingMaPrompt?.promptType === 'facilitator_state' ? 'cyan' : 'default'
+              editingMaPrompt?.promptType === 'facilitator_state' ? 'cyan' :
+              editingMaPrompt?.promptType === 'facilitator_info_extractor' ? 'lime' :
+              editingMaPrompt?.promptType === 'facilitator_divergence' ? 'magenta' : 'default'
             }>
-              {editingMaPrompt?.promptType === 'facilitator' ? 'Facilitator' : 
+              {editingMaPrompt?.promptType === 'facilitator' ? 'Facilitator' :
                editingMaPrompt?.promptType === 'customer' ? 'Customer' :
                editingMaPrompt?.promptType === 'facilitator_trust' ? 'Multi-F: Trust' :
                editingMaPrompt?.promptType === 'facilitator_stage' ? 'Multi-F: Stage' :
-               editingMaPrompt?.promptType === 'facilitator_state' ? 'Multi-F: State' : ''}
+               editingMaPrompt?.promptType === 'facilitator_state' ? 'Multi-F: State' :
+               editingMaPrompt?.promptType === 'facilitator_info_extractor' ? 'Multi-F: Info Extractor' :
+               editingMaPrompt?.promptType === 'facilitator_divergence' ? 'Multi-F: Divergence' : ''}
             </Tag>
             <span>编辑 MA 提示词 (v{editingMaPrompt?.version})</span>
           </Space>
@@ -1688,6 +1859,26 @@ const PromptManagement: React.FC = () => {
                       <Tag>detailedBackground</Tag>
                       <Tag>previousMentalState</Tag>
                     </>
+                  ) : editingMaPrompt?.promptType === 'facilitator_info_extractor' ? (
+                    <>
+                      <Tag>roleName</Tag>
+                      <Tag>detailedBackground</Tag>
+                      <Tag>previousMentalState</Tag>
+                      <Tag>accumulatedExtractedInfo</Tag>
+                      <Tag>dialogHistory</Tag>
+                      <Tag>fullDialogHistoryText</Tag>
+                      <Tag>recentFiveTurnsText</Tag>
+                    </>
+                  ) : editingMaPrompt?.promptType === 'facilitator_divergence' ? (
+                    <>
+                      <Tag>roleName</Tag>
+                      <Tag>detailedBackground</Tag>
+                      <Tag>previousMentalState</Tag>
+                      <Tag>accumulatedDivergenceLog</Tag>
+                      <Tag>dialogHistory</Tag>
+                      <Tag>fullDialogHistoryText</Tag>
+                      <Tag>recentFiveTurnsText</Tag>
+                    </>
                   ) : (
                     <>
                       <Tag>roleName</Tag>
@@ -1708,6 +1899,16 @@ const PromptManagement: React.FC = () => {
               style={{ fontFamily: 'monospace', fontSize: 12 }}
             />
           </Form.Item>
+
+          {editingMaPrompt?.promptType?.startsWith('facilitator') && (
+            <Form.Item
+              name="userMessage"
+              label="User Message（Classic 变体下的触发消息）"
+              extra={<Text type="secondary">Classic 模式下，对话历史嵌入 System Prompt 后，通过此消息触发 LLM 输出。留空则使用默认值。</Text>}
+            >
+              <Input placeholder="如：请输出信任度评估。" />
+            </Form.Item>
+          )}
 
           <div style={{ marginTop: 24, textAlign: 'right' }}>
             <Button onClick={() => setMaPromptModalVisible(false)} style={{ marginRight: 8 }}>
@@ -1777,13 +1978,17 @@ const PromptManagement: React.FC = () => {
               createVersionType === 'customer' ? 'green' :
               createVersionType === 'facilitator_trust' ? 'purple' :
               createVersionType === 'facilitator_stage' ? 'orange' :
-              createVersionType === 'facilitator_state' ? 'cyan' : 'default'
+              createVersionType === 'facilitator_state' ? 'cyan' :
+              createVersionType === 'facilitator_info_extractor' ? 'lime' :
+              createVersionType === 'facilitator_divergence' ? 'magenta' : 'default'
             }>
               {createVersionType === 'facilitator' ? 'Facilitator' : 
                createVersionType === 'customer' ? 'Customer' :
                createVersionType === 'facilitator_trust' ? 'Multi-F: Trust' :
                createVersionType === 'facilitator_stage' ? 'Multi-F: Stage' :
-               createVersionType === 'facilitator_state' ? 'Multi-F: State' : ''}
+               createVersionType === 'facilitator_state' ? 'Multi-F: State' :
+               createVersionType === 'facilitator_info_extractor' ? 'Multi-F: Info Extractor' :
+               createVersionType === 'facilitator_divergence' ? 'Multi-F: Divergence' : ''}
             </Tag>
             <span>创建新版本</span>
           </Space>
@@ -1847,6 +2052,26 @@ const PromptManagement: React.FC = () => {
                       <Tag>detailedBackground</Tag>
                       <Tag>previousMentalState</Tag>
                     </>
+                  ) : createVersionType === 'facilitator_info_extractor' ? (
+                    <>
+                      <Tag>roleName</Tag>
+                      <Tag>detailedBackground</Tag>
+                      <Tag>previousMentalState</Tag>
+                      <Tag>accumulatedExtractedInfo</Tag>
+                      <Tag>dialogHistory</Tag>
+                      <Tag>fullDialogHistoryText</Tag>
+                      <Tag>recentFiveTurnsText</Tag>
+                    </>
+                  ) : createVersionType === 'facilitator_divergence' ? (
+                    <>
+                      <Tag>roleName</Tag>
+                      <Tag>detailedBackground</Tag>
+                      <Tag>previousMentalState</Tag>
+                      <Tag>accumulatedDivergenceLog</Tag>
+                      <Tag>dialogHistory</Tag>
+                      <Tag>fullDialogHistoryText</Tag>
+                      <Tag>recentFiveTurnsText</Tag>
+                    </>
                   ) : (
                     <>
                       <Tag>roleName</Tag>
@@ -1867,6 +2092,16 @@ const PromptManagement: React.FC = () => {
               style={{ fontFamily: 'monospace', fontSize: 12 }}
             />
           </Form.Item>
+
+          {createVersionType.startsWith('facilitator') && (
+            <Form.Item
+              name="userMessage"
+              label="User Message（Classic 变体下的触发消息）"
+              extra={<Text type="secondary">Classic 模式下，对话历史嵌入 System Prompt 后，通过此消息触发 LLM 输出。留空则使用默认值。</Text>}
+            >
+              <Input placeholder="如：请输出信任度评估。" />
+            </Form.Item>
+          )}
 
           <div style={{ marginTop: 24, textAlign: 'right' }}>
             <Button onClick={() => setCreateMaVersionModalVisible(false)} style={{ marginRight: 8 }}>

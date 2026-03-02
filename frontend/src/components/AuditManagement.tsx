@@ -16,13 +16,12 @@ import {
   ReloadOutlined, 
   DeleteOutlined, 
   EyeOutlined, 
-  ExclamationCircleOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined
 } from '@ant-design/icons';
 import { auditApi } from '../services/api';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 const { TabPane } = Tabs;
 const { TextArea } = Input;
 
@@ -31,17 +30,15 @@ interface AIAuditLog {
   conversation_id?: string;
   user_message_id?: string;
   ai_message_id?: string;
-  system_prompt: string;
-  user_input: string;
-  ai_raw_output: string;
+  system_prompt?: string;
+  user_input?: string;
+  ai_raw_output?: string;
   ai_parsed_output?: string;
   model_used: string;
   is_parsing_successful: boolean;
   parsing_error?: string;
   retry_count: number;
   created_at: string;
-  
-  // 新增字段
   api_request_full?: string;
   api_response_full?: string;
   prompt_tokens?: number;
@@ -49,58 +46,72 @@ interface AIAuditLog {
   total_tokens?: number;
   response_time_ms?: number;
   call_type?: string;
-  
-  // 提示词追踪字段
   prompt_id?: string;
   prompt_name?: string;
 }
+
+interface TabPagination {
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+const DEFAULT_PAGE_SIZE = 20;
 
 const AuditManagement: React.FC = () => {
   const [allLogs, setAllLogs] = useState<AIAuditLog[]>([]);
   const [failedLogs, setFailedLogs] = useState<AIAuditLog[]>([]);
   const [simulatorLogs, setSimulatorLogs] = useState<AIAuditLog[]>([]);
   const [graderLogs, setGraderLogs] = useState<AIAuditLog[]>([]);
+
+  const [allPag, setAllPag] = useState<TabPagination>({ page: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0 });
+  const [failedPag, setFailedPag] = useState<TabPagination>({ page: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0 });
+  const [simPag, setSimPag] = useState<TabPagination>({ page: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0 });
+  const [graderPag, setGraderPag] = useState<TabPagination>({ page: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0 });
+
   const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [selectedLog, setSelectedLog] = useState<AIAuditLog | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
 
-  // 加载所有审计日志
-  const loadAllLogs = async () => {
+  const loadTab = async (
+    callType: string | undefined,
+    page: number,
+    pageSize: number,
+    setData: React.Dispatch<React.SetStateAction<AIAuditLog[]>>,
+    setPag: React.Dispatch<React.SetStateAction<TabPagination>>
+  ) => {
     try {
       setLoading(true);
-      const response = await auditApi.getAllAuditLogs();
-      const logsData = response.data.data || [];
-      if (!Array.isArray(logsData)) {
-        console.error('审计日志数据不是数组:', logsData);
-        setAllLogs([]);
-        return;
-      }
-      setAllLogs(logsData);
-      
-      // 🔥 同时筛选出 Simulator 和 Grader 日志
-      setSimulatorLogs(logsData.filter((log: AIAuditLog) => log.call_type === 'eval_simulator'));
-      setGraderLogs(logsData.filter((log: AIAuditLog) => log.call_type === 'eval_grader'));
+      const response = await auditApi.getAllAuditLogs({ page, pageSize, callType });
+      const resp = response.data;
+      setData(Array.isArray(resp.data) ? resp.data : []);
+      setPag({ page: resp.page || page, pageSize: resp.pageSize || pageSize, total: resp.total || 0 });
     } catch (error) {
       console.error('加载审计日志失败:', error);
       message.error('加载审计日志失败');
-      setAllLogs([]);
+      setData([]);
     } finally {
       setLoading(false);
     }
   };
 
-  // 加载解析失败的日志
-  const loadFailedLogs = async () => {
+  const loadAllLogs = (page = 1, pageSize = DEFAULT_PAGE_SIZE) =>
+    loadTab(undefined, page, pageSize, setAllLogs, setAllPag);
+
+  const loadSimulatorLogs = (page = 1, pageSize = DEFAULT_PAGE_SIZE) =>
+    loadTab('eval_simulator', page, pageSize, setSimulatorLogs, setSimPag);
+
+  const loadGraderLogs = (page = 1, pageSize = DEFAULT_PAGE_SIZE) =>
+    loadTab('eval_grader', page, pageSize, setGraderLogs, setGraderPag);
+
+  const loadFailedLogs = async (page = 1, pageSize = DEFAULT_PAGE_SIZE) => {
     try {
       setLoading(true);
-      const response = await auditApi.getFailedParsingLogs();
-      const failedLogsData = response.data.data || [];
-      if (!Array.isArray(failedLogsData)) {
-        console.error('失败日志数据不是数组:', failedLogsData);
-        setFailedLogs([]);
-        return;
-      }
-      setFailedLogs(failedLogsData);
+      const response = await auditApi.getFailedParsingLogs({ page, pageSize });
+      const resp = response.data;
+      setFailedLogs(Array.isArray(resp.data) ? resp.data : []);
+      setFailedPag({ page: resp.page || page, pageSize: resp.pageSize || pageSize, total: resp.total || 0 });
     } catch (error) {
       console.error('加载失败日志失败:', error);
       message.error('加载失败日志失败');
@@ -110,7 +121,6 @@ const AuditManagement: React.FC = () => {
     }
   };
 
-  // 清理旧日志
   const handleCleanupLogs = async () => {
     try {
       await auditApi.cleanupOldLogs();
@@ -122,10 +132,19 @@ const AuditManagement: React.FC = () => {
     }
   };
 
-  // 查看详情
-  const handleViewDetail = (log: AIAuditLog) => {
-    setSelectedLog(log);
+  const handleViewDetail = async (log: AIAuditLog) => {
     setDetailModalVisible(true);
+    setSelectedLog(null);
+    try {
+      setDetailLoading(true);
+      const response = await auditApi.getAuditLogById(log.id);
+      setSelectedLog(response.data.data || null);
+    } catch (error) {
+      console.error('加载审计详情失败:', error);
+      message.error('加载审计详情失败');
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
   // 表格列定义
@@ -286,12 +305,12 @@ const AuditManagement: React.FC = () => {
       dataIndex: 'user_input',
       key: 'user_input',
       width: 200,
-      render: (text: string) => (
-        <Tooltip title={text}>
-          <Text ellipsis style={{ maxWidth: 180 }}>
-            {text}
-          </Text>
-        </Tooltip>
+      render: (text: string | undefined) => (
+        text ? (
+          <Tooltip title={text}>
+            <Text ellipsis style={{ maxWidth: 180 }}>{text}</Text>
+          </Tooltip>
+        ) : <Text type="secondary">-</Text>
       ),
     },
     {
@@ -337,10 +356,42 @@ const AuditManagement: React.FC = () => {
     },
   ];
 
+  const activeTabRef = React.useRef('all');
+
+  const handleTabChange = (key: string) => {
+    activeTabRef.current = key;
+    if (key === 'all' && allLogs.length === 0) loadAllLogs();
+    if (key === 'simulator' && simulatorLogs.length === 0) loadSimulatorLogs();
+    if (key === 'grader' && graderLogs.length === 0) loadGraderLogs();
+    if (key === 'failed' && failedLogs.length === 0) loadFailedLogs();
+  };
+
+  const refreshCurrentTab = () => {
+    const t = activeTabRef.current;
+    if (t === 'all') loadAllLogs(allPag.page, allPag.pageSize);
+    else if (t === 'simulator') loadSimulatorLogs(simPag.page, simPag.pageSize);
+    else if (t === 'grader') loadGraderLogs(graderPag.page, graderPag.pageSize);
+    else if (t === 'failed') loadFailedLogs(failedPag.page, failedPag.pageSize);
+  };
+
   useEffect(() => {
     loadAllLogs();
-    loadFailedLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const makePagination = (
+    pag: TabPagination,
+    loader: (page: number, pageSize: number) => void,
+    label = '条记录'
+  ) => ({
+    current: pag.page,
+    pageSize: pag.pageSize,
+    total: pag.total,
+    showSizeChanger: true,
+    showQuickJumper: true,
+    showTotal: (total: number) => `共 ${total} ${label}`,
+    onChange: (page: number, pageSize: number) => loader(page, pageSize),
+  });
 
   return (
     <div>
@@ -348,18 +399,15 @@ const AuditManagement: React.FC = () => {
         <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Title level={3} style={{ margin: 0 }}>AI交互审计</Title>
           <Space>
-            <Button 
-              icon={<ReloadOutlined />} 
-              onClick={() => {
-                loadAllLogs();
-                loadFailedLogs();
-              }}
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={refreshCurrentTab}
               loading={loading}
             >
               刷新
             </Button>
-            <Button 
-              icon={<DeleteOutlined />} 
+            <Button
+              icon={<DeleteOutlined />}
               onClick={handleCleanupLogs}
               danger
             >
@@ -368,69 +416,47 @@ const AuditManagement: React.FC = () => {
           </Space>
         </div>
 
-        <Tabs defaultActiveKey="all">
-          <TabPane tab={`所有日志 (${allLogs.length})`} key="all">
+        <Tabs defaultActiveKey="all" onChange={handleTabChange}>
+          <TabPane tab={`所有日志 (${allPag.total})`} key="all">
             <Table
               columns={columns}
               dataSource={allLogs}
               rowKey="id"
               loading={loading}
-              pagination={{
-                pageSize: 20,
-                showSizeChanger: true,
-                showQuickJumper: true,
-                showTotal: (total) => `共 ${total} 条记录`,
-              }}
+              pagination={makePagination(allPag, loadAllLogs)}
               scroll={{ x: 1000 }}
             />
           </TabPane>
-          
-          {/* 🔥 Simulator 调用日志 */}
-          <TabPane tab={<span style={{ color: '#13c2c2' }}>🤖 Simulator ({simulatorLogs.length})</span>} key="simulator">
+
+          <TabPane tab={<span style={{ color: '#13c2c2' }}>Simulator ({simPag.total})</span>} key="simulator">
             <Table
               columns={columns}
               dataSource={simulatorLogs}
               rowKey="id"
               loading={loading}
-              pagination={{
-                pageSize: 20,
-                showSizeChanger: true,
-                showQuickJumper: true,
-                showTotal: (total) => `共 ${total} 条 Simulator 调用记录`,
-              }}
+              pagination={makePagination(simPag, loadSimulatorLogs, '条 Simulator 记录')}
               scroll={{ x: 1000 }}
             />
           </TabPane>
-          
-          {/* 🔥 Grader 调用日志 */}
-          <TabPane tab={<span style={{ color: '#a0d911' }}>📊 Grader ({graderLogs.length})</span>} key="grader">
+
+          <TabPane tab={<span style={{ color: '#a0d911' }}>Grader ({graderPag.total})</span>} key="grader">
             <Table
               columns={columns}
               dataSource={graderLogs}
               rowKey="id"
               loading={loading}
-              pagination={{
-                pageSize: 20,
-                showSizeChanger: true,
-                showQuickJumper: true,
-                showTotal: (total) => `共 ${total} 条 Grader 调用记录`,
-              }}
+              pagination={makePagination(graderPag, loadGraderLogs, '条 Grader 记录')}
               scroll={{ x: 1000 }}
             />
           </TabPane>
-          
-          <TabPane tab={`解析失败 (${failedLogs.length})`} key="failed">
+
+          <TabPane tab={`解析失败 (${failedPag.total})`} key="failed">
             <Table
               columns={columns}
               dataSource={failedLogs}
               rowKey="id"
               loading={loading}
-              pagination={{
-                pageSize: 20,
-                showSizeChanger: true,
-                showQuickJumper: true,
-                showTotal: (total) => `共 ${total} 条记录`,
-              }}
+              pagination={makePagination(failedPag, loadFailedLogs)}
               scroll={{ x: 1000 }}
             />
           </TabPane>
@@ -441,12 +467,14 @@ const AuditManagement: React.FC = () => {
       <Modal
         title="AI交互详情"
         open={detailModalVisible}
-        onCancel={() => setDetailModalVisible(false)}
+        onCancel={() => { setDetailModalVisible(false); setSelectedLog(null); }}
         footer={null}
         width={1000}
         style={{ top: 20 }}
+        destroyOnClose
       >
-        {selectedLog && (
+        {detailLoading && <div style={{ textAlign: 'center', padding: 40 }}>加载中...</div>}
+        {!detailLoading && selectedLog && (
           <div>
             <Space direction="vertical" style={{ width: '100%' }} size="large">
               {/* API原始请求 */}

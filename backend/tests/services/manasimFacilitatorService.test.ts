@@ -292,7 +292,89 @@ describe('manasimFacilitatorService', () => {
       expect(result.triggered_behavior).toBeNull();
     });
   });
+
+  // ========== parseNudgerResponse 测试 ==========
+  describe('parseNudgerResponse', () => {
+    it('应该正确解析检测到问题的 JSON 输出', () => {
+      // Arrange
+      const rawResponse = `\`\`\`json
+{
+  "has_issue": true,
+  "reminder": "当前信任度仅2分，不应突然完全配合领导的要求",
+  "reasoning": "下属信任度很低，领导刚提出调岗建议，下属不太可能立刻同意"
+}
+\`\`\``;
+
+      // Act
+      const result = manasimFacilitatorService.parseNudgerResponse(rawResponse);
+
+      // Assert
+      expect(result.has_issue).toBe(true);
+      expect(result.reminder).toContain('信任度');
+      expect(result.reasoning).toContain('调岗');
+    });
+
+    it('应该正确解析未检测到问题的输出', () => {
+      // Arrange
+      const rawResponse = `{
+  "has_issue": false,
+  "reminder": "",
+  "reasoning": "对话方向合理，下属心理状态与回复方向一致"
+}`;
+
+      // Act
+      const result = manasimFacilitatorService.parseNudgerResponse(rawResponse);
+
+      // Assert
+      expect(result.has_issue).toBe(false);
+      expect(result.reminder).toBe('');
+      expect(result.reasoning).toBeTruthy();
+    });
+
+    it('应该处理无效 JSON 并返回安全默认值（不阻塞主流程）', () => {
+      // Arrange
+      const invalidResponse = '这不是一个有效的 JSON 输出';
+
+      // Act
+      const result = manasimFacilitatorService.parseNudgerResponse(invalidResponse);
+
+      // Assert
+      expect(result.has_issue).toBe(false);  // 解析失败 = 不阻塞
+      expect(result.reminder).toBe('');
+      expect(result.reasoning).toBe('解析失败');
+    });
+
+    it('应该将 has_issue 非布尔值转换为布尔值', () => {
+      // Arrange - LLM 可能返回 1 而不是 true
+      const rawResponse = `{
+  "has_issue": 1,
+  "reminder": "注意回复方向",
+  "reasoning": "检测到潜在问题"
+}`;
+
+      // Act
+      const result = manasimFacilitatorService.parseNudgerResponse(rawResponse);
+
+      // Assert
+      expect(result.has_issue).toBe(true);
+      expect(result.reminder).toBe('注意回复方向');
+    });
+
+    it('应该处理缺少字段的情况', () => {
+      // Arrange - 只有 has_issue，缺少 reminder 和 reasoning
+      const rawResponse = `{ "has_issue": false }`;
+
+      // Act
+      const result = manasimFacilitatorService.parseNudgerResponse(rawResponse);
+
+      // Assert
+      expect(result.has_issue).toBe(false);
+      expect(result.reminder).toBe('');
+      expect(result.reasoning).toBe('');
+    });
+  });
 });
+
 
 
 

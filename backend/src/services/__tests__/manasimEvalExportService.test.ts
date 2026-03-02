@@ -58,6 +58,11 @@ const mockRunData = {
           model_used: 'qwen-plus',
           duration_ms: 1200
         }
+      ],
+      messages: [
+        { role: 'assistant', content: '您好，请问有什么可以帮您？' },
+        { role: 'user', content: '我想了解一下降糖方案' },
+        { role: 'assistant', content: '好的，我来为您介绍一下...' }
       ]
     },
     {
@@ -94,6 +99,10 @@ const mockRunData = {
           model_used: 'qwen-plus',
           duration_ms: 1100
         }
+      ],
+      messages: [
+        { role: 'assistant', content: '欢迎咨询' },
+        { role: 'user', content: '谢谢' }
       ]
     }
   ]
@@ -157,6 +166,15 @@ describe('ManasimEvalExportService', () => {
       // 验证 trials 数据
       expect(parsed.trials).toHaveLength(2);
       expect(parsed.trials[0].grades).toHaveLength(2);
+
+      // 验证 conversation 数据
+      expect(parsed.trials[0].conversation).toHaveLength(3);
+      expect(parsed.trials[0].conversation[0]).toEqual({
+        turn: 1,
+        role: 'assistant',
+        content: '您好，请问有什么可以帮您？'
+      });
+      expect(parsed.trials[1].conversation).toHaveLength(2);
     });
 
     it('应该正确计算平均分', () => {
@@ -167,6 +185,21 @@ describe('ManasimEvalExportService', () => {
       // 情绪一致性: (5 + 4) / 2 = 4.5
       expect(parsed.summary.average_scores['对话自然度']).toBe(4.5);
       expect(parsed.summary.average_scores['情绪一致性']).toBe(4.5);
+    });
+
+    it('应该在 trial 无 messages 时导出空 conversation', () => {
+      const dataNoMessages = {
+        ...mockRunData,
+        trials: mockRunData.trials.map(t => {
+          const { messages, ...rest } = t;
+          return { ...rest, grades: t.grades };
+        })
+      };
+      const result = exportService.exportRunToJSON(dataNoMessages);
+      const parsed = JSON.parse(result);
+
+      expect(parsed.trials[0].conversation).toEqual([]);
+      expect(parsed.trials[1].conversation).toEqual([]);
     });
 
     it('应该包含导出时间戳', () => {
@@ -185,18 +218,21 @@ describe('ManasimEvalExportService', () => {
     it('应该正确导出执行报告为 CSV 格式', () => {
       const result = exportService.exportRunToCSV(mockRunData);
       
-      // 验证 CSV 头部
+      // 验证 Grades section
+      expect(result).toContain('--- Grades ---');
       expect(result).toContain('Trial ID');
-      expect(result).toContain('Trial Number');
-      expect(result).toContain('Scenario');
-      expect(result).toContain('Simulator');
       expect(result).toContain('Grader');
       expect(result).toContain('Score');
-      expect(result).toContain('Reason');
       
-      // 验证数据行数（2 trials x 2 grades = 4 行 + 1 头部）
-      const lines = result.trim().split('\n');
-      expect(lines.length).toBe(5);
+      // 验证 Conversations section
+      expect(result).toContain('--- Conversations ---');
+      expect(result).toContain('Turn');
+      expect(result).toContain('Role');
+      expect(result).toContain('Content');
+      
+      // 验证对话内容被包含
+      expect(result).toContain('您好，请问有什么可以帮您？');
+      expect(result).toContain('我想了解一下降糖方案');
     });
 
     it('应该正确处理包含英文逗号的内容', () => {
@@ -304,7 +340,7 @@ describe('ManasimEvalExportService', () => {
       const result = exportService.exportEvalDefinition(mockEvalDefinition);
       const parsed = JSON.parse(result);
       
-      expect(parsed.version).toBe('1.0');
+      expect(parsed.version).toBe('2.0');
       expect(parsed.exported_at).toBeDefined();
     });
   });

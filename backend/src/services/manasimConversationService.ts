@@ -1631,10 +1631,10 @@ class ManasimConversationService {
         lastRoundReasons = undefined;
       }
 
-      // 5. 并行调用：数值式 TMI 更新 + 信息提取
+      // 5. 并行调用：数值式 TMI 更新 + 信息提取 + Nudger
       console.log(`📍 [ManaSim Numeric Stream] Facilitator 阶段开始, 语言: ${promptLanguage}`);
       const facilitatorStartTime = Date.now();
-      const [numericFacilitatorResult, infoExtractorResult] = await Promise.all([
+      const [numericFacilitatorResult, infoExtractorResult, nudgerResult] = await Promise.all([
         manasimFacilitatorService.runNumericTMIBehaviorDriver(
           dialogHistory,
           userMessage,
@@ -1653,20 +1653,33 @@ class ManasimConversationService {
           actualModel,
           conversationId,
           promptLanguage     // 🔥 传入提示词语言
+        ),
+        manasimFacilitatorService.runNudger(
+          dialogHistory,
+          userMessage,
+          currentNumericTMIState,
+          numericTmiDefinition,
+          actualModel,
+          conversationId,
+          partner,
+          scenario,
+          promptLanguage
         )
       ]);
       const facilitatorMs = Date.now() - facilitatorStartTime;
       console.log('✅ [ManaSim Numeric Stream] Facilitator 完成，耗时:', facilitatorMs, 'ms');
       console.log('📋 [ManaSim Numeric Stream] TMI 更新结果:', numericFacilitatorResult.output.tmi_update);
+      console.log('📋 [ManaSim Numeric Stream] Nudger 结果:', nudgerResult.output.has_issue ? '检测到问题' : '无问题', `(${nudgerResult.durationMs}ms)`);
 
       // 6. 获取更新后的数值式 TMI 状态
       const updatedNumericTMIState = numericFacilitatorResult.output.new_tmi_state;
 
-      // yield Facilitator 完成事件
+      // yield Facilitator 完成事件（含 nudger 结果）
       yield {
         type: 'facilitator_done',
         facilitator_output: {
           tmi_behavior_driver: numericFacilitatorResult.output,
+          nudger: nudgerResult.output,
           timing: { total_ms: facilitatorMs }
         },
         updated_tmi_state: updatedNumericTMIState,
@@ -1691,6 +1704,9 @@ class ManasimConversationService {
         interest_reason: appendReason(lastRoundReasons?.interest_reason, numericFacilitatorResult.output.tmi_update.interest.reason)
       };
 
+      // Nudger 提醒：仅当检测到问题时注入
+      const nudgerReminder = nudgerResult.output.has_issue ? nudgerResult.output.reminder : '';
+
       const { stream: managerStream, getUsage, promptInfo } = await manasimManagerService.prepareNumericStream(
         partner,
         updatedNumericTMIState,
@@ -1700,7 +1716,8 @@ class ManasimConversationService {
         scenario,
         userMessage,  // 传入本轮用户发言
         accumulatedReasons,   // 🔥 传入累积后的完整 reason（历史 + 本轮）
-        promptLanguage        // 🔥 传入提示词语言
+        promptLanguage,       // 🔥 传入提示词语言
+        nudgerReminder        // 🔥 Nudger 提醒
       );
 
       for await (const chunk of managerStream) {
@@ -1735,10 +1752,11 @@ class ManasimConversationService {
         tmi_mode: 'numeric' as const
       };
 
-      // 构建 facilitator_output 用于保存（包含当轮 TMI 更新信息）
+      // 构建 facilitator_output 用于保存（包含当轮 TMI 更新信息 + nudger 结果）
       const facilitatorOutputForSave = {
         tmi_behavior_driver: numericFacilitatorResult.output,
         info_extractor: { new_info: infoExtractorResult.new_info || [] },
+        nudger: nudgerResult.output,
         timing: { total_ms: facilitatorMs }
       };
 
@@ -1921,10 +1939,10 @@ class ManasimConversationService {
         lastRoundReasons = undefined;
       }
 
-      // 6. 并行调用：数值式 TMI 更新 + 信息提取
+      // 6. 并行调用：数值式 TMI 更新 + 信息提取 + Nudger
       console.log(`📍 [ManaSim Numeric NonStream] Facilitator 阶段开始, 语言: ${promptLanguage}`);
       const facilitatorStartTime = Date.now();
-      const [numericFacilitatorResult, infoExtractorResult] = await Promise.all([
+      const [numericFacilitatorResult, infoExtractorResult, nudgerResult] = await Promise.all([
         manasimFacilitatorService.runNumericTMIBehaviorDriver(
           dialogHistory,
           userMessage,
@@ -1943,10 +1961,22 @@ class ManasimConversationService {
           actualModel,
           conversationId,
           promptLanguage     // 🔥 传入提示词语言
+        ),
+        manasimFacilitatorService.runNudger(
+          dialogHistory,
+          userMessage,
+          currentNumericTMIState,
+          numericTmiDefinition,
+          actualModel,
+          conversationId,
+          partner,
+          scenario,
+          promptLanguage
         )
       ]);
       const facilitatorMs = Date.now() - facilitatorStartTime;
       console.log('✅ [ManaSim Numeric NonStream] Facilitator 完成，耗时:', facilitatorMs, 'ms');
+      console.log('📋 [ManaSim Numeric NonStream] Nudger 结果:', nudgerResult.output.has_issue ? '检测到问题' : '无问题', `(${nudgerResult.durationMs}ms)`);
 
       // 7. 获取更新后的数值式 TMI 状态
       const updatedNumericTMIState = numericFacilitatorResult.output.new_tmi_state;
@@ -1967,6 +1997,9 @@ class ManasimConversationService {
         interest_reason: appendReason(lastRoundReasons?.interest_reason, numericFacilitatorResult.output.tmi_update.interest.reason)
       };
 
+      // Nudger 提醒：仅当检测到问题时注入
+      const nudgerReminder = nudgerResult.output.has_issue ? nudgerResult.output.reminder : '';
+
       // 🔥 使用非流式方法调用 Manager
       const managerResult = await manasimManagerService.generateReplyNumericWithReasons(
         partner,
@@ -1978,7 +2011,8 @@ class ManasimConversationService {
         scenario,
         userMessage,
         accumulatedReasons,
-        promptLanguage  // 🔥 传入提示词语言
+        promptLanguage,  // 🔥 传入提示词语言
+        nudgerReminder   // 🔥 Nudger 提醒
       );
 
       const fullContent = managerResult.output.content;
@@ -2011,6 +2045,7 @@ class ManasimConversationService {
       const facilitatorOutputForSave = {
         tmi_behavior_driver: numericFacilitatorResult.output,
         info_extractor: { new_info: infoExtractorResult.new_info || [] },
+        nudger: nudgerResult.output,
         timing: { total_ms: facilitatorMs }
       };
 
@@ -2030,7 +2065,7 @@ class ManasimConversationService {
       return {
         success: true,
         content: fullContent,
-        facilitator_output: numericFacilitatorResult.output,
+        facilitator_output: facilitatorOutputForSave,
         updated_tmi_state: updatedNumericTMIState,
         new_info: infoExtractorResult.new_info,
         model_used: actualModel

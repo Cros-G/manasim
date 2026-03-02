@@ -56,12 +56,11 @@ class MACustomerService {
     const renderedPrompt = maPromptService.renderPrompt(promptConfig.template, {
       roleName: variables.roleName,
       timeSet: variables.timeSet,
-      time_set: variables.timeSet,  // 兼容 snake_case 格式的模板
+      time_set: variables.timeSet,
       detailedBackground: variables.detailedBackground,
       stageType: variables.stageType,
       behaviorPrinciples: renderedBehaviorPrinciples,
       currentMentalState: variables.currentMentalState,
-      // 也传入状态变量，以防提示词模板中直接使用
       // Classic 版
       concernStatus: variables.concernStatus || statusVariables.concernStatus,
       objectionStatus: variables.objectionStatus || statusVariables.objectionStatus,
@@ -69,7 +68,10 @@ class MACustomerService {
       // H 版
       angerScore: variables.angerScore || statusVariables.angerScore,
       demandStatus: variables.demandStatus || statusVariables.demandStatus,
-      escalationStatus: variables.escalationStatus || statusVariables.escalationStatus
+      escalationStatus: variables.escalationStatus || statusVariables.escalationStatus,
+      // Multi-F 信息提取 & 发散记录
+      extractedInfo: variables.extractedInfo || '',
+      divergenceLog: variables.divergenceLog || ''
     });
     
     return renderedPrompt;
@@ -140,22 +142,22 @@ class MACustomerService {
         // ========== Classic 版状态变量生成 ==========
         console.log('[Customer] 检测到 Classic 版心理状态');
         
-        // 生成关注点状态摘要
+        // 生成关注点状态摘要（附带主题，降低 LLM 跨块查表的认知负担）
         const concernPoints = customerState.concernPoints || [];
         const concernStatus = concernPoints
-          .map((c: any) => `${c.id}: ${c.status}`)
+          .map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`)
           .join(', ') || '(无关注点)';
         
-        // 生成异议状态摘要
+        // 生成异议状态摘要（附带主题）
         const keyObjections = customerState.keyObjections || [];
         const objectionStatus = keyObjections
-          .map((o: any) => `${o.id}: ${o.status}`)
+          .map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`)
           .join(', ') || '(无异议)';
         
         // 生成综合状态摘要
         const allStatuses = [
-          ...concernPoints.map((c: any) => `${c.id}: ${c.status}`),
-          ...keyObjections.map((o: any) => `${o.id}: ${o.status}`)
+          ...concernPoints.map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`),
+          ...keyObjections.map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`)
         ];
         const statusSummary = allStatuses.join(', ') || '(无状态)';
         

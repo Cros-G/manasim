@@ -1028,6 +1028,97 @@ else
 fi
 
 # ============================================================================
+# 132: Nudger 提示词
+# ============================================================================
+echo ""
+echo "📝 检查 132: Nudger 提示词..."
+has_nudger=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='prompts';" 2>/dev/null || echo "0")
+has_nudger_prompt=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM prompts WHERE category='nudger';" 2>/dev/null || echo "0")
+has_nudger_prompt=${has_nudger_prompt:-0}
+if [ "$has_nudger_prompt" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/132_add_nudger_prompt.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# ============================================================================
+# 133: Multi-Agent 信息提取器 + 发散判定器提示词
+# ============================================================================
+echo ""
+echo "📝 检查 133: MA 信息提取器 + 发散判定器提示词..."
+has_info_extractor=$(sqlite3 chatbot.db "SELECT COUNT(*) FROM ma_prompts WHERE prompt_type='facilitator_info_extractor';" 2>/dev/null || echo "0")
+has_info_extractor=${has_info_extractor:-0}
+if [ "$has_info_extractor" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/133_add_ma_info_extractor_divergence_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    echo "   ⏭️ 已执行过，跳过"
+fi
+
+# ============================================================================
+# 134: 更新信息提取器提示词（角色记忆分类）
+# ============================================================================
+echo ""
+echo "📝 检查 134: 更新信息提取器提示词（角色记忆）..."
+# UPDATE 操作，可以安全重复执行
+sqlite3 chatbot.db < migrations/134_update_info_extractor_prompt_role_memory.sql 2>&1 || true
+echo "   ✅ 完成"
+
+# ============================================================================
+# 135: ma_prompts 表添加 user_message 列
+# ============================================================================
+echo ""
+echo "📝 检查 135: ma_prompts 添加 user_message 列..."
+has_user_message=$(sqlite3 chatbot.db "PRAGMA table_info(ma_prompts);" 2>/dev/null | grep -c "user_message")
+has_user_message=${has_user_message:-0}
+if [ "$has_user_message" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/135_add_user_message_to_ma_prompts.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    # 列已存在，只需确保 backfill 数据到位（UPDATE 是幂等的）
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = '请输出信任度评估。' WHERE prompt_type = 'facilitator_trust' AND language = 'zh' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = 'Please output the trust assessment.' WHERE prompt_type = 'facilitator_trust' AND language = 'en' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = '请输出环节判定。' WHERE prompt_type = 'facilitator_stage' AND language = 'zh' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = 'Please output the stage determination.' WHERE prompt_type = 'facilitator_stage' AND language = 'en' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = '请输出认知状态的更新。' WHERE prompt_type = 'facilitator_state' AND language = 'zh' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = 'Please output the mental state update.' WHERE prompt_type = 'facilitator_state' AND language = 'en' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = '请提取本轮对话中的关键信息。' WHERE prompt_type = 'facilitator_info_extractor' AND language = 'zh' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = 'Please extract key information from this turn.' WHERE prompt_type = 'facilitator_info_extractor' AND language = 'en' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = '请判定本轮对话的发散程度。' WHERE prompt_type = 'facilitator_divergence' AND language = 'zh' AND user_message IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE ma_prompts SET user_message = 'Please assess the degree of divergence in this turn.' WHERE prompt_type = 'facilitator_divergence' AND language = 'en' AND user_message IS NULL;" 2>&1 || true
+    echo "   ⏭️ 列已存在，已确保 backfill 数据"
+fi
+
+# ============================================================================
+# 136: prompts 表添加 variant 列
+# ============================================================================
+echo ""
+echo "📝 检查 136: prompts 添加 variant 列..."
+has_variant=$(sqlite3 chatbot.db "PRAGMA table_info(prompts);" 2>/dev/null | grep -c "variant")
+has_variant=${has_variant:-0}
+if [ "$has_variant" -eq 0 ]; then
+    sqlite3 chatbot.db < migrations/136_add_variant_to_prompts_table.sql 2>&1 || true
+    echo "   ✅ 完成"
+else
+    # 列已存在，确保 backfill（UPDATE 幂等）
+    sqlite3 chatbot.db "UPDATE prompts SET variant = 'classic' WHERE id = 'c813ac3b-b457-4517-8e8b-d790a03b43d3' AND variant IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE prompts SET variant = 'classic' WHERE id = 'e5242a63-9a99-4ec2-a046-b5d862a88d8e' AND variant IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE prompts SET variant = 'h' WHERE id = 'h-variant-persona-zh-v1' AND variant IS NULL;" 2>&1 || true
+    sqlite3 chatbot.db "UPDATE prompts SET variant = 'h' WHERE id = 'h-variant-persona-en-v1' AND variant IS NULL;" 2>&1 || true
+    echo "   ⏭️ 列已存在，已确保 backfill 数据"
+fi
+
+# ============================================================================
+# 137: 审计日志 + 消息表索引
+# ============================================================================
+echo ""
+echo "📝 检查 137: 审计日志 + 消息表索引..."
+# CREATE INDEX IF NOT EXISTS 天然幂等
+sqlite3 chatbot.db < migrations/137_add_audit_logs_indexes.sql 2>&1 || true
+echo "   ✅ 完成"
+
+# ============================================================================
 # 验证 Eval 系统迁移
 # ============================================================================
 

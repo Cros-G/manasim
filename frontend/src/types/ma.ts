@@ -73,7 +73,7 @@ export interface MABehaviorPrinciple {
 // MA 提示词
 // ============================================================================
 
-export type MAPromptType = 'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state';
+export type MAPromptType = 'facilitator' | 'customer' | 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state' | 'facilitator_info_extractor' | 'facilitator_divergence';
 
 export interface MAPrompt {
   id: string;
@@ -81,6 +81,7 @@ export interface MAPrompt {
   promptType: MAPromptType;
   template: string;
   variables: string[];
+  userMessage: string | null;
   isActive: boolean;
   version: number;
   variant: 'classic' | 'h';

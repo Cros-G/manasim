@@ -9,6 +9,7 @@ import { manasimEvalGraderService } from '../services/manasimEvalGraderService';
 import { manasimEvalDefinitionService } from '../services/manasimEvalDefinitionService';
 import { manasimEvalRunnerService } from '../services/manasimEvalRunnerService';
 import { manasimEvalExportService } from '../services/manasimEvalExportService';
+import { manasimConversationService } from '../services/manasimConversationService';
 import {
   getGraderVariables,
   getDiagnoserVariables,
@@ -1096,16 +1097,27 @@ router.get('/runs/:id/export', async (req: Request, res: Response, next: NextFun
       return;
     }
 
-    // 获取所有 Trial 及其评分
+    // 获取所有 Trial 及其评分 + 对话记录
     const trials = await manasimEvalRunnerService.getTrialsByRunId(id);
     const trialsWithGrades = await Promise.all(
       trials.map(async (trial) => {
         const grades = await manasimEvalRunnerService.getGradesByTrialId(trial.id);
-        // 获取 Task 信息
         const task = await manasimEvalDefinitionService.getTaskById(trial.task_id);
-        return { 
-          ...trial, 
+
+        let messages: Array<{ role: string; content: string }> = [];
+        if (trial.conversation_id) {
+          try {
+            const conv = await manasimConversationService.getConversation(trial.conversation_id);
+            messages = (conv.messages || []).map(m => ({ role: m.role, content: m.content }));
+          } catch {
+            // 对话可能已被删除
+          }
+        }
+
+        return {
+          ...trial,
           grades,
+          messages,
           scenario_title: task?.scenario_title || '',
           simulator_name: task?.simulator_name || ''
         };

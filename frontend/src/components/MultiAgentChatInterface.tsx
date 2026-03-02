@@ -11,15 +11,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Input, Button, List, Avatar, message, Spin, Empty, 
-  Select, Card, Tag, Space, Typography, Row, Col, Tooltip, Modal, Switch
+  Select, Card, Tag, Space, Typography, Row, Col, Tooltip, Modal, Switch,
+  Collapse, Badge
 } from 'antd';
 import { 
   SendOutlined, UserOutlined, RobotOutlined, 
   ArrowLeftOutlined, BranchesOutlined, BulbOutlined,
   LoadingOutlined, ClockCircleOutlined, RedoOutlined, SaveOutlined,
-  BugOutlined
+  BugOutlined, DatabaseOutlined, WarningOutlined
 } from '@ant-design/icons';
 import { maApi } from '../services/maApi';
+import { settingsApi } from '../services/api';
 import type { 
   MAMessage, MAStageInfo, MAConversationDetail, MAPsychologicalState 
 } from '../types/ma';
@@ -117,10 +119,10 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [regenerating, setRegenerating] = useState(false);  // 重说状态
-  const [selectedModel, setSelectedModel] = useState<string>('chatbot-roleplay-gpt-5-1');
+  const [selectedModel, setSelectedModel] = useState<string>('');
   
   // Facilitator 模式：single (单一) | multi (并行三子任务)
-  const [facilitatorMode, setFacilitatorMode] = useState<'single' | 'multi'>('single');
+  const [facilitatorMode, setFacilitatorMode] = useState<'single' | 'multi'>('multi');
   
   // 实时计时状态
   const [elapsedTime, setElapsedTime] = useState<number>(0);
@@ -159,8 +161,14 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
     }
   };
   
-  // 组件卸载时清理计时器
+  // 从系统设置拉取默认模型
   useEffect(() => {
+    settingsApi.getSettings().then(res => {
+      const model = res.data?.data?.default_model;
+      if (model) setSelectedModel(model);
+    }).catch(() => {
+      setSelectedModel('qwen-plus');
+    });
     return () => stopTimer();
   }, []);
 
@@ -220,7 +228,9 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
           why_current_stage: state.stage.why_current_stage || '',
           principles: state.stage.principles || ''
         } : undefined,
-        customerState
+        customerState,
+        extractedInfoHistory: state.extractedInfoHistory,
+        divergenceLog: state.divergenceLog
       } as any;
     }
     
@@ -255,7 +265,9 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
         why_current_stage: state.stage.why_current_stage || '',
         principles: state.stage.principles || ''
       } : undefined,
-      customerState
+      customerState,
+      extractedInfoHistory: state.extractedInfoHistory,
+      divergenceLog: state.divergenceLog
     };
   };
 
@@ -720,6 +732,129 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
     );
   };
 
+  // ========== 右侧面板：角色记忆（Info Extractor） ==========
+  const renderExtractedInfoPanel = () => {
+    const history = (currentPsychologicalState as any)?.extractedInfoHistory as
+      Array<{ turn: number; items: Array<{ category: string; content: string; source: string }> }> | undefined;
+
+    const allItems = (history || []).flatMap(entry =>
+      entry.items.map(item => ({ ...item, turn: entry.turn }))
+    );
+
+    // 按 category 分组
+    const grouped: Record<string, Array<{ content: string; source: string; turn: number }>> = {};
+    for (const item of allItems) {
+      const cat = item.category || '其他';
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push({ content: item.content, source: item.source, turn: item.turn });
+    }
+
+    return (
+      <div style={{ marginTop: 16, borderTop: '1px solid #f0f0f0', paddingTop: 16 }}>
+        <Collapse
+          size="small"
+          items={[{
+            key: 'extracted-info',
+            label: (
+              <Space>
+                <DatabaseOutlined />
+                <span>角色记忆</span>
+                {allItems.length > 0 && <Badge count={allItems.length} size="small" />}
+              </Space>
+            ),
+            children: allItems.length === 0 ? (
+              <Empty description="暂无提取记忆" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                {Object.entries(grouped).map(([category, items]) => (
+                  <div key={category} style={{ marginBottom: 12 }}>
+                    <Tag color="blue" style={{ marginBottom: 4 }}>{category}</Tag>
+                    {items.map((item, idx) => (
+                      <div key={idx} style={{ fontSize: 12, color: '#555', padding: '2px 0 2px 8px', borderLeft: '2px solid #e8e8e8' }}>
+                        <span style={{ color: '#999', marginRight: 4 }}>T{item.turn}</span>
+                        {item.content}
+                        <Tag style={{ marginLeft: 4, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}
+                          color={item.source === 'user' ? 'cyan' : 'orange'}>
+                          {item.source === 'user' ? '对方' : '角色'}
+                        </Tag>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )
+          }]}
+        />
+      </div>
+    );
+  };
+
+  // ========== 右侧面板：发散记录（Divergence Log） ==========
+  const DEGREE_CONFIG: Record<string, { color: string; label: string }> = {
+    none: { color: 'green', label: '无' },
+    slight: { color: 'blue', label: '轻微' },
+    moderate: { color: 'orange', label: '中度' },
+    severe: { color: 'red', label: '严重' },
+  };
+
+  const renderDivergenceLogPanel = () => {
+    const log = (currentPsychologicalState as any)?.divergenceLog as
+      Array<{ turn: number; userText: string; assistantText: string; direction: string; degree: string }> | undefined;
+
+    const entries = log || [];
+    const divergentCount = entries.filter(e => e.degree !== 'none').length;
+
+    return (
+      <div style={{ marginTop: 12 }}>
+        <Collapse
+          size="small"
+          items={[{
+            key: 'divergence-log',
+            label: (
+              <Space>
+                <WarningOutlined />
+                <span>发散记录</span>
+                {divergentCount > 0 && <Badge count={divergentCount} size="small" color="orange" />}
+              </Space>
+            ),
+            children: entries.length === 0 ? (
+              <Empty description="暂无发散记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                {[...entries].reverse().map((entry, idx) => {
+                  const config = DEGREE_CONFIG[entry.degree] || DEGREE_CONFIG.none;
+                  return (
+                    <div key={idx} style={{ marginBottom: 8, padding: 8, background: '#fafafa', borderRadius: 4, borderLeft: `3px solid ${entry.degree === 'none' ? '#52c41a' : entry.degree === 'slight' ? '#1890ff' : entry.degree === 'moderate' ? '#fa8c16' : '#f5222d'}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <span style={{ fontSize: 12, color: '#999' }}>Turn {entry.turn}</span>
+                        <Tag color={config.color} style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>
+                          {config.label}
+                        </Tag>
+                      </div>
+                      {entry.direction && (
+                        <div style={{ fontSize: 12, color: '#333', marginBottom: 4 }}>{entry.direction}</div>
+                      )}
+                      <Collapse size="small" ghost items={[{
+                        key: 'dialog',
+                        label: <span style={{ fontSize: 11, color: '#999' }}>查看原话</span>,
+                        children: (
+                          <div style={{ fontSize: 11, color: '#666' }}>
+                            {entry.userText && <div style={{ marginBottom: 4 }}><Tag color="cyan" style={{ fontSize: 10 }}>对方</Tag> {entry.userText}</div>}
+                            {entry.assistantText && <div><Tag color="orange" style={{ fontSize: 10 }}>角色</Tag> {entry.assistantText}</div>}
+                          </div>
+                        )
+                      }]} />
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          }]}
+        />
+      </div>
+    );
+  };
+
   return (
     <div style={{ height: 'calc(100vh - 160px)', display: 'flex', flexDirection: 'column' }}>
       {/* 顶部导航栏 */}
@@ -764,13 +899,15 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
               
               {/* 模型选择 */}
               <Select
-                value={selectedModel}
+                value={selectedModel || undefined}
+                placeholder="加载中..."
                 onChange={setSelectedModel}
                 style={{ width: 150 }}
-                options={AI_MODELS.map(m => ({
-                  value: m.value,
-                  label: m.label
-                }))}
+                options={
+                  AI_MODELS.some(m => m.value === selectedModel) || !selectedModel
+                    ? AI_MODELS.map(m => ({ value: m.value, label: m.label }))
+                    : [...AI_MODELS.map(m => ({ value: m.value, label: m.label })), { value: selectedModel, label: selectedModel }]
+                }
               />
             </Space>
           </Col>
@@ -885,6 +1022,9 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
             isLoading={stateLoading}
             onViewDetails={() => setPsychStateDetailVisible(true)}
           />
+
+          {renderExtractedInfoPanel()}
+          {renderDivergenceLogPanel()}
           
           {/* 评估调试按钮 */}
           <div style={{ marginTop: 16, borderTop: '1px solid #f0f0f0', paddingTop: 16 }}>

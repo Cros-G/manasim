@@ -93,11 +93,11 @@ export const maApi = {
       maApiClient.get<{ data: MAPrompt[] }>(`/ma/prompts/type/${promptType}/versions`),
     
     /** 创建新版本 */
-    createVersion: (promptType: MAPromptType, data: { name: string; template: string; variables?: string[] }) =>
+    createVersion: (promptType: MAPromptType, data: { name: string; template: string; variables?: string[]; userMessage?: string | null }) =>
       maApiClient.post<{ data: MAPrompt }>(`/ma/prompts/type/${promptType}/versions`, data),
-    
+
     /** 更新提示词 */
-    update: (id: string, data: { name?: string; template?: string; variables?: string[] }) =>
+    update: (id: string, data: { name?: string; template?: string; variables?: string[]; userMessage?: string | null }) =>
       maApiClient.put<{ data: MAPrompt }>(`/ma/prompts/${id}`, data),
     
     /** 激活版本 */
@@ -143,6 +143,10 @@ export const maApi = {
     /** 删除 MA 对话 */
     delete: (id: string) =>
       maApiClient.delete<{ data: { id: string } }>(`/ma/conversations/${id}`),
+
+    /** 批量删除 MA 对话 */
+    batchDelete: (ids: string[]) =>
+      maApiClient.post<{ data: { deletedCount: number }; message: string }>('/ma/conversations/batch-delete', { ids }),
     
     /** 重新生成最后一条 AI 回复（重说） */
     regenerate: (conversationId: string, model?: string, facilitatorMode?: 'single' | 'multi') =>

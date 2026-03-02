@@ -319,16 +319,17 @@ export const evaluationApi = {
 
 // 审计管理API
 export const auditApi = {
-  // 获取所有审计日志
-  getAllAuditLogs: () => apiClient.get('/audit'),
-  
-  // 获取解析失败的日志
-  getFailedParsingLogs: () => apiClient.get('/audit/failed'),
-  
-  // 根据对话ID获取审计日志
-  getAuditLogsByConversation: (conversationId: string) => apiClient.get(`/audit/conversation/${conversationId}`),
-  
-  // 清理旧日志
+  getAllAuditLogs: (params?: { page?: number; pageSize?: number; callType?: string }) =>
+    apiClient.get('/audit', { params }),
+
+  getFailedParsingLogs: (params?: { page?: number; pageSize?: number }) =>
+    apiClient.get('/audit/failed', { params }),
+
+  getAuditLogById: (id: string) => apiClient.get(`/audit/${id}`),
+
+  getAuditLogsByConversation: (conversationId: string) =>
+    apiClient.get(`/audit/conversation/${conversationId}`),
+
   cleanupOldLogs: () => apiClient.delete('/audit/cleanup')
 };
 

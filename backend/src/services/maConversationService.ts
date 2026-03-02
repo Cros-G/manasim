@@ -74,9 +74,16 @@ class MAConversationService {
       // ========== Multi-Facilitator 并行模式 ==========
       console.log('🔀 [MA] 使用 Multi-Facilitator 并行模式');
       
+      // 获取全量消息，用于 State Updater 的对话历史文本变量
+      const allMessages = await this.getAllMessages(conversationId);
+      const fullDialogHistoryText = this.formatDialogHistoryText(allMessages);
+      const recentFiveTurnsText = this.getRecentNTurnsText(allMessages, 5);
+      
       const multiFContext: MultiFacilitatorContext = {
         conversationId,
         dialogHistory: recentMessages.map(m => ({ role: m.role, content: m.content })),
+        fullDialogHistoryText,
+        recentFiveTurnsText,
         currentPsychState: currentMentalState,
         scene: {
           role_info: scene.roleInfo,
@@ -86,7 +93,9 @@ class MAConversationService {
           dialog_procedure: dialogProcedure,
           ending_sign: scene.ending_sign || ''
         },
-        model: actualModel
+        model: actualModel,
+        accumulatedExtractedInfo: (currentMentalState as any).extractedInfoHistory || [],
+        accumulatedDivergenceLog: (currentMentalState as any).divergenceLog || []
       };
       
       const multiFResult = await maMultiFacilitatorService.processParallel(multiFContext);
@@ -100,12 +109,14 @@ class MAConversationService {
       facilitatorRawResponse = JSON.stringify({
         trust: multiFResult.auditInfos.trust.parsedOutput,
         stage: multiFResult.auditInfos.stage.parsedOutput,
-        state: multiFResult.auditInfos.state.parsedOutput
+        state: multiFResult.auditInfos.state.parsedOutput,
+        infoExtractor: multiFResult.auditInfos.infoExtractor.parsedOutput,
+        divergence: multiFResult.auditInfos.divergence.parsedOutput
       });
       
       // 为兼容性创建一个汇总的审计信息
       facilitatorAuditInfo = {
-        systemPrompt: '(Multi-F mode - 3 parallel calls)',
+        systemPrompt: '(Multi-F mode - 5 parallel calls)',
         apiRequestFull: '(Multi-F mode)',
         apiResponseFull: '(Multi-F mode)',
         promptTokens: 0,
@@ -114,10 +125,12 @@ class MAConversationService {
         responseTimeMs: multiFResult.timing.totalMs
       };
       
-      // 更新心理状态
+      // 更新心理状态（传入轮次号用于 progressSummary append）
+      const turnNumber = this.countTurnNumber(allMessages);
       updatedMentalState = psychologicalStateManager.updatePsychologicalState(
         currentMentalState,
-        multiFResult.mentalStateUpdate as any
+        multiFResult.mentalStateUpdate as any,
+        turnNumber
       );
 
       // 关键修复：把 stageInfo 中的阶段信息更新到心理状态中（两个地方都要更新！）
@@ -127,6 +140,24 @@ class MAConversationService {
       }
       updatedMentalState.stage.currentStage = facilitatorOutput.stageInfo.current_stage_type as any;
       updatedMentalState.stage.why_current_stage = facilitatorOutput.stageInfo.why_current_stage || '';
+
+      // 累积信息提取结果
+      psychologicalStateManager.appendExtractedInfo(
+        updatedMentalState, turnNumber, multiFResult.infoExtractor.newItems
+      );
+
+      // 累积发散记录（代码拼接原话）
+      if (multiFResult.divergenceDetector.hasDivergence) {
+        const lastUserMsg = this.getLastMessageByRole(allMessages, 'user');
+        const lastAssistantMsg = this.getLastMessageByRole(allMessages, 'assistant');
+        psychologicalStateManager.appendDivergenceLog(updatedMentalState, {
+          turn: turnNumber,
+          userText: lastUserMsg,
+          assistantText: lastAssistantMsg,
+          direction: multiFResult.divergenceDetector.direction,
+          degree: multiFResult.divergenceDetector.degree
+        });
+      }
 
       multiFAuditInfos = multiFResult.auditInfos;
       multiFTiming = multiFResult.timing;
@@ -161,10 +192,12 @@ class MAConversationService {
       facilitatorOutput = maFacilitatorService.parseFacilitatorResponse(facilitatorRawResponse);
       console.log('✅ [MA] Facilitator 输出:', JSON.stringify(facilitatorOutput.stageInfo));
 
-      // 更新心理状态
+      // 更新心理状态（传入轮次号用于 progressSummary append）
+      const singleFTurnNumber = recentMessages.filter(m => m.role === 'user').length;
       updatedMentalState = psychologicalStateManager.updatePsychologicalState(
         currentMentalState,
-        facilitatorOutput.mentalStateUpdate as any
+        facilitatorOutput.mentalStateUpdate as any,
+        singleFTurnNumber
       );
       
       // 关键修复：把 stageInfo 中的阶段信息更新到心理状态中（两个地方都要更新！）
@@ -189,12 +222,13 @@ class MAConversationService {
       detailedBackground: scene.roleInfo || '',
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,
-      behaviorPrinciples: '',  // 会在 buildCustomerPrompt 中自动获取
-      currentMentalState: JSON.stringify(updatedMentalState, null, 2),
-      // Other 环节专用
+      behaviorPrinciples: '',
+      currentMentalState: this.serializeMentalStateForPrompt(updatedMentalState),
       current_stage_id: currentStageId,
       stageSummary,
-      keyMessages
+      keyMessages,
+      extractedInfo: this.formatExtractedInfoForCustomer(updatedMentalState),
+      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState)
     };
     
     const customerPrompt = await maCustomerService.buildCustomerPrompt(customerInput);
@@ -459,6 +493,99 @@ class MAConversationService {
     );
     
     return messages.reverse();  // 按时间正序
+  }
+
+  /**
+   * 获取全量消息（按时间正序）
+   */
+  private async getAllMessages(conversationId: string): Promise<MessageRow[]> {
+    return db.all<MessageRow>(
+      'SELECT * FROM messages WHERE conversation_id = ? ORDER BY timestamp ASC',
+      [conversationId]
+    );
+  }
+
+  /**
+   * 计算当前对话轮次（1轮 = 用户发1条消息）
+   */
+  private countTurnNumber(messages: MessageRow[]): number {
+    return messages.filter(m => m.role === 'user').length;
+  }
+
+  /**
+   * 将消息数组格式化为「客户:/销售:」文本
+   * MA 中 user=销售（学员），assistant=客户（AI 扮演）
+   */
+  private formatDialogHistoryText(messages: MessageRow[]): string {
+    return messages
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => {
+        const label = m.role === 'user' ? '销售' : '客户';
+        return `${label}: ${m.content}`;
+      })
+      .join('\n');
+  }
+
+  /**
+   * 从全量消息中取最近 N 轮（1轮 = 1条user + 1条assistant）并格式化为文本
+   * 不满 N 轮则返回全部
+   */
+  private getRecentNTurnsText(allMessages: MessageRow[], turns: number): string {
+    const dialogMessages = allMessages.filter(m => m.role === 'user' || m.role === 'assistant');
+    const messageCount = turns * 2; // 每轮 = user + assistant
+    const sliced = dialogMessages.length > messageCount
+      ? dialogMessages.slice(-messageCount)
+      : dialogMessages;
+    return this.formatDialogHistoryText(sliced);
+  }
+
+  /**
+   * 取指定角色的最后一条消息文本
+   */
+  private getLastMessageByRole(messages: MessageRow[], role: 'user' | 'assistant'): string {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]!.role === role) return messages[i]!.content;
+    }
+    return '';
+  }
+
+  /**
+   * 序列化心理状态为 JSON，剥离 extractedInfoHistory 和 divergenceLog
+   * 这两类数据通过独立变量 {{extractedInfo}} / {{divergenceLog}} 注入，不应出现在 {{currentMentalState}} 中
+   */
+  private serializeMentalStateForPrompt(state: any): string {
+    if (!state) return '{}';
+    const { extractedInfoHistory, divergenceLog, ...clean } = state;
+    return JSON.stringify(clean, null, 2);
+  }
+
+  /**
+   * 将累积的提取信息格式化为 Customer 可读的文本
+   */
+  private formatExtractedInfoForCustomer(state: any): string {
+    const history = state.extractedInfoHistory as Array<{ turn: number; items: any[] }> | undefined;
+    if (!history || history.length === 0) return '';
+
+    const lines: string[] = [];
+    for (const entry of history) {
+      for (const item of entry.items) {
+        lines.push(`[Turn ${entry.turn}] [${item.category}] ${item.content}`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  /**
+   * 将累积的发散记录格式化为 Customer 可读的文本
+   */
+  private formatDivergenceLogForCustomer(state: any): string {
+    const log = state.divergenceLog as Array<{ turn: number; userText: string; assistantText: string; direction: string; degree: string }> | undefined;
+    if (!log || log.length === 0) return '';
+
+    return log
+      .map(entry => entry.direction)
+      .filter(Boolean)
+      .join('\n');
   }
 
   /**
@@ -817,19 +944,8 @@ class MAConversationService {
       customerPrompt: string;
       customerMessages: Array<{ role: 'system' | 'user' | 'assistant', content: string }>;
     };
-    // Multi-F 模式下的额外 timing 信息
-    multiFTiming?: {
-      trustMs: number;
-      stageMs: number;
-      stateMs: number;
-      totalMs: number;
-    } | undefined;
-    // Multi-F 模式下的三个子任务审计信息
-    multiFAuditInfos?: {
-      trust: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-      stage: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-      state: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-    } | undefined;
+    multiFTiming?: MAReplyResult['multiFTiming'];
+    multiFAuditInfos?: MAReplyResult['multiFAuditInfos'];
   }> {
     console.log(`🚀 [MA-Stream] Facilitator 阶段开始 (mode: ${facilitatorMode})`);
     
@@ -847,22 +963,27 @@ class MAConversationService {
     const memoryWindowSize = await systemSettingsService.getMemoryWindowSize();
     const recentMessages = await this.getRecentMessages(conversationId, memoryWindowSize);
     
+    // 4.1 计算对话轮次（用于 progressSummary append）
+    const allMessagesForTurn = await this.getAllMessages(conversationId);
+    const streamTurnNumber = this.countTurnNumber(allMessagesForTurn);
+    
     // 5. 格式化对话流程
     const dialogProcedure = this.formatDialogProcedureFromScene(scene);
     
     let facilitatorOutput: any;
     let facilitatorRawResponse: string;
     let facilitatorAuditInfo: AgentAuditInfo;
-    let multiFTiming: { trustMs: number; stageMs: number; stateMs: number; totalMs: number } | undefined;
-    let multiFAuditInfos: {
-      trust: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-      stage: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-      state: { subType: string; systemPrompt: string; rawResponse: string; parsedOutput: any; durationMs: number; model: string; promptTokens: number; completionTokens: number; totalTokens: number; apiRequestFull: any; apiResponseFull: any };
-    } | undefined;
+    let multiFTiming: MAReplyResult['multiFTiming'];
+    let multiFAuditInfos: MAReplyResult['multiFAuditInfos'];
     
     if (facilitatorMode === 'multi') {
       // ============ Multi-Facilitator 并行模式 ============
       console.log('🔀 [MA-Stream] 使用 Multi-Facilitator 并行模式');
+      
+      // 获取全量消息，用于 State Updater 的对话历史文本变量
+      const allMessages = await this.getAllMessages(conversationId);
+      const fullDialogHistoryText = this.formatDialogHistoryText(allMessages);
+      const recentFiveTurnsText = this.getRecentNTurnsText(allMessages, 5);
       
       // 构建 Multi-F 上下文
       const multiFContext: MultiFacilitatorContext = {
@@ -871,6 +992,8 @@ class MAConversationService {
           role: m.role,
           content: m.content
         })),
+        fullDialogHistoryText,
+        recentFiveTurnsText,
         currentPsychState: currentMentalState,
         scene: {
           id: scene.id,
@@ -881,10 +1004,12 @@ class MAConversationService {
           dialog_procedure: dialogProcedure,
           ending_sign: scene.ending_sign
         },
-        model: actualModel
+        model: actualModel,
+        accumulatedExtractedInfo: (currentMentalState as any).extractedInfoHistory || [],
+        accumulatedDivergenceLog: (currentMentalState as any).divergenceLog || []
       };
       
-      // 并行调用三个子任务
+      // 并行调用五个子任务
       const startTime = Date.now();
       const multiFResult = await maMultiFacilitatorService.processParallel(multiFContext);
       
@@ -894,6 +1019,10 @@ class MAConversationService {
         mentalStateUpdate: multiFResult.mentalStateUpdate
       };
       
+      // 暂存 infoExtractor 和 divergenceDetector 用于后续处理
+      (facilitatorOutput as any)._infoExtractor = multiFResult.infoExtractor;
+      (facilitatorOutput as any)._divergenceDetector = multiFResult.divergenceDetector;
+      
       facilitatorRawResponse = JSON.stringify({
         mode: 'multi',
         timing: multiFResult.timing,
@@ -901,10 +1030,10 @@ class MAConversationService {
       });
       
       facilitatorAuditInfo = {
-        systemPrompt: '(Multi-F mode - 3 parallel calls)',
+        systemPrompt: '(Multi-F mode - 5 parallel calls)',
         apiRequestFull: '(Multi-F mode)',
         apiResponseFull: '(Multi-F mode)',
-        promptTokens: 0,  // Multi-F 模式下不单独计算 token（三个子任务各自计算）
+        promptTokens: 0,
         completionTokens: 0,
         totalTokens: 0,
         responseTimeMs: Date.now() - startTime
@@ -939,10 +1068,11 @@ class MAConversationService {
       console.log('✅ [MA-Stream] Facilitator 完成:', facilitatorOutput.stageInfo.current_stage_type);
     }
     
-    // 更新心理状态
+    // 更新心理状态（传入轮次号用于 progressSummary append）
     const updatedMentalState = psychologicalStateManager.updatePsychologicalState(
       currentMentalState,
-      facilitatorOutput.mentalStateUpdate as any
+      facilitatorOutput.mentalStateUpdate as any,
+      streamTurnNumber
     );
     
     // 关键修复：把 stageInfo 中的阶段信息更新到心理状态中（两个地方都要更新！）
@@ -952,6 +1082,25 @@ class MAConversationService {
     }
     (updatedMentalState as any).stage.currentStage = facilitatorOutput.stageInfo.current_stage_type as any;
     (updatedMentalState as any).stage.why_current_stage = facilitatorOutput.stageInfo.why_current_stage || '';
+
+    // Multi-F 模式：累积信息提取和发散记录
+    if ((facilitatorOutput as any)._infoExtractor) {
+      psychologicalStateManager.appendExtractedInfo(
+        updatedMentalState, streamTurnNumber, (facilitatorOutput as any)._infoExtractor.newItems
+      );
+    }
+    if ((facilitatorOutput as any)._divergenceDetector?.hasDivergence) {
+      const streamAllMessages = await this.getAllMessages(conversationId);
+      const lastUserMsg = this.getLastMessageByRole(streamAllMessages, 'user');
+      const lastAssistantMsg = this.getLastMessageByRole(streamAllMessages, 'assistant');
+      psychologicalStateManager.appendDivergenceLog(updatedMentalState, {
+        turn: streamTurnNumber,
+        userText: lastUserMsg,
+        assistantText: lastAssistantMsg,
+        direction: (facilitatorOutput as any)._divergenceDetector.direction,
+        degree: (facilitatorOutput as any)._divergenceDetector.degree
+      });
+    }
     
     // 准备 Customer 上下文
     const currentStageIdForCustomer = facilitatorOutput.stageInfo.current_stage_id;
@@ -964,11 +1113,12 @@ class MAConversationService {
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,
       behaviorPrinciples: '',
-      currentMentalState: JSON.stringify(updatedMentalState, null, 2),
-      // Other 环节专用
+      currentMentalState: this.serializeMentalStateForPrompt(updatedMentalState),
       current_stage_id: currentStageIdForCustomer,
       stageSummary: stageSummaryForCustomer,
-      keyMessages: keyMessagesForCustomer
+      keyMessages: keyMessagesForCustomer,
+      extractedInfo: this.formatExtractedInfoForCustomer(updatedMentalState),
+      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState)
     };
     
     const customerPrompt = await maCustomerService.buildCustomerPrompt(customerInput);

@@ -19,6 +19,11 @@ interface GradeData {
   duration_ms?: number;
 }
 
+interface MessageData {
+  role: string;
+  content: string;
+}
+
 interface TrialData {
   id: string;
   run_id: string;
@@ -31,6 +36,7 @@ interface TrialData {
   scenario_title?: string;
   simulator_name?: string;
   grades: GradeData[];
+  messages?: MessageData[];
 }
 
 interface RunData {
@@ -171,6 +177,11 @@ export class ManasimEvalExportService {
           reason: grade.reason,
           model: grade.model_used,
           duration_ms: grade.duration_ms
+        })),
+        conversation: (trial.messages || []).map((msg, idx) => ({
+          turn: idx + 1,
+          role: msg.role,
+          content: msg.content
         }))
       })),
       exported_at: new Date().toISOString()
@@ -183,7 +194,8 @@ export class ManasimEvalExportService {
    * 导出执行报告为 CSV 格式
    */
   exportRunToCSV(runData: RunData): string {
-    const headers = [
+    // Part 1: Grades
+    const gradeHeaders = [
       'Trial ID',
       'Trial Number',
       'Scenario',
@@ -196,11 +208,11 @@ export class ManasimEvalExportService {
       'Duration (ms)'
     ];
     
-    const rows: string[][] = [];
+    const gradeRows: string[][] = [];
     
     for (const trial of runData.trials) {
       for (const grade of trial.grades) {
-        rows.push([
+        gradeRows.push([
           trial.id,
           String(trial.trial_number),
           trial.scenario_title || '',
@@ -214,11 +226,41 @@ export class ManasimEvalExportService {
         ]);
       }
     }
+
+    // Part 2: Conversations
+    const convHeaders = [
+      'Trial ID',
+      'Trial Number',
+      'Scenario',
+      'Turn',
+      'Role',
+      'Content'
+    ];
+
+    const convRows: string[][] = [];
+
+    for (const trial of runData.trials) {
+      const msgs = trial.messages || [];
+      msgs.forEach((msg, idx) => {
+        convRows.push([
+          trial.id,
+          String(trial.trial_number),
+          trial.scenario_title || '',
+          String(idx + 1),
+          msg.role,
+          msg.content
+        ]);
+      });
+    }
     
-    // 构建 CSV
     const csvLines = [
-      headers.join(','),
-      ...rows.map(row => row.map(cell => this.escapeCSV(cell)).join(','))
+      '--- Grades ---',
+      gradeHeaders.join(','),
+      ...gradeRows.map(row => row.map(cell => this.escapeCSV(cell)).join(',')),
+      '',
+      '--- Conversations ---',
+      convHeaders.join(','),
+      ...convRows.map(row => row.map(cell => this.escapeCSV(cell)).join(','))
     ];
     
     return csvLines.join('\n');

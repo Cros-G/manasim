@@ -15,6 +15,8 @@ import {
   TrustEvaluatorOutput,
   StageEvaluatorOutput,
   StateUpdaterOutput,
+  InfoExtractorOutput,
+  DivergenceDetectorOutput,
   MultiFacilitatorOutput,
   MAStageType,
   FacilitatorMentalStateUpdate,
@@ -48,20 +50,33 @@ class MAMultiFacilitatorService {
       }
       
       // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
-      systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
+      const renderVars: Record<string, string> = {
         roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
-        previousTrust: JSON.stringify(previousTrust, null, 2)
-      });
-      
+        previousTrust: JSON.stringify(previousTrust, null, 2),
+        dialogHistory: context.fullDialogHistoryText || '',
+        fullDialogHistoryText: context.fullDialogHistoryText || '',
+        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        '5turns_dialog_history': context.recentFiveTurnsText || '',
+        ...this.extractStatusVars(context.currentPsychState)
+      };
+
+      systemPrompt = maPromptService.renderPrompt(promptConfig.template, renderVars);
+
       // 构建消息
-      const messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      if (variant !== 'h' && context.fullDialogHistoryText) {
+        messages = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptConfig.userMessage || '请输出信任度评估。' }
+        ];
+      } else {
+        messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      }
       
-      // 调用 AI
       const aiResult = await this.callAI(context.model, messages);
       rawResponse = aiResult.content;
       
-      // 解析结果
       const parsed = this.parseJsonResponse(rawResponse);
       
       const durationMs = Date.now() - startTime;
@@ -147,22 +162,39 @@ class MAMultiFacilitatorService {
       // 获取提示词模板
       const promptConfig = await maPromptService.getPromptByType('facilitator_stage');
       
+      // 获取当前 variant
+      const variant = await systemSettingsService.getActiveMAVariant();
+      
       // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
-      systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
+      const renderVars: Record<string, string> = {
         roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
         dialogProcedure: context.scene.dialog_procedure || '',
-        endingSign: context.scene.ending_sign || ''
-      });
+        endingSign: context.scene.ending_sign || '',
+        dialogHistory: context.fullDialogHistoryText || '',
+        fullDialogHistoryText: context.fullDialogHistoryText || '',
+        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        '5turns_dialog_history': context.recentFiveTurnsText || '',
+        ...this.extractStatusVars(context.currentPsychState)
+      };
+      
+      systemPrompt = maPromptService.renderPrompt(promptConfig.template, renderVars);
       
       // 构建消息
-      const messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      if (variant !== 'h' && context.fullDialogHistoryText) {
+        // Classic 新方式：system prompt（含对话历史）+ 固定触发消息
+        messages = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptConfig.userMessage || '请输出环节判定。' }
+        ];
+      } else {
+        messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      }
       
-      // 调用 AI
       const aiResult = await this.callAI(context.model, messages);
       rawResponse = aiResult.content;
       
-      // 解析结果
       const parsed = this.parseJsonResponse(rawResponse);
       
       const durationMs = Date.now() - startTime;
@@ -245,6 +277,8 @@ class MAMultiFacilitatorService {
 
   /**
    * 认知状态更新
+   * - Classic 版：对话历史作为模板变量注入 system prompt，发固定 user 消息触发
+   * - H 版：保持原方式（对话历史作为 user/assistant 消息对）
    */
   async updateState(context: MultiFacilitatorContext): Promise<StateUpdaterOutput> {
     const startTime = Date.now();
@@ -252,24 +286,41 @@ class MAMultiFacilitatorService {
     let rawResponse = '';
     
     try {
+      // 获取当前 variant，决定走哪套逻辑
+      const variant = await systemSettingsService.getActiveMAVariant();
+      
       // 获取提示词模板
       const promptConfig = await maPromptService.getPromptByType('facilitator_state');
       
-      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
-      systemPrompt = maPromptService.renderPrompt(promptConfig.template, {
+      // 构建渲染变量
+      const renderVars: Record<string, string> = {
         roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
         detailedBackground: context.scene.detailed_background || '',
-        previousMentalState: JSON.stringify(context.currentPsychState, null, 2)
-      });
-      
+        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
+        dialogHistory: context.fullDialogHistoryText || '',
+        fullDialogHistoryText: context.fullDialogHistoryText || '',
+        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        '5turns_dialog_history': context.recentFiveTurnsText || '',
+        ...this.extractStatusVars(context.currentPsychState)
+      };
+
+      systemPrompt = maPromptService.renderPrompt(promptConfig.template, renderVars);
+
       // 构建消息
-      const messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      if (variant !== 'h' && context.fullDialogHistoryText) {
+        // Classic 新方式：system prompt（含对话历史）+ 固定触发消息
+        messages = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptConfig.userMessage || '请输出认知状态的更新。' }
+        ];
+      } else {
+        messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      }
       
-      // 调用 AI
       const aiResult = await this.callAI(context.model, messages);
       rawResponse = aiResult.content;
       
-      // 解析结果
       const parsed = this.parseJsonResponse(rawResponse);
       
       const durationMs = Date.now() - startTime;
@@ -323,26 +374,212 @@ class MAMultiFacilitatorService {
   }
 
   /**
-   * 并行调用三个子任务，合并结果
+   * 信息提取器：从当轮对话中提取关注点、异议、关键信息等
+   */
+  async extractInfo(context: MultiFacilitatorContext): Promise<InfoExtractorOutput> {
+    const startTime = Date.now();
+    let systemPrompt = '';
+    let rawResponse = '';
+
+    const emptyAudit = (durationMs: number): SubFacilitatorAuditInfo => ({
+      subType: 'facilitator_info_extractor',
+      systemPrompt,
+      rawResponse,
+      parsedOutput: null,
+      durationMs,
+      model: context.model,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      apiRequestFull: null,
+      apiResponseFull: null
+    });
+
+    try {
+      const promptConfig = await maPromptService.getPromptByType('facilitator_info_extractor');
+      const variant = await systemSettingsService.getActiveMAVariant();
+
+      const hasExtractedHistory = Array.isArray(context.accumulatedExtractedInfo) && context.accumulatedExtractedInfo.length > 0;
+
+      const renderVars: Record<string, string> = {
+        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailedBackground: context.scene.detailed_background || '',
+        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
+        accumulatedExtractedInfo: hasExtractedHistory
+          ? JSON.stringify(context.accumulatedExtractedInfo, null, 2)
+          : '(暂无历史提取信息)',
+        dialogHistory: context.fullDialogHistoryText || '(暂无对话历史)',
+        fullDialogHistoryText: context.fullDialogHistoryText || '(暂无对话历史)',
+        recentFiveTurnsText: context.recentFiveTurnsText || '(暂无对话历史)',
+        '5turns_dialog_history': context.recentFiveTurnsText || '',
+        ...this.extractStatusVars(context.currentPsychState)
+      };
+
+      systemPrompt = maPromptService.renderPrompt(promptConfig.template, renderVars);
+
+      let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      if (variant !== 'h' && context.fullDialogHistoryText) {
+        messages = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptConfig.userMessage || '请提取本轮对话中的关键信息。' }
+        ];
+      } else {
+        messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      }
+
+      const aiResult = await this.callAI(context.model, messages);
+      rawResponse = aiResult.content;
+
+      const parsed = this.parseJsonResponse(rawResponse);
+      const durationMs = Date.now() - startTime;
+
+      const auditInfo: SubFacilitatorAuditInfo = {
+        subType: 'facilitator_info_extractor',
+        systemPrompt,
+        rawResponse,
+        parsedOutput: parsed,
+        durationMs,
+        model: context.model,
+        promptTokens: aiResult.promptTokens,
+        completionTokens: aiResult.completionTokens,
+        totalTokens: aiResult.totalTokens,
+        apiRequestFull: aiResult.apiRequestFull,
+        apiResponseFull: aiResult.apiResponseFull
+      };
+
+      const newItems = Array.isArray(parsed?.newItems) ? parsed.newItems : [];
+
+      return { newItems, durationMs, auditInfo };
+    } catch (error) {
+      console.error('[Multi-F InfoExtractor] 执行失败:', error);
+      const durationMs = Date.now() - startTime;
+      return { newItems: [], durationMs, auditInfo: emptyAudit(durationMs) };
+    }
+  }
+
+  /**
+   * 发散判定器：判定对话是否偏离 AI 人设知识、关注点和异议
+   * LLM 只输出分析结论，原话由调用方代码拼接
+   */
+  async detectDivergence(context: MultiFacilitatorContext): Promise<DivergenceDetectorOutput> {
+    const startTime = Date.now();
+    let systemPrompt = '';
+    let rawResponse = '';
+
+    const emptyAudit = (durationMs: number): SubFacilitatorAuditInfo => ({
+      subType: 'facilitator_divergence',
+      systemPrompt,
+      rawResponse,
+      parsedOutput: null,
+      durationMs,
+      model: context.model,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      apiRequestFull: null,
+      apiResponseFull: null
+    });
+
+    try {
+      const promptConfig = await maPromptService.getPromptByType('facilitator_divergence');
+      const variant = await systemSettingsService.getActiveMAVariant();
+
+      const hasDivergenceHistory = Array.isArray(context.accumulatedDivergenceLog) && context.accumulatedDivergenceLog.length > 0;
+
+      const renderVars: Record<string, string> = {
+        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailedBackground: context.scene.detailed_background || '',
+        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
+        accumulatedDivergenceLog: hasDivergenceHistory
+          ? JSON.stringify(context.accumulatedDivergenceLog, null, 2)
+          : '(暂无历史发散记录)',
+        dialogHistory: context.fullDialogHistoryText || '(暂无对话历史)',
+        fullDialogHistoryText: context.fullDialogHistoryText || '(暂无对话历史)',
+        recentFiveTurnsText: context.recentFiveTurnsText || '(暂无对话历史)',
+        '5turns_dialog_history': context.recentFiveTurnsText || '',
+        ...this.extractStatusVars(context.currentPsychState)
+      };
+
+      systemPrompt = maPromptService.renderPrompt(promptConfig.template, renderVars);
+
+      let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      if (variant !== 'h' && context.fullDialogHistoryText) {
+        messages = [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptConfig.userMessage || '请判定本轮对话的发散程度。' }
+        ];
+      } else {
+        messages = this.buildMessages(context.dialogHistory, systemPrompt);
+      }
+
+      const aiResult = await this.callAI(context.model, messages);
+      rawResponse = aiResult.content;
+
+      const parsed = this.parseJsonResponse(rawResponse);
+      const durationMs = Date.now() - startTime;
+
+      const auditInfo: SubFacilitatorAuditInfo = {
+        subType: 'facilitator_divergence',
+        systemPrompt,
+        rawResponse,
+        parsedOutput: parsed,
+        durationMs,
+        model: context.model,
+        promptTokens: aiResult.promptTokens,
+        completionTokens: aiResult.completionTokens,
+        totalTokens: aiResult.totalTokens,
+        apiRequestFull: aiResult.apiRequestFull,
+        apiResponseFull: aiResult.apiResponseFull
+      };
+
+      const validDegrees = ['none', 'slight', 'moderate', 'severe'] as const;
+      const degree = validDegrees.includes(parsed?.degree) ? parsed.degree : 'none';
+
+      return {
+        hasDivergence: !!parsed?.hasDivergence,
+        direction: parsed?.direction || '',
+        degree,
+        reasoning: parsed?.reasoning || '',
+        durationMs,
+        auditInfo
+      };
+    } catch (error) {
+      console.error('[Multi-F Divergence] 执行失败:', error);
+      const durationMs = Date.now() - startTime;
+      return {
+        hasDivergence: false,
+        direction: '',
+        degree: 'none',
+        reasoning: '(执行失败)',
+        durationMs,
+        auditInfo: emptyAudit(durationMs)
+      };
+    }
+  }
+
+  /**
+   * 并行调用五个子任务，合并结果
    */
   async processParallel(context: MultiFacilitatorContext): Promise<MultiFacilitatorOutput> {
     const startTime = Date.now();
     
-    console.log('🚀 [Multi-F] 开始并行调用三个子任务...');
+    console.log('🚀 [Multi-F] 开始并行调用五个子任务...');
     
     // 获取当前 variant
     const variant = await systemSettingsService.getActiveMAVariant();
     
-    // 并行调用三个子任务
-    const [trustResult, stageResult, stateResult] = await Promise.all([
+    // 并行调用五个子任务
+    const [trustResult, stageResult, stateResult, infoResult, divergenceResult] = await Promise.all([
       this.evaluateTrust(context),
       this.evaluateStage(context),
-      this.updateState(context)
+      this.updateState(context),
+      this.extractInfo(context),
+      this.detectDivergence(context)
     ]);
     
     const totalMs = Date.now() - startTime;
     
-    console.log(`✅ [Multi-F] 并行调用完成，耗时: ${totalMs}ms (Trust: ${trustResult.durationMs}ms, Stage: ${stageResult.durationMs}ms, State: ${stateResult.durationMs}ms)`);
+    console.log(`✅ [Multi-F] 并行调用完成，耗时: ${totalMs}ms (Trust: ${trustResult.durationMs}ms, Stage: ${stageResult.durationMs}ms, State: ${stateResult.durationMs}ms, Info: ${infoResult.durationMs}ms, Div: ${divergenceResult.durationMs}ms)`);
     
     // 合并结果 - 构建 mentalStateUpdate
     const mentalStateUpdate: FacilitatorMentalStateUpdate = {} as any;
@@ -385,17 +622,22 @@ class MAMultiFacilitatorService {
         why_current_stage: stageResult.why_current_stage
       },
       mentalStateUpdate,
+      infoExtractor: infoResult,
+      divergenceDetector: divergenceResult,
       timing: {
         trustMs: trustResult.durationMs,
         stageMs: stageResult.durationMs,
         stateMs: stateResult.durationMs,
+        infoExtractorMs: infoResult.durationMs,
+        divergenceMs: divergenceResult.durationMs,
         totalMs
       },
-      // 三个子任务的审计信息
       auditInfos: {
         trust: trustResult.auditInfo,
         stage: stageResult.auditInfo,
-        state: stateResult.auditInfo
+        state: stateResult.auditInfo,
+        infoExtractor: infoResult.auditInfo,
+        divergence: divergenceResult.auditInfo
       }
     };
   }
@@ -420,6 +662,35 @@ class MAMultiFacilitatorService {
     }
     
     return messages;
+  }
+
+  /**
+   * 序列化心理状态，剥离 extractedInfoHistory/divergenceLog（它们通过独立变量注入）
+   */
+  private serializePsychStateForPrompt(state: any): string {
+    if (!state) return '{}';
+    const { extractedInfoHistory, divergenceLog, ...clean } = state;
+    return JSON.stringify(clean, null, 2);
+  }
+
+  /**
+   * 从心理状态中提取 concernStatus / objectionStatus 摘要
+   * 供 facilitator prompt 模板使用（与 maCustomerService 保持格式一致）
+   */
+  private extractStatusVars(state: any): { concernStatus: string; objectionStatus: string } {
+    const cs = state?.customerState || state || {};
+
+    const concerns = cs.concernPoints || [];
+    const concernStatus = concerns.length > 0
+      ? concerns.map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`).join(', ')
+      : '(无关注点)';
+
+    const objections = cs.keyObjections || [];
+    const objectionStatus = objections.length > 0
+      ? objections.map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`).join(', ')
+      : '(无异议)';
+
+    return { concernStatus, objectionStatus };
   }
 
   /**

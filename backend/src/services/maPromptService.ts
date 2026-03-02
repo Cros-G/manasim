@@ -116,6 +116,11 @@ class MAPromptService {
       values.push(JSON.stringify(data.variables));
     }
 
+    if (data.userMessage !== undefined) {
+      updates.push('user_message = ?');
+      values.push(data.userMessage);
+    }
+
     values.push(id);
 
     await db.run(
@@ -131,7 +136,7 @@ class MAPromptService {
    */
   async createVersion(
     promptType: MAPromptType,
-    data: { name: string; template: string; variables?: string[] }
+    data: { name: string; template: string; variables?: string[]; userMessage?: string | null }
   ): Promise<MAPrompt> {
     // 获取当前类型的最大版本号
     const maxVersionRow = await db.get<{ max_version: number }>(
@@ -145,9 +150,9 @@ class MAPromptService {
     const variables = JSON.stringify(data.variables || []);
 
     await db.run(
-      `INSERT INTO ma_prompts (id, name, prompt_type, template, variables, is_active, version, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-      [id, data.name, promptType, data.template, variables, newVersion, now, now]
+      `INSERT INTO ma_prompts (id, name, prompt_type, template, variables, user_message, is_active, version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [id, data.name, promptType, data.template, variables, data.userMessage ?? null, newVersion, now, now]
     );
 
     return this.getPromptById(id);
@@ -235,6 +240,7 @@ class MAPromptService {
       promptType: row.prompt_type as MAPromptType,
       template: row.template,
       variables,
+      userMessage: row.user_message ?? null,
       isActive: row.is_active === 1,
       version: row.version,
       variant: (row.variant || 'classic') as 'classic' | 'h',

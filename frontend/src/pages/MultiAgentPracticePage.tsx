@@ -10,7 +10,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Row, Col, Card, Button, List, Modal, Form, Select, Input, Radio,
-  message, Empty, Tag, Space, Spin, Typography, Popconfirm
+  message, Empty, Tag, Space, Spin, Typography, Popconfirm, Checkbox
 } from 'antd';
 import { 
   PlusOutlined, RobotOutlined, EditOutlined, DeleteOutlined,
@@ -47,6 +47,9 @@ const MultiAgentPracticePage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [creationType, setCreationType] = useState<'new' | 'from_scenario'>('new');
   const [form] = Form.useForm();
+
+  // 批量选择
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // 编辑名称
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -190,6 +193,41 @@ const MultiAgentPracticePage: React.FC = () => {
     }
   };
 
+  // 批量删除
+  const handleBatchDelete = async () => {
+    if (selectedIds.size === 0) return;
+    try {
+      await maApi.conversations.batchDelete(Array.from(selectedIds));
+      message.success(`成功删除 ${selectedIds.size} 个对话`);
+      setSelectedIds(new Set());
+      if (selectedConversation && selectedIds.has(selectedConversation.id)) {
+        setSelectedConversation(null);
+      }
+      loadConversations();
+    } catch (error: any) {
+      console.error('批量删除失败:', error);
+      message.error(error.response?.data?.message || '批量删除失败');
+    }
+  };
+
+  const toggleSelectId = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === conversations.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(conversations.map(c => c.id)));
+    }
+  };
+
   // 打开创建对话模态框（同时刷新残局列表）
   const handleOpenCreateModal = () => {
     setModalVisible(true);
@@ -261,7 +299,15 @@ const MultiAgentPracticePage: React.FC = () => {
         ]}
       >
         <List.Item.Meta
-          avatar={<BranchesOutlined style={{ fontSize: 24, color: '#1890ff' }} />}
+          avatar={
+            <Space>
+              <Checkbox
+                checked={selectedIds.has(conversation.id)}
+                onClick={(e) => toggleSelectId(conversation.id, e as any)}
+              />
+              <BranchesOutlined style={{ fontSize: 24, color: '#1890ff' }} />
+            </Space>
+          }
           title={
             isEditing ? (
               <Input
@@ -346,10 +392,34 @@ const MultiAgentPracticePage: React.FC = () => {
                 </Button>
               </Empty>
             ) : (
-              <List
-                dataSource={conversations}
-                renderItem={renderConversationItem}
-              />
+              <>
+                <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Checkbox
+                    indeterminate={selectedIds.size > 0 && selectedIds.size < conversations.length}
+                    checked={selectedIds.size === conversations.length && conversations.length > 0}
+                    onChange={toggleSelectAll}
+                  >
+                    全选 ({selectedIds.size}/{conversations.length})
+                  </Checkbox>
+                  {selectedIds.size > 0 && (
+                    <Popconfirm
+                      title={`确定要删除选中的 ${selectedIds.size} 个对话吗？`}
+                      onConfirm={handleBatchDelete}
+                      okText="确定"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                    >
+                      <Button danger size="small" icon={<DeleteOutlined />}>
+                        批量删除 ({selectedIds.size})
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </div>
+                <List
+                  dataSource={conversations}
+                  renderItem={renderConversationItem}
+                />
+              </>
             )}
           </Card>
         </Col>

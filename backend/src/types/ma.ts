@@ -90,7 +90,9 @@ export type MAPromptType =
   | 'customer'
   | 'facilitator_trust'
   | 'facilitator_stage'
-  | 'facilitator_state';
+  | 'facilitator_state'
+  | 'facilitator_info_extractor'
+  | 'facilitator_divergence';
 
 /**
  * Facilitator 运行模式
@@ -108,6 +110,7 @@ export interface MAPrompt {
   promptType: MAPromptType;
   template: string;
   variables: string[];
+  userMessage: string | null;
   isActive: boolean;
   version: number;
   variant: 'classic' | 'h';
@@ -125,6 +128,7 @@ export interface MAPromptRow {
   prompt_type: string;
   template: string;
   variables: string;  // JSON string
+  user_message: string | null;
   is_active: number;  // SQLite boolean
   version: number;
   variant: string;
@@ -227,7 +231,7 @@ export interface FacilitatorRawOutput {
  * 子 Facilitator 审计信息
  */
 export interface SubFacilitatorAuditInfo {
-  subType: 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state';
+  subType: 'facilitator_trust' | 'facilitator_stage' | 'facilitator_state' | 'facilitator_info_extractor' | 'facilitator_divergence';
   systemPrompt: string;
   rawResponse: string;
   parsedOutput: any;
@@ -306,22 +310,69 @@ export interface StateUpdaterOutput {
 }
 
 /**
+ * Info Extractor 提取的单条信息项
+ * category 由 LLM 根据角色背景动态推断（如"对方引用的临床证据"、"安全性信息"等）
+ */
+export interface ExtractedInfoItem {
+  category: string;
+  content: string;
+  source: 'user' | 'assistant';
+}
+
+/**
+ * Info Extractor 输出
+ */
+export interface InfoExtractorOutput {
+  newItems: ExtractedInfoItem[];
+  durationMs: number;
+  auditInfo: SubFacilitatorAuditInfo;
+}
+
+/**
+ * Divergence Detector 输出（LLM 分析结果，不含原话）
+ */
+export interface DivergenceDetectorOutput {
+  hasDivergence: boolean;
+  direction: string;
+  degree: 'none' | 'slight' | 'moderate' | 'severe';
+  reasoning: string;
+  durationMs: number;
+  auditInfo: SubFacilitatorAuditInfo;
+}
+
+/**
+ * 累积的发散事件记录（含代码拼接的原话）
+ */
+export interface DivergenceLogEntry {
+  turn: number;
+  userText: string;
+  assistantText: string;
+  direction: string;
+  degree: string;
+}
+
+/**
  * Multi-Facilitator 合并后的输出
  */
 export interface MultiFacilitatorOutput {
   stageInfo: FacilitatorStageInfo;
   mentalStateUpdate: FacilitatorMentalStateUpdate;
+  infoExtractor: InfoExtractorOutput;
+  divergenceDetector: DivergenceDetectorOutput;
   timing: {
     trustMs: number;
     stageMs: number;
     stateMs: number;
+    infoExtractorMs: number;
+    divergenceMs: number;
     totalMs: number;
   };
-  // 三个子任务的审计信息
   auditInfos: {
     trust: SubFacilitatorAuditInfo;
     stage: SubFacilitatorAuditInfo;
     state: SubFacilitatorAuditInfo;
+    infoExtractor: SubFacilitatorAuditInfo;
+    divergence: SubFacilitatorAuditInfo;
   };
 }
 
@@ -331,9 +382,17 @@ export interface MultiFacilitatorOutput {
 export interface MultiFacilitatorContext {
   conversationId: string;
   dialogHistory: Array<{ role: string; content: string }>;
+  /** 全量对话历史文本（客户:/销售: 格式） */
+  fullDialogHistoryText?: string;
+  /** 最近5轮对话历史文本（客户:/销售: 格式），不满5轮则为全部 */
+  recentFiveTurnsText?: string;
   currentPsychState: any;
   scene: any;
   model: string;
+  /** 历史累积的提取信息（传给 Info Extractor 做去重参考） */
+  accumulatedExtractedInfo?: Array<{ turn: number; items: ExtractedInfoItem[] }>;
+  /** 历史累积的发散记录（传给 Divergence Detector 做上下文参考） */
+  accumulatedDivergenceLog?: DivergenceLogEntry[];
 }
 
 // ============================================================================
@@ -363,6 +422,9 @@ export interface CustomerInputVariables {
   stageSummary?: string;      // 当前环节概况（从 dialogProcedure 中获取）
   keyMessages?: string;       // 待传递的关键信息（格式化文本）
   current_stage_id?: string;    // 当前环节ID（如 value_demonstration_1）
+  // ---- Multi-F 新增：信息提取器 + 发散判定器 ----
+  extractedInfo?: string;     // 累积提取信息（格式化文本）
+  divergenceLog?: string;     // 累积发散记录（格式化文本）
 }
 
 /**
@@ -429,11 +491,15 @@ export interface MAReplyResult {
     trust: SubFacilitatorAuditInfo;
     stage: SubFacilitatorAuditInfo;
     state: SubFacilitatorAuditInfo;
+    infoExtractor?: SubFacilitatorAuditInfo;
+    divergence?: SubFacilitatorAuditInfo;
   } | undefined;
   multiFTiming?: {
     trustMs: number;
     stageMs: number;
     stateMs: number;
+    infoExtractorMs?: number;
+    divergenceMs?: number;
     totalMs: number;
   } | undefined;
 }
@@ -472,6 +538,7 @@ export interface UpdateMAPromptRequest {
   name?: string;
   template?: string;
   variables?: string[];
+  userMessage?: string | null;
 }
 
 /**

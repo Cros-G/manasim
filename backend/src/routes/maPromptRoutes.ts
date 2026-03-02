@@ -19,7 +19,9 @@ const validatePromptType = (promptType: string): MAPromptType => {
     'customer',
     'facilitator_trust',
     'facilitator_stage',
-    'facilitator_state'
+    'facilitator_state',
+    'facilitator_info_extractor',
+    'facilitator_divergence'
   ];
   if (!validTypes.includes(promptType as MAPromptType)) {
     throw new ValidationError(`无效的提示词类型: ${promptType}，有效值: ${validTypes.join(', ')}`);
@@ -89,7 +91,7 @@ router.post('/type/:promptType/versions', async (req: Request, res: Response, ne
   try {
     const { promptType } = req.params as { promptType: string };
     const validatedType = validatePromptType(promptType);
-    const { name, template, variables } = req.body;
+    const { name, template, variables, userMessage } = req.body;
     
     if (!name || !template) {
       throw new ValidationError('名称和模板内容不能为空');
@@ -98,7 +100,8 @@ router.post('/type/:promptType/versions', async (req: Request, res: Response, ne
     const prompt = await maPromptService.createVersion(validatedType, {
       name,
       template,
-      variables
+      variables,
+      userMessage
     });
     
     res.status(201).json({ 
@@ -140,16 +143,17 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const { name, template, variables } = req.body;
+    const { name, template, variables, userMessage } = req.body;
     
     if (!id) {
       throw new ValidationError('提示词 ID 不能为空');
     }
     
-    const updateData: { name?: string; template?: string; variables?: string[] } = {};
+    const updateData: { name?: string; template?: string; variables?: string[]; userMessage?: string | null } = {};
     if (name !== undefined) updateData.name = name;
     if (template !== undefined) updateData.template = template;
     if (variables !== undefined) updateData.variables = variables;
+    if (userMessage !== undefined) updateData.userMessage = userMessage;
     
     if (Object.keys(updateData).length === 0) {
       throw new ValidationError('至少需要提供一个要更新的字段');

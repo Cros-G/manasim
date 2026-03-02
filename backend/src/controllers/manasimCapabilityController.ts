@@ -497,4 +497,3 @@ export async function importCapabilities(
     res.status(500).json({ success: false, error: error.message || '导入失败' });
   }
 }
-

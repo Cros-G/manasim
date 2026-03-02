@@ -3,6 +3,7 @@ import { db } from '../models/database';
 import { Scene, Role } from '../types';
 import { variableService } from './variableService';
 import { NotFoundError } from '../middleware/errorHandler';
+import { systemSettingsService } from './systemSettingsService';
 
 export interface Prompt {
   id: string;
@@ -77,11 +78,22 @@ class PromptService {
   }
 
   async getActivePromptByCategory(category: 'system' | 'persona' | 'evaluation' | 'fact_check' | 'skill_evaluation' | 'process_overview'): Promise<Prompt | null> {
-    const row = await db.get<PromptRow>(
-      'SELECT * FROM prompts WHERE category = ? AND is_active = 1 ORDER BY version DESC LIMIT 1',
-      [category]
+    const activeVariant = await systemSettingsService.getActiveMAVariant();
+
+    // 优先按 variant 精确匹配（适用于有 variant 的提示词，如 persona）
+    let row = await db.get<PromptRow>(
+      'SELECT * FROM prompts WHERE category = ? AND is_active = 1 AND variant = ? ORDER BY version DESC LIMIT 1',
+      [category, activeVariant]
     );
-    
+
+    // 回退：匹配 variant IS NULL 的提示词（适用于不区分变体的类别）
+    if (!row) {
+      row = await db.get<PromptRow>(
+        'SELECT * FROM prompts WHERE category = ? AND is_active = 1 AND variant IS NULL ORDER BY version DESC LIMIT 1',
+        [category]
+      );
+    }
+
     return row ? this.mapRowToPrompt(row) : null;
   }
 

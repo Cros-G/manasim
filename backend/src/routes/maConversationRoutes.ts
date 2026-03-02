@@ -168,6 +168,36 @@ router.post('/:id/messages', async (req: Request, res: Response, next: NextFunct
       callType: 'ma_facilitator'
     });
     
+    // Multi-F：记录 Info Extractor 和 Divergence Detector 审计日志
+    if (maReply.multiFAuditInfos?.infoExtractor) {
+      const ie = maReply.multiFAuditInfos.infoExtractor;
+      await auditService.logAIInteraction({
+        conversationId: id, userMessageId, aiMessageId,
+        systemPrompt: ie.systemPrompt, userInput: content,
+        aiRawOutput: ie.rawResponse,
+        aiParsedOutput: JSON.stringify(ie.parsedOutput, null, 2),
+        modelUsed: ie.model, isParsingSuccessful: !!ie.parsedOutput,
+        apiRequestFull: ie.apiRequestFull, apiResponseFull: ie.apiResponseFull,
+        promptTokens: ie.promptTokens, completionTokens: ie.completionTokens,
+        totalTokens: ie.totalTokens, responseTimeMs: ie.durationMs,
+        callType: 'ma_facilitator_info_extractor'
+      });
+    }
+    if (maReply.multiFAuditInfos?.divergence) {
+      const dv = maReply.multiFAuditInfos.divergence;
+      await auditService.logAIInteraction({
+        conversationId: id, userMessageId, aiMessageId,
+        systemPrompt: dv.systemPrompt, userInput: content,
+        aiRawOutput: dv.rawResponse,
+        aiParsedOutput: JSON.stringify(dv.parsedOutput, null, 2),
+        modelUsed: dv.model, isParsingSuccessful: !!dv.parsedOutput,
+        apiRequestFull: dv.apiRequestFull, apiResponseFull: dv.apiResponseFull,
+        promptTokens: dv.promptTokens, completionTokens: dv.completionTokens,
+        totalTokens: dv.totalTokens, responseTimeMs: dv.durationMs,
+        callType: 'ma_facilitator_divergence'
+      });
+    }
+    
     // 记录 Customer 审计日志
     await auditService.logAIInteraction({
       conversationId: id,
@@ -433,6 +463,44 @@ router.post('/:id/messages/stream', async (req: Request, res: Response) => {
         responseTimeMs: auditInfos.state.durationMs,
         callType: 'ma_facilitator_state'
       });
+      
+      // Info Extractor
+      if (auditInfos.infoExtractor) {
+        await auditService.logAIInteraction({
+          conversationId: id, userMessageId, aiMessageId,
+          systemPrompt: auditInfos.infoExtractor.systemPrompt, userInput: content,
+          aiRawOutput: auditInfos.infoExtractor.rawResponse,
+          aiParsedOutput: JSON.stringify(auditInfos.infoExtractor.parsedOutput, null, 2),
+          modelUsed: auditInfos.infoExtractor.model,
+          isParsingSuccessful: !!auditInfos.infoExtractor.parsedOutput,
+          apiRequestFull: auditInfos.infoExtractor.apiRequestFull,
+          apiResponseFull: auditInfos.infoExtractor.apiResponseFull,
+          promptTokens: auditInfos.infoExtractor.promptTokens,
+          completionTokens: auditInfos.infoExtractor.completionTokens,
+          totalTokens: auditInfos.infoExtractor.totalTokens,
+          responseTimeMs: auditInfos.infoExtractor.durationMs,
+          callType: 'ma_facilitator_info_extractor'
+        });
+      }
+      
+      // Divergence Detector
+      if (auditInfos.divergence) {
+        await auditService.logAIInteraction({
+          conversationId: id, userMessageId, aiMessageId,
+          systemPrompt: auditInfos.divergence.systemPrompt, userInput: content,
+          aiRawOutput: auditInfos.divergence.rawResponse,
+          aiParsedOutput: JSON.stringify(auditInfos.divergence.parsedOutput, null, 2),
+          modelUsed: auditInfos.divergence.model,
+          isParsingSuccessful: !!auditInfos.divergence.parsedOutput,
+          apiRequestFull: auditInfos.divergence.apiRequestFull,
+          apiResponseFull: auditInfos.divergence.apiResponseFull,
+          promptTokens: auditInfos.divergence.promptTokens,
+          completionTokens: auditInfos.divergence.completionTokens,
+          totalTokens: auditInfos.divergence.totalTokens,
+          responseTimeMs: auditInfos.divergence.durationMs,
+          callType: 'ma_facilitator_divergence'
+        });
+      }
     } else {
       // Single-F 模式：记录一条审计日志
       await auditService.logAIInteraction({
@@ -725,6 +793,44 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
         responseTimeMs: auditInfos.state.durationMs,
         callType: 'ma_facilitator_state_regenerate'
       });
+      
+      // Info Extractor
+      if (auditInfos.infoExtractor) {
+        await auditService.logAIInteraction({
+          conversationId: id, userMessageId: '', aiMessageId,
+          systemPrompt: auditInfos.infoExtractor.systemPrompt, userInput: '[重说]',
+          aiRawOutput: auditInfos.infoExtractor.rawResponse,
+          aiParsedOutput: JSON.stringify(auditInfos.infoExtractor.parsedOutput, null, 2),
+          modelUsed: auditInfos.infoExtractor.model,
+          isParsingSuccessful: !!auditInfos.infoExtractor.parsedOutput,
+          apiRequestFull: auditInfos.infoExtractor.apiRequestFull,
+          apiResponseFull: auditInfos.infoExtractor.apiResponseFull,
+          promptTokens: auditInfos.infoExtractor.promptTokens,
+          completionTokens: auditInfos.infoExtractor.completionTokens,
+          totalTokens: auditInfos.infoExtractor.totalTokens,
+          responseTimeMs: auditInfos.infoExtractor.durationMs,
+          callType: 'ma_facilitator_info_extractor_regenerate'
+        });
+      }
+      
+      // Divergence Detector
+      if (auditInfos.divergence) {
+        await auditService.logAIInteraction({
+          conversationId: id, userMessageId: '', aiMessageId,
+          systemPrompt: auditInfos.divergence.systemPrompt, userInput: '[重说]',
+          aiRawOutput: auditInfos.divergence.rawResponse,
+          aiParsedOutput: JSON.stringify(auditInfos.divergence.parsedOutput, null, 2),
+          modelUsed: auditInfos.divergence.model,
+          isParsingSuccessful: !!auditInfos.divergence.parsedOutput,
+          apiRequestFull: auditInfos.divergence.apiRequestFull,
+          apiResponseFull: auditInfos.divergence.apiResponseFull,
+          promptTokens: auditInfos.divergence.promptTokens,
+          completionTokens: auditInfos.divergence.completionTokens,
+          totalTokens: auditInfos.divergence.totalTokens,
+          responseTimeMs: auditInfos.divergence.durationMs,
+          callType: 'ma_facilitator_divergence_regenerate'
+        });
+      }
     } else {
       // Single-F 模式：记录一条审计日志
       await auditService.logAIInteraction({
@@ -796,6 +902,43 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
       },
       message: 'MA 重说成功'
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/ma/conversations/batch-delete
+ * 批量删除 MA 对话
+ */
+router.post('/batch-delete', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { ids } = req.body as { ids: string[] };
+    if (!Array.isArray(ids) || ids.length === 0) {
+      res.status(400).json({ error: '请提供要删除的对话ID数组' });
+      return;
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+
+    await db.run('BEGIN TRANSACTION');
+    try {
+      await db.run(`DELETE FROM messages WHERE conversation_id IN (${placeholders})`, ids);
+      await db.run(`DELETE FROM ai_audit_logs WHERE conversation_id IN (${placeholders})`, ids);
+      await db.run(
+        `DELETE FROM conversations WHERE id IN (${placeholders}) AND mode = 'multi_agent'`,
+        ids
+      );
+      await db.run('COMMIT');
+
+      res.json({
+        data: { deletedCount: ids.length },
+        message: `成功删除 ${ids.length} 个对话`
+      });
+    } catch (innerError) {
+      await db.run('ROLLBACK');
+      throw innerError;
+    }
   } catch (error) {
     next(error);
   }

@@ -339,6 +339,8 @@ export type ManasimPromptType =
   // 数值式 TMI 模式
   | 'tmi_behavior_driver_numeric' // 数值式 TMI 状态更新与行为驱动
   | 'manager_numeric'             // 数值式模式下的下属回复
+  // Nudger：检测不合理回复方向
+  | 'nudger'                      // Nudger - 检测并提醒下属回复方向偏离
   // 工具类
   | 'scenario_generator'  // 智能场景生成器
   | 'scenario_to_tmip'    // 场景到 TMIP 转化器（语义式）
@@ -1036,6 +1038,22 @@ export interface NumericTMIBehaviorDriverOutput {
     interest: { score: number; reason: string };
   };
   new_tmi_state: NumericTMIState;
+  reasoning: string;
+}
+
+// ============================================================================
+// Nudger 类型（检测 AI 下属回复方向偏离）
+// ============================================================================
+
+/**
+ * Nudger 输出
+ * - has_issue: 是否检测到不合理方向
+ * - reminder: 提醒内容（注入到 manager_numeric 提示词的 {{nudger}} 变量）
+ * - reasoning: 分析推理过程
+ */
+export interface NudgerOutput {
+  has_issue: boolean;
+  reminder: string;
   reasoning: string;
 }
 

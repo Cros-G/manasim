@@ -712,7 +712,8 @@ class ManasimManagerService {
     scenario?: ManasimScenario | null,
     userMessage?: string,
     tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string },
-    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
+    promptLanguage?: 'zh' | 'en',  // 🔥 提示词语言
+    nudgerReminder?: string         // 🔥 Nudger 提醒
   ): Promise<{ output: ManagerV3Output; rawResponse: string; durationMs: number }> {
     const startTime = Date.now();
 
@@ -791,6 +792,9 @@ class ManasimManagerService {
         trust_reason: tmiReasons?.trust_reason || '',
         mindset_reason: tmiReasons?.mindset_reason || '',
         interest_reason: tmiReasons?.interest_reason || '',
+
+        // 🔥 Nudger 提醒（与流式版本一致）
+        nudger: nudgerReminder || '',
       };
 
       // 获取并渲染数值式 Manager 提示词（支持多语言）
@@ -856,7 +860,8 @@ class ManasimManagerService {
     scenario?: ManasimScenario | null,
     userMessage?: string,
     tmiReasons?: { trust_reason: string; mindset_reason: string; interest_reason: string },
-    promptLanguage?: 'zh' | 'en'  // 🔥 新增：提示词语言
+    promptLanguage?: 'zh' | 'en',  // 🔥 提示词语言
+    nudgerReminder?: string         // 🔥 Nudger 提醒（空字符串 = 无提醒）
   ): Promise<{
     stream: AsyncGenerator<string, void, unknown>;
     getUsage: () => { promptTokens: number; completionTokens: number; totalTokens: number };  // 🔥 token 统计
@@ -936,6 +941,9 @@ class ManasimManagerService {
       trust_reason: tmiReasons?.trust_reason || '',
       mindset_reason: tmiReasons?.mindset_reason || '',
       interest_reason: tmiReasons?.interest_reason || '',
+      
+      // 🔥 Nudger 提醒（检测到方向偏离时注入）
+      nudger: nudgerReminder || '',
     };
 
     // 获取并渲染数值式 Manager 提示词（支持多语言）

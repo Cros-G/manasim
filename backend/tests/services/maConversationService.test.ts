@@ -224,6 +224,102 @@ describe('maConversationService', () => {
     });
   });
 
+  // ========== formatDialogHistoryText 测试 ==========
+  describe('formatDialogHistoryText', () => {
+    it('应该正确将消息格式化为「客户:/销售:」文本', () => {
+      const messages = [
+        { id: '1', conversation_id: 'c1', role: 'assistant', content: '你好，请问有什么事？', timestamp: '' },
+        { id: '2', conversation_id: 'c1', role: 'user', content: '你好，我是销售小王', timestamp: '' },
+        { id: '3', conversation_id: 'c1', role: 'assistant', content: '请坐，什么产品？', timestamp: '' }
+      ];
+
+      // 通过 any 访问私有方法
+      const result = (maConversationService as any).formatDialogHistoryText(messages);
+
+      expect(result).toBe(
+        '客户: 你好，请问有什么事？\n销售: 你好，我是销售小王\n客户: 请坐，什么产品？'
+      );
+    });
+
+    it('空消息数组应该返回空字符串', () => {
+      const result = (maConversationService as any).formatDialogHistoryText([]);
+      expect(result).toBe('');
+    });
+
+    it('应该过滤非 user/assistant 角色的消息', () => {
+      const messages = [
+        { id: '1', conversation_id: 'c1', role: 'system', content: '系统消息', timestamp: '' },
+        { id: '2', conversation_id: 'c1', role: 'user', content: '销售的话', timestamp: '' },
+        { id: '3', conversation_id: 'c1', role: 'assistant', content: '客户的话', timestamp: '' }
+      ];
+
+      const result = (maConversationService as any).formatDialogHistoryText(messages);
+
+      expect(result).toBe('销售: 销售的话\n客户: 客户的话');
+    });
+  });
+
+  // ========== getRecentNTurnsText 测试 ==========
+  describe('getRecentNTurnsText', () => {
+    const mkMsg = (role: string, content: string) => ({
+      id: '', conversation_id: '', role, content, timestamp: ''
+    });
+
+    it('超过5轮时应只取最近5轮（10条消息）', () => {
+      // 构造12条 user/assistant 消息（6轮）
+      const messages = [];
+      for (let i = 1; i <= 6; i++) {
+        messages.push(mkMsg('user', `销售第${i}句`));
+        messages.push(mkMsg('assistant', `客户第${i}句`));
+      }
+
+      const result = (maConversationService as any).getRecentNTurnsText(messages, 5);
+
+      // 应该从第2轮开始（跳过第1轮）
+      expect(result).not.toContain('销售第1句');
+      expect(result).toContain('销售第2句');
+      expect(result).toContain('客户第6句');
+    });
+
+    it('不满5轮时应返回全部', () => {
+      const messages = [
+        mkMsg('user', '销售话1'),
+        mkMsg('assistant', '客户话1'),
+        mkMsg('user', '销售话2'),
+        mkMsg('assistant', '客户话2')
+      ];
+
+      const result = (maConversationService as any).getRecentNTurnsText(messages, 5);
+
+      expect(result).toBe(
+        '销售: 销售话1\n客户: 客户话1\n销售: 销售话2\n客户: 客户话2'
+      );
+    });
+
+    it('应过滤掉 system 消息再计算轮次', () => {
+      const messages = [
+        mkMsg('system', '系统消息'),
+        mkMsg('user', '销售话1'),
+        mkMsg('assistant', '客户话1'),
+        mkMsg('system', '又一条系统消息'),
+        mkMsg('user', '销售话2'),
+        mkMsg('assistant', '客户话2')
+      ];
+
+      const result = (maConversationService as any).getRecentNTurnsText(messages, 5);
+
+      // system 被过滤后只有4条，不满5轮，全部返回
+      expect(result).toBe(
+        '销售: 销售话1\n客户: 客户话1\n销售: 销售话2\n客户: 客户话2'
+      );
+    });
+
+    it('空消息数组应返回空字符串', () => {
+      const result = (maConversationService as any).getRecentNTurnsText([], 5);
+      expect(result).toBe('');
+    });
+  });
+
   // ========== formatDialogProcedure 测试 ==========
   describe('formatDialogProcedure', () => {
     it('应该正确格式化对话流程', () => {

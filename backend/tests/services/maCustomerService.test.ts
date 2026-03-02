@@ -119,6 +119,127 @@ describe('maCustomerService', () => {
     });
   });
 
+  // ========== generateStatusVariables（通过 buildCustomerPrompt 间接测试） ==========
+  describe('generateStatusVariables - concernStatus / objectionStatus 携带主题', () => {
+    const setupMocks = () => {
+      (maPromptService.getPromptByType as jest.Mock).mockResolvedValue({
+        template: '{{concernStatus}} {{objectionStatus}}'
+      });
+      (maPromptService.renderPrompt as jest.Mock).mockImplementation(
+        (_tpl: string, vars: Record<string, string>) => JSON.stringify(vars)
+      );
+      (maBehaviorPrinciplesService.getPrincipleByStageType as jest.Mock)
+        .mockResolvedValue({ principlesContent: '' });
+    };
+
+    const makeInput = (mentalState: object): CustomerInputVariables => ({
+      roleName: '李主任',
+      detailedBackground: '',
+      timeSet: '12分钟',
+      stageType: 'value_demonstration',
+      behaviorPrinciples: '',
+      currentMentalState: JSON.stringify(mentalState)
+    });
+
+    it('concernStatus 应包含关注点主题描述', async () => {
+      setupMocks();
+      const state = {
+        customerState: {
+          concernPoints: [
+            { id: 'C01', concern: '降糖效应', status: 'concluded' },
+            { id: 'C02', concern: '可及性', status: 'in-depth' }
+          ],
+          keyObjections: []
+        }
+      };
+
+      await maCustomerService.buildCustomerPrompt(makeInput(state));
+
+      const renderCalls = (maPromptService.renderPrompt as jest.Mock).mock.calls;
+      // 第二次调用是渲染 customer prompt（第一次是渲染行为准则）
+      const customerVars = renderCalls[1][1];
+      expect(customerVars.concernStatus).toBe('C01 (降糖效应): concluded, C02 (可及性): in-depth');
+    });
+
+    it('objectionStatus 应包含异议主题描述', async () => {
+      setupMocks();
+      const state = {
+        customerState: {
+          concernPoints: [],
+          keyObjections: [
+            { id: 'OBJ01', objection: '胃肠道反应', status: 'voiced' },
+            { id: 'OBJ02', objection: '漏针风险', status: 'unvoiced' }
+          ]
+        }
+      };
+
+      await maCustomerService.buildCustomerPrompt(makeInput(state));
+
+      const renderCalls = (maPromptService.renderPrompt as jest.Mock).mock.calls;
+      const customerVars = renderCalls[1][1];
+      expect(customerVars.objectionStatus).toBe('OBJ01 (胃肠道反应): voiced, OBJ02 (漏针风险): unvoiced');
+    });
+
+    it('statusSummary 应同时包含关注点和异议的主题描述', async () => {
+      setupMocks();
+      const state = {
+        customerState: {
+          concernPoints: [
+            { id: 'C01', concern: '降糖效应', status: 'concluded' }
+          ],
+          keyObjections: [
+            { id: 'OBJ01', objection: '胃肠道反应', status: 'voiced' }
+          ]
+        }
+      };
+
+      await maCustomerService.buildCustomerPrompt(makeInput(state));
+
+      const renderCalls = (maPromptService.renderPrompt as jest.Mock).mock.calls;
+      const customerVars = renderCalls[1][1];
+      expect(customerVars.statusSummary).toBe('C01 (降糖效应): concluded, OBJ01 (胃肠道反应): voiced');
+    });
+
+    it('concern/objection 字段缺失时应显示"未知"', async () => {
+      setupMocks();
+      const state = {
+        customerState: {
+          concernPoints: [
+            { id: 'C01', status: 'dormant' }  // 缺少 concern 字段
+          ],
+          keyObjections: [
+            { id: 'OBJ01', status: 'unvoiced' }  // 缺少 objection 字段
+          ]
+        }
+      };
+
+      await maCustomerService.buildCustomerPrompt(makeInput(state));
+
+      const renderCalls = (maPromptService.renderPrompt as jest.Mock).mock.calls;
+      const customerVars = renderCalls[1][1];
+      expect(customerVars.concernStatus).toBe('C01 (未知): dormant');
+      expect(customerVars.objectionStatus).toBe('OBJ01 (未知): unvoiced');
+    });
+
+    it('空数组时应返回兜底文本', async () => {
+      setupMocks();
+      const state = {
+        customerState: {
+          concernPoints: [],
+          keyObjections: []
+        }
+      };
+
+      await maCustomerService.buildCustomerPrompt(makeInput(state));
+
+      const renderCalls = (maPromptService.renderPrompt as jest.Mock).mock.calls;
+      const customerVars = renderCalls[1][1];
+      expect(customerVars.concernStatus).toBe('(无关注点)');
+      expect(customerVars.objectionStatus).toBe('(无异议)');
+      expect(customerVars.statusSummary).toBe('(无状态)');
+    });
+  });
+
   // ========== parseCustomerResponse 测试 ==========
   describe('parseCustomerResponse', () => {
     it('应该正确解析标准格式的 Customer 输出', () => {
