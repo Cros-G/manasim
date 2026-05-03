@@ -1,10 +1,11 @@
 # Git hooks (optional safety)
 
-Enable repo-local hooks (one-time per clone):
+Hooks are enabled automatically when you run **`npm install`** at the repo root (`prepare` → `scripts/setup-git-hooks.cjs`). CI and non-git trees skip this.
+
+Manual enable (e.g. if `prepare` did not run):
 
 ```bash
-git config core.hooksPath .githooks
-chmod +x .githooks/pre-commit   # if needed
+npm run setup:git-hooks
 ```
 
 `pre-commit` blocks accidental commits of paths that should stay local even when added with `git add -f` (`.claude/`, `reporting/`, `eval-system/`).

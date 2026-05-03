@@ -97,6 +97,19 @@ npm run dev:frontend  # 前端: http://localhost:3000
 - **后端API**: http://localhost:3001
 - **健康检查**: http://localhost:3001/health
 
+## 协作与安全同步
+
+要让其他人**完整、安全地**拿到与你一致的仓库策略（`.gitignore`、pre-commit 钩子等），需要做到：
+
+| 步骤 | 说明 |
+|------|------|
+| **1. 推送远端** | 本地提交必须 **`git push`** 到团队约定的远端（如 `origin/main`）。只在自己电脑上 commit，同事 **`git pull` 拿不到**任何更新。 |
+| **2. 安装依赖** | 克隆后执行 **`npm install`**（或 **`npm run setup`**）。根目录 **`prepare`** 会自动启用 `.githooks`（CI / 无 `.git` 时会跳过）。若未启用，可手动执行：`npm run setup:git-hooks`。详见 `.githooks/README.md`。 |
+| **3. 密钥不落库** | 仅从 **`backend/.env.example`、`frontend/.env.example`** 复制出本地 `.env` / `.env.local`。勿提交真实密钥；根目录 `.gitignore` 已屏蔽 `.env*`（示例文件除外）、`.claude/`、`reporting/`、私钥等路径。 |
+| **4. 强制提交需谨慎** | 即使用 `git add -f`，启用钩子后会拦截 `.claude/`、`reporting/`、`eval-system/` 等路径；确有需要时使用 `git commit --no-verify` 并自行评估风险。 |
+| **5. eval-system** | **独立嵌套仓库**，已被主仓库忽略；需要时请单独维护或克隆，不参与主仓库同步。 |
+| **6. 平台策略（可选）** | 在 GitHub/GitLab 配置分支保护、禁止直推主分支、Require PR 等，由管理员在远端设置，与本地脚本互补。 |
+
 ## 功能模块
 
 ### 1. 设置页 (/settings)

@@ -4,6 +4,7 @@
   "description": "AI陪练对话网站",
   "main": "index.js",
   "scripts": {
+    "prepare": "node scripts/setup-git-hooks.cjs",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm start",
