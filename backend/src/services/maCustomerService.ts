@@ -38,40 +38,38 @@ class MACustomerService {
       behaviorPrinciple.principlesContent,
       {
         // Classic 版状态变量
-        concernStatus: variables.concernStatus || statusVariables.concernStatus,
-        objectionStatus: variables.objectionStatus || statusVariables.objectionStatus,
-        statusSummary: variables.statusSummary || statusVariables.statusSummary,
+        concern_status: variables.concernStatus || statusVariables.concernStatus,
+        objection_status: variables.objectionStatus || statusVariables.objectionStatus,
+        status_summary: variables.statusSummary || statusVariables.statusSummary,
         // H 版状态变量
-        angerScore: variables.angerScore || statusVariables.angerScore,
-        demandStatus: variables.demandStatus || statusVariables.demandStatus,
-        escalationStatus: variables.escalationStatus || statusVariables.escalationStatus,
+        anger_score: variables.angerScore || statusVariables.angerScore,
+        demand_status: variables.demandStatus || statusVariables.demandStatus,
+        escalation_status: variables.escalationStatus || statusVariables.escalationStatus,
         // Other 环节专用变量
         stage_summary: variables.stageSummary || '',
         key_messages: variables.keyMessages || ''
       }
     );
     
-    // 渲染提示词
-    // 注意：同时传入 camelCase 和 snake_case 变量名，兼容不同版本的模板
     const renderedPrompt = maPromptService.renderPrompt(promptConfig.template, {
-      roleName: variables.roleName,
-      timeSet: variables.timeSet,
+      role_name: variables.roleName,
       time_set: variables.timeSet,
-      detailedBackground: variables.detailedBackground,
-      stageType: variables.stageType,
-      behaviorPrinciples: renderedBehaviorPrinciples,
-      currentMentalState: variables.currentMentalState,
+      detailed_background: variables.detailedBackground,
+      stage_type: variables.stageType,
+      behavior_principles: renderedBehaviorPrinciples,
+      current_mental_state: variables.currentMentalState,
+      current_mental_state_concise: variables.currentMentalStateConcise || variables.currentMentalState,
       // Classic 版
-      concernStatus: variables.concernStatus || statusVariables.concernStatus,
-      objectionStatus: variables.objectionStatus || statusVariables.objectionStatus,
-      statusSummary: variables.statusSummary || statusVariables.statusSummary,
+      concern_status: variables.concernStatus || statusVariables.concernStatus,
+      objection_status: variables.objectionStatus || statusVariables.objectionStatus,
+      status_summary: variables.statusSummary || statusVariables.statusSummary,
       // H 版
-      angerScore: variables.angerScore || statusVariables.angerScore,
-      demandStatus: variables.demandStatus || statusVariables.demandStatus,
-      escalationStatus: variables.escalationStatus || statusVariables.escalationStatus,
+      anger_score: variables.angerScore || statusVariables.angerScore,
+      demand_status: variables.demandStatus || statusVariables.demandStatus,
+      escalation_status: variables.escalationStatus || statusVariables.escalationStatus,
       // Multi-F 信息提取 & 发散记录
-      extractedInfo: variables.extractedInfo || '',
-      divergenceLog: variables.divergenceLog || ''
+      extracted_info: variables.extractedInfo || '',
+      divergence_log: variables.divergenceLog || ''
     });
     
     return renderedPrompt;

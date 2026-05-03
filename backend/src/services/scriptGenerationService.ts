@@ -7,7 +7,7 @@ import { ScriptInfo, ScriptConcernPoint, ScriptKeyObjection } from '../types';
 export interface ScriptGenerationRequest {
   roleInfo: string;
   keyMessages: string[];
-  objectionQA: Array<{ question: string; answer: string }>;
+  objectionQA: Array<{ question: string; answer: string; answerSemanticPoints?: string[] }>;
   visitGoal: string;
 }
 
@@ -92,13 +92,18 @@ class ScriptGenerationService {
   /**
    * 格式化异议信息
    */
-  private formatObjectionQA(objectionQA: Array<{ question: string; answer: string }>): string {
+  private formatObjectionQA(objectionQA: Array<{ question: string; answer: string; answerSemanticPoints?: string[] }>): string {
     if (!objectionQA || objectionQA.length === 0) {
       return '暂无异议信息';
     }
-    return objectionQA.map((qa, index) => 
-      `${index + 1}. 问题：${qa.question}\n   解决方案：${qa.answer}`
-    ).join('\n\n');
+    return objectionQA.map((qa, index) => {
+      let text = `${index + 1}. 问题：${qa.question}\n   回应策略：${qa.answer}`;
+      if (qa.answerSemanticPoints && qa.answerSemanticPoints.length > 0) {
+        const points = qa.answerSemanticPoints.map((p, i) => `${i + 1}. ${p}`).join('\n      ');
+        text += `\n   语义点：\n      ${points}`;
+      }
+      return text;
+    }).join('\n\n');
   }
 
   /**

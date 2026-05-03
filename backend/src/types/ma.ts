@@ -181,7 +181,7 @@ export interface FacilitatorMentalStateUpdate {
   keyObjections?: Array<{
     id: string;
     objection: string;
-    status: 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced';
+    status: 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced' | 'tabled';
     progressSummary: string;
   }>;
 }
@@ -408,7 +408,8 @@ export interface CustomerInputVariables {
   timeSet: string;            // 设定时间
   stageType: MAStageType;     // 当前环节类型
   behaviorPrinciples: string; // 行为准则
-  currentMentalState: string; // 当前认知状态 (JSON)
+  currentMentalState: string; // 当前认知状态（Markdown full）
+  currentMentalStateConcise?: string; // 当前认知状态（Markdown concise）
   // 状态摘要变量（用于行为准则模板）
   // ---- Classic 版 ----
   concernStatus?: string;     // 关注点状态摘要，如 "C01: dormant, C02: stalled"
@@ -656,5 +657,57 @@ export interface LoadMAScenarioResponse {
   new_conversation_id: string;
   scenario_name: string;
   snapshot: MAConversationSnapshot;
+}
+
+// ============================================================================
+// MA Simulator
+// ============================================================================
+
+export interface MASimulator {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  tags: string[];
+  variant: 'classic' | 'h' | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface MASimulatorRow {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  tags: string; // JSON string
+  variant: string | null;
+  sort_order: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateMASimulatorRequest {
+  name: string;
+  description?: string;
+  system_prompt: string;
+  model?: string;
+  tags?: string[];
+  variant?: 'classic' | 'h' | null;
+}
+
+export interface UpdateMASimulatorRequest {
+  name?: string;
+  description?: string | null;
+  system_prompt?: string;
+  model?: string;
+  tags?: string[];
+  variant?: 'classic' | 'h' | null;
+  sort_order?: number;
+  is_active?: boolean;
 }
 

@@ -13,6 +13,7 @@
 import { db } from '../models/database';
 import { NotFoundError } from '../middleware/errorHandler';
 import { systemSettingsService } from './systemSettingsService';
+import { promptVersionHistoryService } from './promptVersionHistoryService';
 import {
   MABehaviorPrinciple,
   MABehaviorPrincipleRow,
@@ -116,8 +117,11 @@ class MABehaviorPrinciplesService {
     id: string,
     data: UpdateBehaviorPrincipleRequest
   ): Promise<MABehaviorPrinciple> {
-    // 验证存在
-    await this.getPrincipleById(id);
+    const current = await this.getPrincipleById(id);
+
+    await promptVersionHistoryService.snapshot('ma_behavior_principles', id, {
+      principles_content: current.principlesContent
+    });
 
     const now = new Date().toISOString();
 

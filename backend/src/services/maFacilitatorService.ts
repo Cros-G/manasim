@@ -25,17 +25,14 @@ class MAFacilitatorService {
     // 获取 Facilitator 提示词模板
     const promptConfig = await maPromptService.getPromptByType('facilitator');
     
-    // 渲染提示词
-    // 同时传入 camelCase 和 snake_case 变量名，兼容不同版本的模板
     const renderedPrompt = maPromptService.renderPrompt(promptConfig.template, {
-      roleName: variables.roleName,
-      timeSet: variables.timeSet,
-      time_set: variables.timeSet,  // 兼容 snake_case 格式的模板
-      detailedBackground: variables.detailedBackground,
+      role_name: variables.roleName,
+      time_set: variables.timeSet,
+      detailed_background: variables.detailedBackground,
       goal: variables.goal,
-      dialogProcedure: variables.dialogProcedure,
-      endingSign: variables.endingSign,
-      previousMentalState: variables.previousMentalState
+      dialog_procedure: variables.dialogProcedure,
+      ending_sign: variables.endingSign,
+      previous_mental_state: variables.previousMentalState
     });
     
     return renderedPrompt;
@@ -162,7 +159,7 @@ class MAFacilitatorService {
       update.keyObjections = raw.keyObjections.map(ko => ({
         id: ko.id,
         objection: ko.objection,
-        status: ko.status as 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced',
+        status: ko.status as 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced' | 'tabled',
         progressSummary: ko.progressSummary
       }));
     }

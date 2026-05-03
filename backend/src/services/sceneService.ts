@@ -502,21 +502,22 @@ class SceneService {
    * 提取异议Q&A的内容（兼容新旧格式）
    * 评估系统终极改造：语义点仅用于评估，不用于剧本生成
    */
-  private extractObjectionQAContents(objectionQA: any[]): ObjectionQAPair[] {
+  private extractObjectionQAContents(objectionQA: any[]): Array<{ question: string; answer: string; answerSemanticPoints?: string[] }> {
     if (!objectionQA || objectionQA.length === 0) {
       return [];
     }
-    
+
     // 判断是旧格式（ObjectionQAPair）还是新格式（ObjectionQA）
     const firstItem = objectionQA[0];
     if ('id' in firstItem && 'answerSemanticPoints' in firstItem) {
-      // 新格式：ObjectionQA[]
+      // 新格式：ObjectionQA[]，保留语义点供剧本生成使用
       return (objectionQA as ObjectionQA[]).map(qa => ({
         question: qa.question,
-        answer: qa.answer
+        answer: qa.answer,
+        answerSemanticPoints: qa.answerSemanticPoints
       }));
     } else {
-      // 旧格式：ObjectionQAPair[]
+      // 旧格式：ObjectionQAPair[]，无语义点
       return objectionQA as ObjectionQAPair[];
     }
   }

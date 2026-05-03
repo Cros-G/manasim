@@ -39,7 +39,7 @@ interface PromptRow {
 class PromptService {
   async getAllPrompts(): Promise<Prompt[]> {
     const rows = await db.all<PromptRow>(
-      'SELECT * FROM prompts ORDER BY category, name'
+      'SELECT * FROM prompts ORDER BY updated_at DESC'
     );
     
     return rows.map(this.mapRowToPrompt);

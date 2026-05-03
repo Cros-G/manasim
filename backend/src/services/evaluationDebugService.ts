@@ -59,22 +59,27 @@ class EvaluationDebugService {
       
       // 2. 调用OpenAI API（流式）
       yield JSON.stringify({ type: 'status', message: '正在调用AI进行评估...' }) + '\n';
+      
+      const apiRequest = {
+        model: context.model,
+        messages: [
+          { role: 'system' as const, content: context.renderedPrompt }
+        ],
+        temperature: 0.3,
+        stream: true as const
+      };
+      
       yield JSON.stringify({ type: 'context', data: {
         conversationId: context.conversationId,
         sceneId: context.sceneId,
         model: context.model,
-        promptType: request.promptType
+        promptType: request.promptType,
+        promptId: context.promptId,
+        apiRequest
       }}) + '\n';
       
       // 3. 流式获取AI响应
-      const stream = await openaiService.getClient(context.model).chat.completions.create({
-        model: context.model,
-        messages: [
-          { role: 'system', content: context.renderedPrompt }
-        ],
-        temperature: 0.3,
-        stream: true
-      });
+      const stream = await openaiService.getClient(context.model).chat.completions.create(apiRequest);
       
       // 4. 逐块发送响应
       for await (const chunk of stream) {

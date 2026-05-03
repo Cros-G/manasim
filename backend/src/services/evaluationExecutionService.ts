@@ -1904,7 +1904,8 @@ ${pointsText}
       if (section.message_details && section.message_details.length > 0) {
         result += `\n关键信息传递情况:\n`;
         for (const msg of section.message_details) {
-          result += `- ${msg.message_id}: 传递状态=${msg.delivery_status || 'N/A'}, 得分=${(msg.message_score * 100).toFixed(0)}分\n`;
+          const label = msg.message_content || msg.message_id;
+          result += `- ${label}: 传递状态=${msg.delivery_status || 'N/A'}, 得分=${(msg.message_score * 100).toFixed(0)}分\n`;
           if (msg.issue_description) {
             result += `  问题说明: ${msg.issue_description}\n`;
           }
@@ -1937,7 +1938,8 @@ ${pointsText}
       if (section.message_details && section.message_details.length > 0) {
         result += `\n异议处理情况:\n`;
         for (const msg of section.message_details) {
-          result += `- ${msg.message_id}: 得分=${(msg.message_score * 100).toFixed(0)}分\n`;
+          const label = msg.message_content || msg.message_id;
+          result += `- ${label}: 得分=${(msg.message_score * 100).toFixed(0)}分\n`;
           if (msg.issue_description) {
             result += `  问题说明: ${msg.issue_description}\n`;
           }

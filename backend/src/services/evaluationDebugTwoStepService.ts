@@ -21,25 +21,19 @@ interface ThreeWayRequest {
   variant?: VariantType;
 }
 
+interface ThreeWayResultItem {
+  status: 'success' | 'error';
+  output?: string;
+  error?: string;
+  elapsedTime: number;
+  promptId?: string;
+  apiRequest?: any;
+}
+
 interface ThreeWayResult {
-  infoDelivery: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
-  objectionHandling: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
-  generalSections: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
+  infoDelivery: ThreeWayResultItem;
+  objectionHandling: ThreeWayResultItem;
+  generalSections: ThreeWayResultItem;
 }
 
 interface OverallSummaryRequest {
@@ -146,17 +140,25 @@ class EvaluationDebugTwoStepService {
       
       // 7. 发送状态更新
       yield JSON.stringify({ type: 'status', message: '正在调用AI生成总体报告...' }) + '\n';
-      yield JSON.stringify({ type: 'context', data: { conversationId, model: finalModel } }) + '\n';
       
-      // 8. 流式获取AI响应
-      const stream = await openaiService.getClient(finalModel).chat.completions.create({
+      const apiRequest = {
         model: finalModel,
         messages: [
-          { role: 'system', content: renderedPrompt }
+          { role: 'system' as const, content: renderedPrompt }
         ],
         temperature: 0.3,
-        stream: true
-      });
+        stream: true as const
+      };
+      
+      yield JSON.stringify({ type: 'context', data: {
+        conversationId,
+        model: finalModel,
+        promptId,
+        apiRequest
+      }}) + '\n';
+      
+      // 8. 流式获取AI响应
+      const stream = await openaiService.getClient(finalModel).chat.completions.create(apiRequest);
       
       // 9. 逐块发送响应
       for await (const chunk of stream) {
@@ -202,24 +204,22 @@ class EvaluationDebugTwoStepService {
     model: string,
     _conversationId: string,
     isHVariant: boolean = false
-  ): Promise<{ status: 'success' | 'error'; output?: string; error?: string; elapsedTime: number }> {
+  ): Promise<ThreeWayResultItem> {
     const startTime = Date.now();
     const label = isHVariant ? '诉求对齐' : '信息传递';
     
     try {
       console.log(`  📦 [${label}] 开始评估...`);
       
-      // 获取提示词和变量（根据 variant 选择）
       const promptId = isHVariant ? 'prompt_eval_h_demand_alignment_batch' : 'prompt_eval_info_delivery_batch';
       const prompt = await promptService.getPromptById(promptId);
       const keyMessages = await variableService.generateKeyMessagesWithSemanticPoints(sceneId);
       
-      // 获取评分要点（H版使用 issue_framing 和 option_offering）
       const sectionTypes = isHVariant 
         ? ['issue_framing', 'option_offering'] 
         : ['info_delivery'];
       const sections = standard.sections.filter((s: any) => sectionTypes.includes(s.section_type));
-      const section = sections[0]; // 使用第一个匹配的 section
+      const section = sections[0];
       const scoringPoints = section?.scoring_points || [];
       const pointsText = scoringPoints.map((p: any, i: number) => 
         `${i + 1}. ${p.point_name} (权重: ${(p.point_weight * 100).toFixed(0)}%)`
@@ -232,19 +232,19 @@ class EvaluationDebugTwoStepService {
       };
       const renderedPrompt = promptService.replaceTemplateVariables(prompt.template, variables);
       
-      // 调用AI
-      const response = await openaiService.getClient(model).chat.completions.create({
+      const apiRequest = {
         model,
-        messages: [{ role: 'system', content: renderedPrompt }],
+        messages: [{ role: 'system' as const, content: renderedPrompt }],
         temperature: 0.3
-      });
+      };
+      
+      const response = await openaiService.getClient(model).chat.completions.create(apiRequest);
       
       const output = response.choices[0]?.message?.content || '';
       const elapsedTime = Date.now() - startTime;
       
       console.log(`  ✅ [${label}] 评估完成 (${elapsedTime}ms)`);
       
-      // 记录审计日志
       const callType = isHVariant 
         ? 'evaluation_debug_two_step_h_demand_alignment' 
         : 'evaluation_debug_two_step_info_delivery';
@@ -261,12 +261,11 @@ class EvaluationDebugTwoStepService {
         totalTokens: response.usage?.total_tokens || 0,
         responseTimeMs: elapsedTime,
         callType,
-        // 提示词追踪
         promptId: prompt.id,
         promptName: prompt.name
       });
       
-      return { status: 'success', output, elapsedTime };
+      return { status: 'success', output, elapsedTime, promptId, apiRequest };
       
     } catch (error: any) {
       const elapsedTime = Date.now() - startTime;
@@ -285,19 +284,17 @@ class EvaluationDebugTwoStepService {
     model: string,
     _conversationId: string,
     isHVariant: boolean = false
-  ): Promise<{ status: 'success' | 'error'; output?: string; error?: string; elapsedTime: number }> {
+  ): Promise<ThreeWayResultItem> {
     const startTime = Date.now();
     const label = isHVariant ? '边界管理' : '异议处理';
     
     try {
       console.log(`  🛡️  [${label}] 开始评估...`);
       
-      // 获取提示词和变量（根据 variant 选择）
       const promptId = isHVariant ? 'prompt_eval_h_boundary_management_batch' : 'prompt_eval_objection_handling_batch';
       const prompt = await promptService.getPromptById(promptId);
       const objections = await variableService.generateObjectionsWithSemanticPoints(sceneId);
       
-      // 获取评分要点（H版使用 boundary_escalation）
       const sectionType = isHVariant ? 'boundary_escalation' : 'objection_handling';
       const section = standard.sections.find((s: any) => s.section_type === sectionType);
       const scoringPoints = section?.scoring_points || [];
@@ -312,19 +309,19 @@ class EvaluationDebugTwoStepService {
       };
       const renderedPrompt = promptService.replaceTemplateVariables(prompt.template, variables);
       
-      // 调用AI
-      const response = await openaiService.getClient(model).chat.completions.create({
+      const apiRequest = {
         model,
-        messages: [{ role: 'system', content: renderedPrompt }],
+        messages: [{ role: 'system' as const, content: renderedPrompt }],
         temperature: 0.3
-      });
+      };
+      
+      const response = await openaiService.getClient(model).chat.completions.create(apiRequest);
       
       const output = response.choices[0]?.message?.content || '';
       const elapsedTime = Date.now() - startTime;
       
       console.log(`  ✅ [${label}] 评估完成 (${elapsedTime}ms)`);
       
-      // 记录审计日志
       const callType = isHVariant 
         ? 'evaluation_debug_two_step_h_boundary_management' 
         : 'evaluation_debug_two_step_objection_handling';
@@ -341,12 +338,11 @@ class EvaluationDebugTwoStepService {
         totalTokens: response.usage?.total_tokens || 0,
         responseTimeMs: elapsedTime,
         callType,
-        // 提示词追踪
         promptId: prompt.id,
         promptName: prompt.name
       });
       
-      return { status: 'success', output, elapsedTime };
+      return { status: 'success', output, elapsedTime, promptId, apiRequest };
       
     } catch (error: any) {
       const elapsedTime = Date.now() - startTime;
@@ -364,18 +360,16 @@ class EvaluationDebugTwoStepService {
     model: string,
     _conversationId: string,
     isHVariant: boolean = false
-  ): Promise<{ status: 'success' | 'error'; output?: string; error?: string; elapsedTime: number }> {
+  ): Promise<ThreeWayResultItem> {
     const startTime = Date.now();
     const label = isHVariant ? '一般环节(H版)' : '一般环节';
     
     try {
       console.log(`  🎯 [${label}] 开始评估...`);
       
-      // 获取提示词（根据 variant 选择）
       const promptId = isHVariant ? 'prompt_eval_h_general_sections_batch' : 'prompt_eval_general_sections_batch';
       const prompt = await promptService.getPromptById(promptId);
       
-      // 获取一般环节（H版排除 issue_framing, option_offering, boundary_escalation）
       const sections = standard.sections || [];
       const excludeTypes = isHVariant 
         ? ['issue_framing', 'option_offering', 'boundary_escalation'] 
@@ -388,7 +382,6 @@ class EvaluationDebugTwoStepService {
         return { status: 'success', output: '无一般环节', elapsedTime: Date.now() - startTime };
       }
       
-      // 格式化一般环节及其评分要点
       const sectionsText = generalSections.map((s: any, i: number) => {
         const points = s.scoring_points || [];
         const pointsText = points.map((p: any, j: number) => 
@@ -400,23 +393,23 @@ class EvaluationDebugTwoStepService {
       const variables = {
         conversation_history: conversationHistory,
         general_sections_with_points: sectionsText,
-        eval_standards: '' // 已包含在sections中
+        eval_standards: ''
       };
       const renderedPrompt = promptService.replaceTemplateVariables(prompt.template, variables);
       
-      // 调用AI
-      const response = await openaiService.getClient(model).chat.completions.create({
+      const apiRequest = {
         model,
-        messages: [{ role: 'system', content: renderedPrompt }],
+        messages: [{ role: 'system' as const, content: renderedPrompt }],
         temperature: 0.3
-      });
+      };
+      
+      const response = await openaiService.getClient(model).chat.completions.create(apiRequest);
       
       const output = response.choices[0]?.message?.content || '';
       const elapsedTime = Date.now() - startTime;
       
       console.log(`  ✅ [${label}] 评估完成 (${elapsedTime}ms)`);
       
-      // 记录审计日志
       const callType = isHVariant 
         ? 'evaluation_debug_two_step_h_general_sections' 
         : 'evaluation_debug_two_step_general_sections';
@@ -433,12 +426,11 @@ class EvaluationDebugTwoStepService {
         totalTokens: response.usage?.total_tokens || 0,
         responseTimeMs: elapsedTime,
         callType,
-        // 提示词追踪
         promptId: prompt.id,
         promptName: prompt.name
       });
       
-      return { status: 'success', output, elapsedTime };
+      return { status: 'success', output, elapsedTime, promptId, apiRequest };
       
     } catch (error: any) {
       const elapsedTime = Date.now() - startTime;

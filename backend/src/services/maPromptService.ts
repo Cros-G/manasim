@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../models/database';
 import { NotFoundError, ValidationError } from '../middleware/errorHandler';
 import { systemSettingsService } from './systemSettingsService';
+import { promptVersionHistoryService } from './promptVersionHistoryService';
 import {
   MAPrompt,
   MAPromptRow,
@@ -22,7 +23,7 @@ class MAPromptService {
    */
   async getAllPrompts(): Promise<MAPrompt[]> {
     const rows = await db.all<MAPromptRow>(
-      'SELECT * FROM ma_prompts ORDER BY prompt_type, version DESC'
+      'SELECT * FROM ma_prompts ORDER BY updated_at DESC'
     );
     
     return rows.map(this.mapRowToPrompt);
@@ -88,14 +89,20 @@ class MAPromptService {
   }
 
   /**
-   * 更新提示词（直接修改，不创建新版本）
+   * 更新提示词（保存前自动创建快照）
    */
   async updatePrompt(
     id: string,
     data: UpdateMAPromptRequest
   ): Promise<MAPrompt> {
-    // 验证存在
-    await this.getPromptById(id);
+    const current = await this.getPromptById(id);
+
+    await promptVersionHistoryService.snapshot('ma_prompts', id, {
+      name: current.name,
+      template: current.template,
+      variables: JSON.stringify(current.variables),
+      user_message: current.userMessage ?? null
+    });
 
     const now = new Date().toISOString();
     const updates: string[] = ['updated_at = ?'];

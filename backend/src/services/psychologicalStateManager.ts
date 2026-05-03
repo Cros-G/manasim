@@ -550,6 +550,206 @@ export class PsychologicalStateManager {
     }
   }
 
+  /**
+   * Markdown 完整视图 — 保留 interestPoint / solutionPath / linkedTo
+   * 供 Facilitator / State Updater 使用
+   */
+  serializeMarkdownFull(state: any): string {
+    if (!state) return '(empty)';
+    const lines: string[] = [];
+
+    // 阶段
+    const stg = state.stage;
+    if (stg) {
+      lines.push(`阶段：${stg.currentStage || state.currentStage || '?'}`);
+      if (stg.why_current_stage) lines.push(`- 说明：${stg.why_current_stage}`);
+      lines.push('');
+    } else if (state.currentStage) {
+      lines.push(`阶段：${state.currentStage}`);
+      lines.push('');
+    }
+
+    // customerState
+    const cs = state.customerState || state;
+    if (cs.anger) { this.appendHVariant(lines, cs, true); return lines.join('\n').trim() || '(empty)'; }
+
+    // 关注点
+    const cps: any[] = cs.concernPoints || [];
+    if (cps.length) {
+      lines.push('关注点：');
+      for (const c of cps) {
+        lines.push(`[${c.status || '?'}] ${c.id}：${c.concern || ''}`);
+        const log = this.buildLogChain(c.progressSummary);
+        if (log) lines.push(`- 进展：${log}`);
+        const ip = Array.isArray(c.interestPoint) ? c.interestPoint.join('、') : (c.interestPoint || '');
+        if (ip) lines.push(`- 兴趣点：${ip}`);
+      }
+      lines.push('');
+    }
+
+    // 异议
+    const obs: any[] = cs.keyObjections || [];
+    if (obs.length) {
+      lines.push('异议：');
+      for (const o of obs) {
+        lines.push(`[${o.status || '?'}] ${o.id}：${o.objection || ''}`);
+        const log = this.buildLogChain(o.progressSummary);
+        if (log) lines.push(`- 进展：${log}`);
+        if (Array.isArray(o.solutionPath) && o.solutionPath.length > 1) {
+          // 多条语义点：逐条列出，便于 State Updater 和 Customer 逐项核查
+          lines.push(`- 解决路径（请逐条判断）：`);
+          o.solutionPath.forEach((point: string, idx: number) => {
+            lines.push(`  ${idx + 1}. ${point}`);
+          });
+        } else {
+          const sp = Array.isArray(o.solutionPath) ? o.solutionPath[0] || '' : (o.solutionPath || '');
+          if (sp) lines.push(`- 解决路径：${sp}`);
+        }
+      }
+      lines.push('');
+    }
+
+    // 信任度
+    const t = cs.trust;
+    if (t) {
+      lines.push(`信任度：${t.score ?? '?'}/5`);
+      const log = this.buildLogChain(t.progressSummary);
+      if (log) lines.push(`- 进展：${log}`);
+      lines.push('');
+    }
+
+    // 承诺意愿
+    const cm = cs.commitment;
+    if (cm && (cm.willingnessStatus || cm.briefing)) {
+      lines.push(`承诺意愿：${cm.willingnessStatus || '(未评估)'}`);
+      if (cm.briefing) lines.push(`- 说明：${cm.briefing}`);
+    }
+
+    return lines.join('\n').trim() || '(empty)';
+  }
+
+  /**
+   * 简洁视图 — 只有最新进展，无兴趣点/解决路径
+   */
+  serializeMarkdownConcise(state: any): string {
+    if (!state) return '(empty)';
+    const lines: string[] = [];
+
+    // 阶段
+    const stg = state.stage;
+    if (stg) {
+      lines.push(`阶段：${stg.currentStage || state.currentStage || '?'}`);
+      if (stg.why_current_stage) lines.push(`- 说明：${stg.why_current_stage}`);
+      lines.push('');
+    } else if (state.currentStage) {
+      lines.push(`阶段：${state.currentStage}`);
+      lines.push('');
+    }
+
+    const cs = state.customerState || state;
+    if (cs.anger) { this.appendHVariant(lines, cs, false); return lines.join('\n').trim() || '(empty)'; }
+
+    // 关注点
+    const cps: any[] = cs.concernPoints || [];
+    if (cps.length) {
+      lines.push('关注点：');
+      for (const c of cps) {
+        const latest = this.normalizeTurnMarkers(this.latestSummary(c.progressSummary));
+        lines.push(`[${c.status || '?'}] ${c.id}：${c.concern || ''}${latest ? ' — ' + latest : ''}`);
+      }
+      lines.push('');
+    }
+
+    // 异议
+    const obs: any[] = cs.keyObjections || [];
+    if (obs.length) {
+      lines.push('异议：');
+      for (const o of obs) {
+        const latest = this.normalizeTurnMarkers(this.latestSummary(o.progressSummary));
+        lines.push(`[${o.status || '?'}] ${o.id}：${o.objection || ''}${latest ? ' — ' + latest : ''}`);
+      }
+      lines.push('');
+    }
+
+    // 信任度
+    const t = cs.trust;
+    if (t) {
+      const latest = this.normalizeTurnMarkers(this.latestSummary(t.progressSummary));
+      lines.push(`信任度：${t.score ?? '?'}/5${latest ? ' — ' + latest : ''}`);
+      lines.push('');
+    }
+
+    // 承诺意愿
+    const cm = cs.commitment;
+    if (cm && (cm.willingnessStatus || cm.briefing)) {
+      lines.push(`承诺意愿：${cm.willingnessStatus || '(未评估)'}`);
+      if (cm.briefing) lines.push(`- 说明：${cm.briefing}`);
+    }
+
+    return lines.join('\n').trim() || '(empty)';
+  }
+
+  /** 从多行 progressSummary 中取最后一行（最新状态） */
+  private latestSummary(ps: string | undefined): string {
+    if (!ps) return '';
+    const parts = ps.split('\n').map(s => s.trim()).filter(Boolean);
+    return parts.length > 0 ? parts[parts.length - 1]! : '';
+  }
+
+  /** [Turn N] → (TN)，避免与 status 方括号冲突 */
+  private normalizeTurnMarkers(text: string): string {
+    return text.replace(/\[Turn\s*(\d+)]/g, '(T$1)');
+  }
+
+  /** 完整进展链：多行 progressSummary → 箭头连接的单行，已 normalize turn markers */
+  private buildLogChain(ps: string | undefined): string {
+    if (!ps) return '';
+    const parts = ps.split('\n').map(s => s.trim()).filter(Boolean);
+    if (parts.length === 0) return '';
+    return parts.map(p => this.normalizeTurnMarkers(p)).join(' → ');
+  }
+
+  private appendHVariant(lines: string[], cs: any, full: boolean): void {
+    // 愤怒度
+    if (cs.anger) {
+      const log = full ? this.buildLogChain(cs.anger.progressSummary) : this.normalizeTurnMarkers(this.latestSummary(cs.anger.progressSummary));
+      lines.push(`愤怒度：${cs.anger.score ?? '?'}/5`);
+      if (log) lines.push(`- 进展：${log}`);
+      lines.push('');
+    }
+    // 核心诉求
+    const ds: any[] = cs.demands || [];
+    if (ds.length) {
+      lines.push('核心诉求：');
+      for (const d of ds) {
+        lines.push(`[${d.status || '?'}] ${d.id}：${d.demand || ''}`);
+        if (full) {
+          const log = this.buildLogChain(d.progressSummary);
+          if (log) lines.push(`- 进展：${log}`);
+        } else {
+          const latest = this.normalizeTurnMarkers(this.latestSummary(d.progressSummary));
+          if (latest) lines.push(`- 进展：${latest}`);
+        }
+      }
+      lines.push('');
+    }
+    // 升级话术
+    const es: any[] = cs.escalations || [];
+    if (es.length) {
+      lines.push('升级话术：');
+      for (const e of es) {
+        lines.push(`[${e.status || '?'}] ${e.id}：${e.tactic || ''}`);
+        if (full) {
+          const log = this.buildLogChain(e.progressSummary);
+          if (log) lines.push(`- 进展：${log}`);
+        } else {
+          const latest = this.normalizeTurnMarkers(this.latestSummary(e.progressSummary));
+          if (latest) lines.push(`- 进展：${latest}`);
+        }
+      }
+    }
+  }
+
   // ========== 向后兼容的旧方法 ==========
 
   /**

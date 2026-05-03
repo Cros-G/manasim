@@ -58,30 +58,31 @@ class PsychologicalStateInitializer {
   
   /**
    * 从场景剧本信息初始化心理状态（根据 variant 自动选择）
+   * @param objectionQA 场景的 objection_qa 数据（含 answerSemanticPoints），用于将语义点注入 solutionPath
    */
-  async initializeFromScript(scriptInfo: ScriptInfo, variant?: 'classic' | 'h'): Promise<PsychologicalState> {
+  async initializeFromScript(scriptInfo: ScriptInfo, objectionQA?: any[], variant?: 'classic' | 'h'): Promise<PsychologicalState> {
     const activeVariant = variant || await systemSettingsService.getActiveMAVariant();
-    
+
     if (activeVariant === 'h') {
       return this.initializeHVariantState(scriptInfo);
     }
-    
-    return this.initializeClassicState(scriptInfo);
+
+    return this.initializeClassicState(scriptInfo, objectionQA);
   }
 
   /**
    * Classic 版初始化（销售场景）
    */
-  private async initializeClassicState(scriptInfo: ScriptInfo): Promise<PsychologicalState> {
+  private async initializeClassicState(scriptInfo: ScriptInfo, objectionQA?: any[]): Promise<PsychologicalState> {
     try {
       // 1. 读取state_empty.json模板
       const stateTemplate = await this.loadStateTemplate();
-      
+
       // 2. 转换剧本的关注点
       const concernPoints = this.convertScriptConcernPoints(scriptInfo.concernPoints);
-      
-      // 3. 转换剧本的关键异议
-      const keyObjections = this.convertScriptKeyObjections(scriptInfo.keyObjections);
+
+      // 3. 转换剧本的关键异议（如果有 objectionQA 则尝试注入语义点）
+      const keyObjections = this.convertScriptKeyObjections(scriptInfo.keyObjections, objectionQA);
       
       // 4. 构建完整的心理状态
       const initialState: PsychologicalState = {
@@ -232,16 +233,45 @@ class PsychologicalStateInitializer {
 
   /**
    * 转换剧本关键异议为心理状态关键异议
+   * 优先从 solutionPath 字符串中解析嵌入的"该异议语义点："段落；
+   * 回退：从 objectionQA 精确匹配 answerSemanticPoints（兼容旧剧本数据）
    */
-  private convertScriptKeyObjections(scriptKeyObjections: any[]): KeyObjection[] {
-    return scriptKeyObjections.map(sko => ({
-      id: sko.id,
-      objection: sko.objection,
-      solutionPath: [sko.solutionPath], // 转换为数组格式
-      status: 'unvoiced', // 初始状态为未提出
-      linkedTo: sko.linkedTo || [],
-      progressSummary: '尚未提出'
-    }));
+  private convertScriptKeyObjections(scriptKeyObjections: any[], objectionQA?: any[]): KeyObjection[] {
+    return scriptKeyObjections.map(sko => {
+      const rawSolutionPath: string = sko.solutionPath || '';
+      let solutionPath: string[];
+
+      // 优先：从 solutionPath 字符串中解析嵌入的语义点
+      const semanticMatch = rawSolutionPath.match(/该异议语义点[：:]\s*([\s\S]+)$/);
+      if (semanticMatch && semanticMatch[1]) {
+        const points = semanticMatch[1]
+          .split(/\n/)
+          .map((l: string) => l.trim())
+          .filter((l: string) => /^\d+\./.test(l))
+          .map((l: string) => l.replace(/^\d+\.\s*/, '').trim())
+          .filter((l: string) => l.length > 0);
+        solutionPath = points.length > 0 ? points : [rawSolutionPath];
+      } else {
+        // 回退：从 objectionQA 精确匹配（兼容旧数据）
+        const matched = objectionQA?.find(
+          qa => typeof qa.question === 'string' && qa.question.trim() === (sko.objection || '').trim()
+        );
+        if (matched && Array.isArray(matched.answerSemanticPoints) && matched.answerSemanticPoints.length > 0) {
+          solutionPath = matched.answerSemanticPoints as string[];
+        } else {
+          solutionPath = [rawSolutionPath];
+        }
+      }
+
+      return {
+        id: sko.id,
+        objection: sko.objection,
+        solutionPath,
+        status: 'unvoiced',
+        linkedTo: sko.linkedTo || [],
+        progressSummary: '尚未提出'
+      };
+    });
   }
 
   /**
