@@ -1,13 +1,14 @@
 # Dependencies
 node_modules/
 
-# Environment variables
+# Environment & local secrets (API keys, tokens)
 .env
-.env.local
-.env.*.local
-env/
-# 但保留 .env.example（模板文件）
+.envrc
+.env.*
 !.env.example
+!.env.*.example
+# Legacy layout: dedicated env directory
+env/
 
 # Build outputs
 dist/
@@ -26,13 +27,22 @@ backend/database/*.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# IDE
+# IDE / editor (keep shared rules under .cursor tracked; ignore machine-local MCP config)
 .idea/
 .vscode/
 *.swp
 *.swo
 *.sublime-*
+
+# Cursor: local MCP / secrets (paths differ by Cursor version)
+.cursor/mcp.json
+.cursor/**/mcp.json
+
+# Claude Code local settings (paths, keys, personal prefs)
+.claude/
 
 # OS
 .DS_Store
@@ -48,8 +58,28 @@ coverage/
 *.temp
 .cache/
 
-# Standalone nested checkout (独立仓库，本轮不纳入主工程)
+# Standalone nested checkout (独立仓库，不纳入主工程)
 eval-system/
+
+# Ad-hoc reporting workspace (xlsx / local sqlite / internal charts — treat as data, not source)
+reporting/
+
+# Local working notes & scratch (may paste secrets or internal-only plans)
+/todolist_*.md
+/ma_eval.md
+/manasim_eval_report.md
+
+# One-off local JSON fixture (use git add -f if promoting)
+/tests/test.json
+
+# Never commit private keys / certs
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+*.key
 
 # Python (for streaming_TTS)
 __pycache__/

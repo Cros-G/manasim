@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Refuse commits that include known-sensitive paths even when force-added (-f).
+set -euo pipefail
+
+while IFS= read -r f; do
+  [[ -z "${f:-}" ]] && continue
+  case "$f" in
+    .claude/*|.claude)
+      echo "pre-commit: blocked path (Claude local settings): $f"
+      echo "          Remove from commit or override hook only if intentional."
+      exit 1
+      ;;
+    reporting/*|reporting)
+      echo "pre-commit: blocked path (reporting data workspace): $f"
+      exit 1
+      ;;
+    eval-system/*|eval-system)
+      echo "pre-commit: blocked path (nested eval-system checkout): $f"
+      exit 1
+      ;;
+  esac
+done < <(git diff --cached --name-only)
+
+exit 0

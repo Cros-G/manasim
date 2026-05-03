@@ -15,7 +15,8 @@
     "test:frontend": "cd frontend && npm test",
     "setup": "npm install && npm run setup:backend && npm run setup:frontend",
     "setup:backend": "cd backend && npm install",
-    "setup:frontend": "cd frontend && npm install"
+    "setup:frontend": "cd frontend && npm install",
+    "setup:git-hooks": "git config core.hooksPath .githooks && chmod +x .githooks/pre-commit"
   },
   "keywords": ["ai", "chatbot", "coaching", "react", "nodejs"],
   "author": "Developer",
