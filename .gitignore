@@ -48,6 +48,9 @@ coverage/
 *.temp
 .cache/
 
+# Standalone nested checkout (独立仓库，本轮不纳入主工程)
+eval-system/
+
 # Python (for streaming_TTS)
 __pycache__/
 *.py[cod]
