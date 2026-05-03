@@ -672,6 +672,61 @@ describe('maMultiFacilitatorService', () => {
       expect(result.timing).toHaveProperty('totalMs');
       expect(typeof result.timing.totalMs).toBe('number');
     });
+
+    it('Classic 版：State Updater 返回 commitment 时，应合并到 mentalStateUpdate（回归 Bug #4）', async () => {
+      // Arrange
+      const mockPrompt = '提示词';
+
+      (maPromptService.getPromptByType as jest.Mock).mockResolvedValue({
+        template: mockPrompt,
+        variables: []
+      });
+      (maPromptService.renderPrompt as jest.Mock).mockReturnValue(mockPrompt);
+
+      // 五个子任务都返回包含 commitment 的统一响应
+      const content = JSON.stringify({
+        trust: { score: 4, progressSummary: '信任提升' },
+        current_stage_id: 'closing_1',
+        current_stage_type: 'closing',
+        why_current_stage: '进入收尾',
+        concernPoints: [{ id: 'C01', status: 'concluded', progressSummary: '已闭环' }],
+        keyObjections: [{ id: 'OBJ01', status: 'resolved', progressSummary: '已解决' }],
+        commitment: { willingnessStatus: 'considering', briefing: '客户表示倾向考虑' },
+        newItems: [],
+        hasDivergence: false, direction: '', degree: 'none', reasoning: ''
+      });
+      mockCreate.mockResolvedValue({
+        choices: [{ message: { content: `\`\`\`json\n${content}\n\`\`\`` } }]
+      });
+
+      // Act
+      const result = await maMultiFacilitatorService.processParallel(mockContext);
+
+      // Assert - 这是 Bug #4 的核心：commitment 必须被合并
+      expect((result.mentalStateUpdate as any).commitment).toBeDefined();
+      expect((result.mentalStateUpdate as any).commitment.willingnessStatus).toBe('considering');
+      expect((result.mentalStateUpdate as any).commitment.briefing).toBe('客户表示倾向考虑');
+    });
+
+    it('Classic 版：State Updater 未返回 commitment 时，mentalStateUpdate 不应携带 commitment 字段', async () => {
+      // Arrange
+      const mockPrompt = '提示词';
+
+      (maPromptService.getPromptByType as jest.Mock).mockResolvedValue({
+        template: mockPrompt,
+        variables: []
+      });
+      (maPromptService.renderPrompt as jest.Mock).mockReturnValue(mockPrompt);
+
+      // 不带 commitment 的响应
+      mockAllFieldsResponse(3, 'opening_1', 'opening');
+
+      // Act
+      const result = await maMultiFacilitatorService.processParallel(mockContext);
+
+      // Assert - 没返回时不要塞 undefined 进去
+      expect((result.mentalStateUpdate as any).commitment).toBeUndefined();
+    });
   });
 
   // ========== extractInfo 测试 ==========

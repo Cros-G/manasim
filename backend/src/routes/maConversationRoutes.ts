@@ -15,6 +15,7 @@ import { maCustomerService } from '../services/maCustomerService';
 import { sceneService } from '../services/sceneService';
 import { auditService } from '../services/auditService';
 import { psychologicalStateInitializer } from '../services/psychologicalStateInitializer';
+import { conversationLock } from '../services/conversationLockService';
 import { ValidationError, NotFoundError } from '../middleware/errorHandler';
 import { ConversationRow, MessageRow } from '../types';
 
@@ -42,7 +43,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       ? (typeof scene.scriptInfo === 'string' ? JSON.parse(scene.scriptInfo) : scene.scriptInfo)
       : { concernPoints: [], keyObjections: [] };
     
-    const initialState = await psychologicalStateInitializer.initializeFromScript(scriptInfo);
+    const initialState = await psychologicalStateInitializer.initializeFromScript(scriptInfo, scene.objectionQA as any[]);
     
     console.log('🔧 [MA] 初始化认知状态：', {
       variant: ((initialState as any).currentStage === 'emotional_containment') ? 'h' : 'classic',
@@ -92,12 +93,14 @@ router.post('/:id/messages', async (req: Request, res: Response, next: NextFunct
   try {
     const { id } = req.params as { id: string };
     const { content, model } = req.body as { content: string; model?: string };
-    
-    // 验证消息内容
+
+    // 验证消息内容（在锁外做轻量校验，避免无效请求占锁）
     if (!content) {
       throw new ValidationError('消息内容不能为空');
     }
-    
+
+    // Bug #2 修复：同一对话的写操作必须串行，否则并发请求会互相覆盖心理状态
+    await conversationLock.runExclusive(id, async () => {
     // 验证对话存在
     const conversation = await db.get<ConversationRow>(
       'SELECT * FROM conversations WHERE id = ?',
@@ -250,6 +253,7 @@ router.post('/:id/messages', async (req: Request, res: Response, next: NextFunct
       },
       message: 'MA 回复成功'
     });
+    });  // end conversationLock.runExclusive
   } catch (error) {
     next(error);
   }
@@ -285,7 +289,9 @@ router.post('/:id/messages/stream', async (req: Request, res: Response) => {
       res.end();
       return;
     }
-    
+
+    // Bug #2 修复：流式回复也必须串行（否则可能与普通发送/重说交错）
+    await conversationLock.runExclusive(id, async () => {
     // 验证对话存在
     const conversation = await db.get<ConversationRow>(
       'SELECT * FROM conversations WHERE id = ?',
@@ -567,7 +573,7 @@ router.post('/:id/messages/stream', async (req: Request, res: Response) => {
     })}\n\n`);
     
     res.end();
-    
+    });  // end conversationLock.runExclusive
   } catch (error: any) {
     console.error('[MA-Stream] 错误:', error);
     res.write(`data: ${JSON.stringify({
@@ -621,7 +627,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const conversations = await db.all<ConversationRow>(
-      `SELECT * FROM conversations WHERE mode = 'multi_agent' ORDER BY updated_at DESC`
+      `SELECT * FROM conversations WHERE mode = 'multi_agent' AND (is_eval = 0 OR is_eval IS NULL) ORDER BY updated_at DESC`
     );
     
     res.json({
@@ -688,7 +694,10 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
     const { model, facilitatorMode } = req.body as { model?: string; facilitatorMode?: 'single' | 'multi' };
 
     console.log('🔄 [MA] 收到重说请求, conversationId:', id, 'model:', model, 'facilitatorMode:', facilitatorMode || 'single');
-    
+
+    // Bug #2 修复：重说必须与普通发送/流式回复互斥，
+    // 否则用户在重说期间发新消息会让 LLM 回复错乱的上下文
+    await conversationLock.runExclusive(id, async () => {
     // 验证对话存在
     const conversation = await db.get<ConversationRow>(
       'SELECT * FROM conversations WHERE id = ? AND mode = ?',
@@ -717,6 +726,7 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
         aiNow,
         JSON.stringify({
           strategy: maReply.customerOutput.strategy,
+          emotion: maReply.customerOutput.emotion,
           stageInfo: maReply.facilitatorOutput.stageInfo
         }),
         JSON.stringify(maReply.updatedMentalState)
@@ -887,7 +897,8 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
           role: 'assistant',
           content: maReply.finalContent,
           timestamp: aiNow,
-          strategy: maReply.customerOutput.strategy
+          strategy: maReply.customerOutput.strategy,
+          emotion: maReply.customerOutput.emotion
         },
         stageInfo: maReply.facilitatorOutput.stageInfo,
         mentalStateUpdate: maReply.facilitatorOutput.mentalStateUpdate,
@@ -902,6 +913,7 @@ router.post('/:id/regenerate', async (req: Request, res: Response, next: NextFun
       },
       message: 'MA 重说成功'
     });
+    });  // end conversationLock.runExclusive
   } catch (error) {
     next(error);
   }

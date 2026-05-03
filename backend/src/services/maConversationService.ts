@@ -175,7 +175,7 @@ class MAConversationService {
         timeSet: scene.time || '30分钟',
         dialogProcedure: dialogProcedure,
         endingSign: scene.ending_sign || '',
-        previousMentalState: JSON.stringify(currentMentalState, null, 2)
+        previousMentalState: psychologicalStateManager.serializeMarkdownFull(currentMentalState)
       };
       
       const facilitatorPrompt = await maFacilitatorService.buildFacilitatorPrompt(facilitatorInput);
@@ -223,12 +223,14 @@ class MAConversationService {
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,
       behaviorPrinciples: '',
-      currentMentalState: this.serializeMentalStateForPrompt(updatedMentalState),
+      currentMentalState: psychologicalStateManager.serializeMarkdownFull(updatedMentalState),
+      currentMentalStateConcise: psychologicalStateManager.serializeMarkdownConcise(updatedMentalState),
       current_stage_id: currentStageId,
       stageSummary,
       keyMessages,
       extractedInfo: this.formatExtractedInfoForCustomer(updatedMentalState),
-      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState)
+      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState),
+      ...this.extractCustomerStatusVars(updatedMentalState)
     };
     
     const customerPrompt = await maCustomerService.buildCustomerPrompt(customerInput);
@@ -550,29 +552,114 @@ class MAConversationService {
   }
 
   /**
-   * 序列化心理状态为 JSON，剥离 extractedInfoHistory 和 divergenceLog
-   * 这两类数据通过独立变量 {{extractedInfo}} / {{divergenceLog}} 注入，不应出现在 {{currentMentalState}} 中
+   * 从原始状态对象提取 Customer 摘要变量，
+   * 这样 maCustomerService.generateStatusVariables 的 JSON.parse fallback 不会被触发
    */
-  private serializeMentalStateForPrompt(state: any): string {
-    if (!state) return '{}';
-    const { extractedInfoHistory, divergenceLog, ...clean } = state;
-    return JSON.stringify(clean, null, 2);
+  private extractCustomerStatusVars(state: any): Partial<CustomerInputVariables> {
+    const cs = state?.customerState || state || {};
+    const isH = !!(cs.demands || cs.anger || cs.escalations);
+    if (isH) {
+      const anger = cs.anger || { score: 50 };
+      const demands: any[] = cs.demands || [];
+      const escalations: any[] = cs.escalations || [];
+      return {
+        angerScore: String(anger.score ?? 50),
+        demandStatus: demands.map((d: any) => `${d.id}: ${d.status}`).join(', ') || '(无核心诉求)',
+        escalationStatus: escalations.map((e: any) => `${e.id}: ${e.status}`).join(', ') || '(无升级话术)',
+        concernStatus: '(H版不适用)',
+        objectionStatus: '(H版不适用)',
+        statusSummary: [`愤怒度: ${anger.score ?? 50}`, ...demands.map((d: any) => `${d.id}: ${d.status}`), ...escalations.map((e: any) => `${e.id}: ${e.status}`)].join(', ')
+      };
+    }
+    const concerns: any[] = cs.concernPoints || [];
+    const objs: any[] = cs.keyObjections || [];
+    return {
+      concernStatus: concerns.map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`).join(', ') || '(无关注点)',
+      objectionStatus: objs.map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`).join(', ') || '(无异议)',
+      statusSummary: [...concerns.map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`), ...objs.map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`)].join(', ') || '(无状态)',
+      angerScore: '(Classic版不适用)',
+      demandStatus: '(Classic版不适用)',
+      escalationStatus: '(Classic版不适用)'
+    };
   }
 
   /**
    * 将累积的提取信息格式化为 Customer 可读的文本
+   * 按分类聚合、去重，输出简洁清单而非流水账
    */
   private formatExtractedInfoForCustomer(state: any): string {
     const history = state.extractedInfoHistory as Array<{ turn: number; items: any[] }> | undefined;
     if (!history || history.length === 0) return '';
 
-    const lines: string[] = [];
+    const grouped = new Map<string, string[]>();
+
     for (const entry of history) {
       for (const item of entry.items) {
-        lines.push(`[Turn ${entry.turn}] [${item.category}] ${item.content}`);
+        const cat = item.category || '其他';
+        if (!grouped.has(cat)) grouped.set(cat, []);
+        grouped.get(cat)!.push(item.content);
       }
     }
-    return lines.join('\n');
+
+    const sections: string[] = [];
+    for (const [category, rawItems] of grouped) {
+      const deduped = this.deduplicateExtractedItems(rawItems);
+      if (deduped.length === 0) continue;
+      const itemLines = deduped.map(c => `- ${c}`).join('\n');
+      sections.push(`[${category}]\n${itemLines}`);
+    }
+
+    return sections.join('\n\n');
+  }
+
+  /**
+   * 对同分类下的提取信息去重：后出现的优先保留，
+   * 如果两条内容存在包含关系则只保留更完整的那条，
+   * 如果字符级相似度 > 0.6 则只保留更新的那条。
+   */
+  private deduplicateExtractedItems(items: string[]): string[] {
+    const result: string[] = [];
+
+    for (let i = items.length - 1; i >= 0; i--) {
+      const candidate = items[i]!;
+      const candidateNorm = this.normalizeForDedup(candidate);
+      let isDuplicate = false;
+
+      for (const existing of result) {
+        const existingNorm = this.normalizeForDedup(existing);
+        if (candidateNorm.includes(existingNorm) || existingNorm.includes(candidateNorm)) {
+          if (candidate.length > existing.length) {
+            const idx = result.indexOf(existing);
+            result[idx] = candidate;
+          }
+          isDuplicate = true;
+          break;
+        }
+        if (this.charJaccard(candidateNorm, existingNorm) > 0.6) {
+          isDuplicate = true;
+          break;
+        }
+      }
+
+      if (!isDuplicate) {
+        result.push(candidate);
+      }
+    }
+
+    return result.reverse();
+  }
+
+  private normalizeForDedup(s: string): string {
+    return s.replace(/[\s，。、！？,.!?\-—：:；;""''（）()]/g, '').toLowerCase();
+  }
+
+  private charJaccard(a: string, b: string): number {
+    const setA = new Set(a);
+    const setB = new Set(b);
+    let intersection = 0;
+    for (const ch of setA) { if (setB.has(ch)) intersection++; }
+    const union = setA.size + setB.size - intersection;
+    return union === 0 ? 0 : intersection / union;
   }
 
   /**
@@ -696,111 +783,118 @@ class MAConversationService {
    */
   async regenerateLastReply(conversationId: string, model?: string, facilitatorMode: 'single' | 'multi' = 'single'): Promise<MAReplyResult> {
     console.log('🔄 [MA重说] 开始重新生成, conversationId:', conversationId, 'facilitatorMode:', facilitatorMode);
-    
-    // 开始事务
-    await db.run('BEGIN TRANSACTION');
-    
-    try {
-      // 步骤1: 获取对话的所有消息
-      const messages = await db.all<MessageRow>(
-        'SELECT * FROM messages WHERE conversation_id = ? ORDER BY timestamp ASC',
-        [conversationId]
-      );
-      
-      console.log('📊 [MA重说] 当前消息数量:', messages.length);
-      
-      if (messages.length === 0) {
-        throw new Error('对话中没有消息');
+
+    // 步骤1: 获取对话的所有消息（不在事务中读取，纯查询）
+    const messages = await db.all<MessageRow>(
+      'SELECT * FROM messages WHERE conversation_id = ? ORDER BY timestamp ASC',
+      [conversationId]
+    );
+
+    console.log('📊 [MA重说] 当前消息数量:', messages.length);
+
+    if (messages.length === 0) {
+      throw new Error('对话中没有消息');
+    }
+
+    // 步骤2: 验证最后一条消息是 AI 消息
+    const lastMessage = messages[messages.length - 1];
+    if (!lastMessage) {
+      throw new Error('对话中没有消息');
+    }
+
+    if (lastMessage.role !== 'assistant') {
+      throw new Error('最后一条消息不是AI回复，无法重说');
+    }
+
+    // 步骤3: 获取最后一条用户消息
+    const userMessages = messages.filter(m => m.role === 'user');
+    if (userMessages.length === 0) {
+      throw new Error('没有找到用户消息');
+    }
+    const lastUserMessage = userMessages[userMessages.length - 1];
+    if (!lastUserMessage) {
+      throw new Error('没有找到用户消息');
+    }
+
+    // 步骤4: 备份当前 conversations 行的 psychological_state（用于补偿恢复）
+    const conversationRow = await db.get<ConversationRow>(
+      'SELECT psychological_state FROM conversations WHERE id = ?',
+      [conversationId]
+    );
+    const originalConversationState: string | null = conversationRow?.psychological_state ?? null;
+
+    // 步骤5: 计算回滚后的状态（倒数第二条 AI 消息的状态，或初始状态）
+    const aiMessages = messages.filter(m => m.role === 'assistant');
+    let rolledBackState: PsychologicalState;
+
+    if (aiMessages.length > 1) {
+      const secondLastAIMessage = aiMessages[aiMessages.length - 2];
+      if (!secondLastAIMessage) {
+        throw new Error('无法获取倒数第二条AI消息');
       }
-      
-      // 步骤2: 验证最后一条消息是 AI 消息
-      const lastMessage = messages[messages.length - 1];
-      if (!lastMessage) {
-        throw new Error('对话中没有消息');
-      }
-      
-      console.log('📊 [MA重说] 最后一条消息:', {
-        id: lastMessage.id,
-        role: lastMessage.role,
-        contentPreview: lastMessage.content.substring(0, 50)
-      });
-      
-      if (lastMessage.role !== 'assistant') {
-        throw new Error('最后一条消息不是AI回复，无法重说');
-      }
-      
-      // 步骤3: 获取最后一条用户消息
-      const userMessages = messages.filter(m => m.role === 'user');
-      if (userMessages.length === 0) {
-        throw new Error('没有找到用户消息');
-      }
-      const lastUserMessage = userMessages[userMessages.length - 1];
-      if (!lastUserMessage) {
-        throw new Error('没有找到用户消息');
-      }
-      
-      console.log('📊 [MA重说] 最后一条用户消息:', {
-        id: lastUserMessage.id,
-        contentPreview: lastUserMessage.content.substring(0, 50)
-      });
-      
-      // 步骤4: 删除最后一条 AI 消息
-      console.log('🗑️  [MA重说] 删除最后一条AI消息, id:', lastMessage.id);
-      await db.run('DELETE FROM messages WHERE id = ?', [lastMessage.id]);
-      
-      // 步骤5: 查询倒数第二条 AI 消息的心理状态（用于回滚）
-      const aiMessages = messages.filter(m => m.role === 'assistant');
-      let rolledBackState: PsychologicalState;
-      
-      if (aiMessages.length > 1) {
-        // 有倒数第二条 AI 消息，使用其心理状态
-        const secondLastAIMessage = aiMessages[aiMessages.length - 2];
-        if (!secondLastAIMessage) {
-          throw new Error('无法获取倒数第二条AI消息');
-        }
-        
-        console.log('📊 [MA重说] 找到倒数第二条AI消息, id:', secondLastAIMessage.id);
-        
-        if (secondLastAIMessage.psychological_state) {
-          try {
-            rolledBackState = JSON.parse(secondLastAIMessage.psychological_state);
-            console.log('✅ [MA重说] 成功解析倒数第二条AI消息的心理状态');
-          } catch (error) {
-            console.error('❌ [MA重说] 解析倒数第二条AI消息心理状态失败:', error);
-            throw new Error('心理状态解析失败');
-          }
-        } else {
-          console.warn('⚠️  [MA重说] 倒数第二条AI消息没有心理状态，使用初始状态');
-          rolledBackState = await this.getInitialPsychologicalState(conversationId);
+      if (secondLastAIMessage.psychological_state) {
+        try {
+          rolledBackState = JSON.parse(secondLastAIMessage.psychological_state);
+        } catch (error) {
+          console.error('❌ [MA重说] 解析倒数第二条AI消息心理状态失败:', error);
+          throw new Error('心理状态解析失败');
         }
       } else {
-        // 这是第一条 AI 回复，使用初始心理状态
-        console.log('📊 [MA重说] 这是第一条AI回复，使用初始心理状态');
         rolledBackState = await this.getInitialPsychologicalState(conversationId);
       }
-      
-      // 步骤6: 更新 conversations 表的心理状态（回滚）
-      console.log('💾 [MA重说] 更新conversations表的心理状态（回滚）');
+    } else {
+      rolledBackState = await this.getInitialPsychologicalState(conversationId);
+    }
+
+    // 步骤6: 删除最后一条 AI 消息 + 回滚 conversations.psychological_state（同事务）
+    // Bug #1 修复：原实现在此处即 COMMIT，若后续 LLM 失败则用户的最后一条 AI 回复永久丢失。
+    // 现在改为：commit 后若 processMAReply 失败，则用补偿机制把删除的消息和原状态写回。
+    await db.run('BEGIN TRANSACTION');
+    try {
+      await db.run('DELETE FROM messages WHERE id = ?', [lastMessage.id]);
       await db.run(
         'UPDATE conversations SET psychological_state = ?, updated_at = ? WHERE id = ?',
         [JSON.stringify(rolledBackState), new Date().toISOString(), conversationId]
       );
-      
-      // 提交事务（删除和回滚状态）
       await db.run('COMMIT');
-      console.log('✅ [MA重说] 事务提交成功（删除消息 + 回滚状态）');
-      
-      // 步骤7: 重新生成 AI 回复
-      console.log('🤖 [MA重说] 开始重新生成AI回复, facilitatorMode:', facilitatorMode);
-      const maReply = await this.processMAReply(conversationId, lastUserMessage.content, model, facilitatorMode);
-      
-      console.log('✅ [MA重说] 重新生成成功');
-      return maReply;
-      
     } catch (error) {
-      // 回滚事务
       await db.run('ROLLBACK');
-      console.error('❌ [MA重说] 失败，事务已回滚:', error);
+      throw error;
+    }
+
+    // 步骤7: 重新生成 AI 回复 — 失败时补偿写回原始消息和原状态
+    try {
+      const maReply = await this.processMAReply(conversationId, lastUserMessage.content, model, facilitatorMode);
+      return maReply;
+    } catch (error) {
+      console.error('❌ [MA重说] LLM 调用失败，开始补偿写回原 assistant 消息:', error);
+      try {
+        // 7.1: 重新插入被删除的 assistant 消息（保留原 id 与时间戳，避免上下游引用错乱）
+        await db.run(
+          `INSERT INTO messages (id, conversation_id, role, content, timestamp, parsed_info, psychological_state)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            lastMessage.id,
+            lastMessage.conversation_id,
+            lastMessage.role,
+            lastMessage.content,
+            lastMessage.timestamp,
+            (lastMessage as any).parsed_info ?? null,
+            lastMessage.psychological_state ?? null
+          ]
+        );
+        // 7.2: 恢复 conversations.psychological_state 到删除前的值
+        if (originalConversationState !== null) {
+          await db.run(
+            'UPDATE conversations SET psychological_state = ?, updated_at = ? WHERE id = ?',
+            [originalConversationState, new Date().toISOString(), conversationId]
+          );
+        }
+        console.log('✅ [MA重说] 补偿写回成功，对话状态已恢复');
+      } catch (compensationError) {
+        // 补偿失败是严重事件，必须显眼地打印出来供排查
+        console.error('🚨 [MA重说] 补偿写回失败，对话可能丢失最后一条 AI 消息:', compensationError);
+      }
       throw error;
     }
   }
@@ -1053,7 +1147,7 @@ class MAConversationService {
         timeSet: scene.time || '30分钟',
         dialogProcedure: dialogProcedure,
         endingSign: scene.ending_sign || '',
-        previousMentalState: JSON.stringify(currentMentalState, null, 2)
+        previousMentalState: psychologicalStateManager.serializeMarkdownFull(currentMentalState)
       };
       
       const facilitatorPrompt = await maFacilitatorService.buildFacilitatorPrompt(facilitatorInput);
@@ -1113,12 +1207,14 @@ class MAConversationService {
       timeSet: scene.time || '30分钟',
       stageType: facilitatorOutput.stageInfo.current_stage_type,
       behaviorPrinciples: '',
-      currentMentalState: this.serializeMentalStateForPrompt(updatedMentalState),
+      currentMentalState: psychologicalStateManager.serializeMarkdownFull(updatedMentalState),
+      currentMentalStateConcise: psychologicalStateManager.serializeMarkdownConcise(updatedMentalState),
       current_stage_id: currentStageIdForCustomer,
       stageSummary: stageSummaryForCustomer,
       keyMessages: keyMessagesForCustomer,
       extractedInfo: this.formatExtractedInfoForCustomer(updatedMentalState),
-      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState)
+      divergenceLog: this.formatDivergenceLogForCustomer(updatedMentalState),
+      ...this.extractCustomerStatusVars(updatedMentalState)
     };
     
     const customerPrompt = await maCustomerService.buildCustomerPrompt(customerInput);

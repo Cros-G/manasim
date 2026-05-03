@@ -23,7 +23,24 @@ jest.mock('../../src/models/database', () => ({
 // Mock 服务层
 jest.mock('../../src/services/maConversationService', () => ({
   maConversationService: {
-    processMAReply: jest.fn()
+    processMAReply: jest.fn(),
+    regenerateLastReply: jest.fn(),
+    processFacilitatorStage: jest.fn(),
+    streamCustomerAI: jest.fn()
+  }
+}));
+
+jest.mock('../../src/services/auditService', () => ({
+  auditService: {
+    logAIInteraction: jest.fn().mockResolvedValue(undefined)
+  }
+}));
+
+jest.mock('../../src/services/psychologicalStateInitializer', () => ({
+  psychologicalStateInitializer: {
+    initializeFromScript: jest.fn().mockResolvedValue({
+      customerState: { trust: { score: 0, progressSummary: '' }, concernPoints: [], keyObjections: [] }
+    })
   }
 }));
 
@@ -119,6 +136,15 @@ describe('MA Conversation API Routes', () => {
 
   // ========== POST /api/ma/conversations/:id/messages 测试 ==========
   describe('POST /api/ma/conversations/:id/messages', () => {
+    const mockAuditInfo = {
+      systemPrompt: '',
+      apiRequestFull: {},
+      apiResponseFull: {},
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      responseTimeMs: 1
+    };
     const mockMAReplyResult = {
       facilitatorOutput: {
         stageInfo: {
@@ -131,13 +157,16 @@ describe('MA Conversation API Routes', () => {
         }
       },
       facilitatorRawResponse: 'raw facilitator response',
+      facilitatorAuditInfo: mockAuditInfo,
       customerOutput: {
         strategy: '礼貌回应',
         content: '你好，请坐。'
       },
       customerRawResponse: 'raw customer response',
+      customerAuditInfo: mockAuditInfo,
       finalContent: '你好，请坐。',
-      updatedMentalState: {}
+      updatedMentalState: {},
+      modelUsed: 'qwen-plus'
     };
 
     it('应该成功发送消息并获取 MA 回复', async () => {
@@ -259,6 +288,95 @@ describe('MA Conversation API Routes', () => {
 
       // Assert
       expect(response.body.message).toContain('对话');
+    });
+  });
+
+  // ========== Bug #2 回归：同一对话并发请求的串行化 ==========
+  describe('对话级互斥锁（Bug #2 回归）', () => {
+    const mockReply = {
+      facilitatorOutput: {
+        stageInfo: { current_stage_id: 'opening_1', current_stage_type: 'opening', why_current_stage: '' },
+        mentalStateUpdate: {}
+      },
+      facilitatorRawResponse: 'r',
+      facilitatorAuditInfo: {
+        systemPrompt: '', apiRequestFull: {}, apiResponseFull: {},
+        promptTokens: 0, completionTokens: 0, totalTokens: 0, responseTimeMs: 1
+      },
+      customerOutput: { strategy: '', content: '回复' },
+      customerRawResponse: 'r',
+      customerAuditInfo: {
+        systemPrompt: '', apiRequestFull: {}, apiResponseFull: {},
+        promptTokens: 0, completionTokens: 0, totalTokens: 0, responseTimeMs: 1
+      },
+      finalContent: '回复',
+      updatedMentalState: {},
+      modelUsed: 'qwen-plus'
+    };
+
+    it('同一 conversationId 的两个并发 POST /messages 必须串行执行', async () => {
+      // Arrange
+      (db.get as jest.Mock).mockResolvedValue({ id: 'conv-X', task_id: 'scene-1', mode: 'multi_agent' });
+      (db.run as jest.Mock).mockResolvedValue({ changes: 1 });
+
+      // 用执行顺序记录器证明串行：每次进入 mock 时记录 start，结束时记录 end
+      const events: string[] = [];
+      let callIdx = 0;
+      (maConversationService.processMAReply as jest.Mock).mockImplementation(async () => {
+        const idx = ++callIdx;
+        events.push(`call-${idx}-start`);
+        await new Promise((r) => setTimeout(r, 50));
+        events.push(`call-${idx}-end`);
+        return mockReply;
+      });
+
+      // Act：同时发起两个请求
+      const [res1, res2] = await Promise.all([
+        request(app).post('/api/ma/conversations/conv-X/messages').send({ content: 'A' }),
+        request(app).post('/api/ma/conversations/conv-X/messages').send({ content: 'B' })
+      ]);
+
+      // Assert
+      expect(res1.status).toBe(200);
+      expect(res2.status).toBe(200);
+
+      // 关键断言：第一个 call 必须在第二个 call 开始前完成
+      // 即顺序必须是 start-end-start-end，而不是 start-start-end-end
+      expect(events).toEqual([
+        'call-1-start',
+        'call-1-end',
+        'call-2-start',
+        'call-2-end'
+      ]);
+    });
+
+    it('不同 conversationId 之间的并发 POST 仍可并行', async () => {
+      // Arrange
+      (db.get as jest.Mock).mockResolvedValue({ id: 'any', task_id: 'scene-1', mode: 'multi_agent' });
+      (db.run as jest.Mock).mockResolvedValue({ changes: 1 });
+
+      const events: string[] = [];
+      (maConversationService.processMAReply as jest.Mock).mockImplementation(async (convId: string) => {
+        events.push(`${convId}-start`);
+        await new Promise((r) => setTimeout(r, 30));
+        events.push(`${convId}-end`);
+        return mockReply;
+      });
+
+      // Act：两个不同 conv 并发
+      await Promise.all([
+        request(app).post('/api/ma/conversations/conv-A/messages').send({ content: 'msg' }),
+        request(app).post('/api/ma/conversations/conv-B/messages').send({ content: 'msg' })
+      ]);
+
+      // Assert：两个 start 应在两个 end 之前（即真正并行）
+      const aStart = events.indexOf('conv-A-start');
+      const bStart = events.indexOf('conv-B-start');
+      const aEnd = events.indexOf('conv-A-end');
+      const bEnd = events.indexOf('conv-B-end');
+      expect(aStart).toBeGreaterThanOrEqual(0);
+      expect(bStart).toBeGreaterThanOrEqual(0);
+      expect(Math.max(aStart, bStart)).toBeLessThan(Math.min(aEnd, bEnd));
     });
   });
 });

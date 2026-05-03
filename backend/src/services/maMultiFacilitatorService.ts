@@ -10,6 +10,7 @@
 import { maPromptService } from './maPromptService';
 import { openaiService } from './openaiService';
 import { systemSettingsService } from './systemSettingsService';
+import { psychologicalStateManager } from './psychologicalStateManager';
 import {
   MultiFacilitatorContext,
   TrustEvaluatorOutput,
@@ -49,14 +50,13 @@ class MAMultiFacilitatorService {
         previousTrust = context.currentPsychState?.customerState?.trust || { score: 3, progressSummary: '' };
       }
       
-      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
       const renderVars: Record<string, string> = {
-        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
-        detailedBackground: context.scene.detailed_background || '',
-        previousTrust: JSON.stringify(previousTrust, null, 2),
+        role_name: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailed_background: context.scene.detailed_background || '',
+        previous_trust: JSON.stringify(previousTrust, null, 2),
         dialogHistory: context.fullDialogHistoryText || '',
         fullDialogHistoryText: context.fullDialogHistoryText || '',
-        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        recent_five_turns_text: context.recentFiveTurnsText || '',
         '5turns_dialog_history': context.recentFiveTurnsText || '',
         ...this.extractStatusVars(context.currentPsychState)
       };
@@ -165,15 +165,14 @@ class MAMultiFacilitatorService {
       // 获取当前 variant
       const variant = await systemSettingsService.getActiveMAVariant();
       
-      // 渲染提示词 - roleName 优先使用 role_name，否则回退到 role_info 或 name
       const renderVars: Record<string, string> = {
-        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
-        detailedBackground: context.scene.detailed_background || '',
-        dialogProcedure: context.scene.dialog_procedure || '',
-        endingSign: context.scene.ending_sign || '',
+        role_name: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailed_background: context.scene.detailed_background || '',
+        dialog_procedure: context.scene.dialog_procedure || '',
+        ending_sign: context.scene.ending_sign || '',
         dialogHistory: context.fullDialogHistoryText || '',
         fullDialogHistoryText: context.fullDialogHistoryText || '',
-        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        recent_five_turns_text: context.recentFiveTurnsText || '',
         '5turns_dialog_history': context.recentFiveTurnsText || '',
         ...this.extractStatusVars(context.currentPsychState)
       };
@@ -292,14 +291,15 @@ class MAMultiFacilitatorService {
       // 获取提示词模板
       const promptConfig = await maPromptService.getPromptByType('facilitator_state');
       
-      // 构建渲染变量
       const renderVars: Record<string, string> = {
-        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
-        detailedBackground: context.scene.detailed_background || '',
-        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
+        role_name: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailed_background: context.scene.detailed_background || '',
+        previous_mental_state: this.serializePsychStateForPrompt(context.currentPsychState),
+        previous_mental_state_concise: psychologicalStateManager.serializeMarkdownConcise(context.currentPsychState),
         dialogHistory: context.fullDialogHistoryText || '',
         fullDialogHistoryText: context.fullDialogHistoryText || '',
-        recentFiveTurnsText: context.recentFiveTurnsText || '',
+        recent_five_turns_text: context.recentFiveTurnsText || '',
+        recent_one_turn_text: context.recentFiveTurnsText || '',
         '5turns_dialog_history': context.recentFiveTurnsText || '',
         ...this.extractStatusVars(context.currentPsychState)
       };
@@ -402,15 +402,17 @@ class MAMultiFacilitatorService {
       const hasExtractedHistory = Array.isArray(context.accumulatedExtractedInfo) && context.accumulatedExtractedInfo.length > 0;
 
       const renderVars: Record<string, string> = {
-        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
-        detailedBackground: context.scene.detailed_background || '',
-        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
-        accumulatedExtractedInfo: hasExtractedHistory
+        role_name: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailed_background: context.scene.detailed_background || '',
+        previous_mental_state: this.serializePsychStateForPrompt(context.currentPsychState),
+        previous_mental_state_concise: psychologicalStateManager.serializeMarkdownConcise(context.currentPsychState),
+        accumulated_extracted_info: hasExtractedHistory
           ? JSON.stringify(context.accumulatedExtractedInfo, null, 2)
           : '(暂无历史提取信息)',
         dialogHistory: context.fullDialogHistoryText || '(暂无对话历史)',
         fullDialogHistoryText: context.fullDialogHistoryText || '(暂无对话历史)',
-        recentFiveTurnsText: context.recentFiveTurnsText || '(暂无对话历史)',
+        recent_five_turns_text: context.recentFiveTurnsText || '(暂无对话历史)',
+        recent_one_turn_text: context.recentFiveTurnsText || '(暂无对话历史)',
         '5turns_dialog_history': context.recentFiveTurnsText || '',
         ...this.extractStatusVars(context.currentPsychState)
       };
@@ -487,15 +489,17 @@ class MAMultiFacilitatorService {
       const hasDivergenceHistory = Array.isArray(context.accumulatedDivergenceLog) && context.accumulatedDivergenceLog.length > 0;
 
       const renderVars: Record<string, string> = {
-        roleName: context.scene.role_name || context.scene.role_info || context.scene.name,
-        detailedBackground: context.scene.detailed_background || '',
-        previousMentalState: this.serializePsychStateForPrompt(context.currentPsychState),
-        accumulatedDivergenceLog: hasDivergenceHistory
+        role_name: context.scene.role_name || context.scene.role_info || context.scene.name,
+        detailed_background: context.scene.detailed_background || '',
+        previous_mental_state: this.serializePsychStateForPrompt(context.currentPsychState),
+        previous_mental_state_concise: psychologicalStateManager.serializeMarkdownConcise(context.currentPsychState),
+        accumulated_divergence_log: hasDivergenceHistory
           ? JSON.stringify(context.accumulatedDivergenceLog, null, 2)
           : '(暂无历史发散记录)',
         dialogHistory: context.fullDialogHistoryText || '(暂无对话历史)',
         fullDialogHistoryText: context.fullDialogHistoryText || '(暂无对话历史)',
-        recentFiveTurnsText: context.recentFiveTurnsText || '(暂无对话历史)',
+        recent_five_turns_text: context.recentFiveTurnsText || '(暂无对话历史)',
+        recent_one_turn_text: context.recentFiveTurnsText || '(暂无对话历史)',
         '5turns_dialog_history': context.recentFiveTurnsText || '',
         ...this.extractStatusVars(context.currentPsychState)
       };
@@ -613,6 +617,10 @@ class MAMultiFacilitatorService {
       if (stateResult.keyObjections && stateResult.keyObjections.length > 0) {
         mentalStateUpdate.keyObjections = stateResult.keyObjections as any;
       }
+      // Bug #4 修复：commitment 字段以前在合并时被丢弃，导致客户的成交意愿状态永远停留在初始值
+      if (stateResult.commitment) {
+        mentalStateUpdateAny.commitment = stateResult.commitment;
+      }
     }
     
     return {
@@ -668,29 +676,27 @@ class MAMultiFacilitatorService {
    * 序列化心理状态，剥离 extractedInfoHistory/divergenceLog（它们通过独立变量注入）
    */
   private serializePsychStateForPrompt(state: any): string {
-    if (!state) return '{}';
-    const { extractedInfoHistory, divergenceLog, ...clean } = state;
-    return JSON.stringify(clean, null, 2);
+    return psychologicalStateManager.serializeMarkdownFull(state);
   }
 
   /**
    * 从心理状态中提取 concernStatus / objectionStatus 摘要
    * 供 facilitator prompt 模板使用（与 maCustomerService 保持格式一致）
    */
-  private extractStatusVars(state: any): { concernStatus: string; objectionStatus: string } {
+  private extractStatusVars(state: any): { concern_status: string; objection_status: string } {
     const cs = state?.customerState || state || {};
 
     const concerns = cs.concernPoints || [];
-    const concernStatus = concerns.length > 0
+    const concern_status = concerns.length > 0
       ? concerns.map((c: any) => `${c.id} (${c.concern || '未知'}): ${c.status}`).join(', ')
       : '(无关注点)';
 
     const objections = cs.keyObjections || [];
-    const objectionStatus = objections.length > 0
+    const objection_status = objections.length > 0
       ? objections.map((o: any) => `${o.id} (${o.objection || '未知'}): ${o.status}`).join(', ')
       : '(无异议)';
 
-    return { concernStatus, objectionStatus };
+    return { concern_status, objection_status };
   }
 
   /**

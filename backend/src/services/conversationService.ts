@@ -595,7 +595,7 @@ class ConversationService {
     if (fullScene?.scriptInfo) {
       console.log('🎯 [心理状态读取] 使用剧本信息初始化心理状态');
       try {
-        const initialState = await psychologicalStateInitializer.initializeFromScript(fullScene.scriptInfo);
+        const initialState = await psychologicalStateInitializer.initializeFromScript(fullScene.scriptInfo, fullScene.objectionQA as any[]);
         console.log('✅ [心理状态读取] 剧本初始化成功:', {
           hasCustomerState: !!initialState.customerState,
           concernPointsCount: initialState.customerState?.concernPoints?.length || 0,
@@ -911,8 +911,16 @@ class ConversationService {
         return;
       }
 
-      // 4. 初始化心理状态
-      const initialState = await psychologicalStateInitializer.initializeFromScript(scriptInfo);
+      // 4. 初始化心理状态（尝试解析 objection_qa 以注入语义点）
+      let objectionQAForInit: any[] | undefined;
+      if (scene.objection_qa) {
+        try {
+          objectionQAForInit = JSON.parse(scene.objection_qa);
+        } catch {
+          // 解析失败不影响主流程
+        }
+      }
+      const initialState = await psychologicalStateInitializer.initializeFromScript(scriptInfo, objectionQAForInit);
       const now = new Date().toISOString();
       
       // 5. 将初始心理状态保存到conversations表

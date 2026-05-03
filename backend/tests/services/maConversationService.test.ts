@@ -44,7 +44,26 @@ jest.mock('../../src/services/sceneService', () => ({
 
 jest.mock('../../src/services/psychologicalStateManager', () => ({
   psychologicalStateManager: {
-    updatePsychologicalState: jest.fn()
+    updatePsychologicalState: jest.fn(),
+    serializeMarkdownFull: jest.fn().mockReturnValue('(md-full)'),
+    serializeMarkdownConcise: jest.fn().mockReturnValue('(md-concise)')
+  }
+}));
+
+jest.mock('../../src/services/systemSettingsService', () => ({
+  systemSettingsService: {
+    getPsychologicalStateModel: jest.fn().mockResolvedValue('qwen-plus'),
+    getMemoryWindowSize: jest.fn().mockResolvedValue(20),
+    getActiveMAVariant: jest.fn().mockResolvedValue('classic'),
+    getActiveMALanguage: jest.fn().mockResolvedValue('zh')
+  }
+}));
+
+jest.mock('../../src/services/psychologicalStateInitializer', () => ({
+  psychologicalStateInitializer: {
+    initializeFromScript: jest.fn().mockResolvedValue({
+      customerState: { trust: { score: 0, progressSummary: '' }, concernPoints: [], keyObjections: [] }
+    })
   }
 }));
 
@@ -347,6 +366,140 @@ describe('maConversationService', () => {
 
       // Assert
       expect(result).toBe('');
+    });
+  });
+
+  // ========== regenerateLastReply 测试（Bug #1 回归） ==========
+  describe('regenerateLastReply', () => {
+    const mockScene = {
+      id: 'scene-1',
+      name: '测试场景',
+      roleInfo: '你是李主任',
+      visitGoal: '介绍新产品',
+      time: '30分钟',
+      dialog_procedure: '开场',
+      ending_sign: '客户表示需要时间考虑'
+    };
+
+    const mockConversation = {
+      id: 'conv-1',
+      task_id: 'scene-1',
+      psychological_state: JSON.stringify({
+        customerState: { trust: { score: 2, progressSummary: '当前' }, concernPoints: [], keyObjections: [] }
+      })
+    };
+
+    const lastAssistantMessage = {
+      id: 'msg-assistant-2',
+      conversation_id: 'conv-1',
+      role: 'assistant',
+      content: '原始的 AI 回复内容',
+      timestamp: '2025-01-01T10:00:02Z',
+      parsed_info: JSON.stringify({ strategy: '原策略' }),
+      psychological_state: JSON.stringify({
+        customerState: { trust: { score: 2, progressSummary: '当前' }, concernPoints: [], keyObjections: [] }
+      })
+    };
+
+    const previousAssistantMessage = {
+      id: 'msg-assistant-1',
+      conversation_id: 'conv-1',
+      role: 'assistant',
+      content: '之前的 AI 回复',
+      timestamp: '2025-01-01T10:00:00Z',
+      parsed_info: null,
+      psychological_state: JSON.stringify({
+        customerState: { trust: { score: 1, progressSummary: '之前' }, concernPoints: [], keyObjections: [] }
+      })
+    };
+
+    const userMessage = {
+      id: 'msg-user-1',
+      conversation_id: 'conv-1',
+      role: 'user',
+      content: '销售的最后一句话',
+      timestamp: '2025-01-01T10:00:01Z'
+    };
+
+    it('processMAReply 成功时不应触发补偿写回', async () => {
+      // Arrange
+      const allMessages = [previousAssistantMessage, userMessage, lastAssistantMessage];
+      (db.all as jest.Mock).mockResolvedValue(allMessages);
+      (db.get as jest.Mock).mockResolvedValue(mockConversation);
+      (db.run as jest.Mock).mockResolvedValue(undefined);
+
+      (sceneService.getSceneById as jest.Mock).mockResolvedValue(mockScene);
+      (maFacilitatorService.buildFacilitatorPrompt as jest.Mock).mockResolvedValue('p');
+      (maFacilitatorService.parseFacilitatorResponse as jest.Mock).mockReturnValue({
+        stageInfo: { current_stage_id: 'opening_1', current_stage_type: 'opening', why_current_stage: '' },
+        mentalStateUpdate: { trust: { score: 3, progressSummary: '新' } }
+      });
+      (maCustomerService.buildCustomerPrompt as jest.Mock).mockResolvedValue('p');
+      (maCustomerService.parseCustomerResponse as jest.Mock).mockReturnValue({
+        strategy: '新策略',
+        content: '新的 AI 回复内容'
+      });
+      (psychologicalStateManager.updatePsychologicalState as jest.Mock).mockReturnValue({
+        customerState: { trust: { score: 3, progressSummary: '新' }, concernPoints: [], keyObjections: [] }
+      });
+      mockOpenAIClient.chat.completions.create
+        .mockResolvedValueOnce({ choices: [{ message: { content: 'f' } }], usage: { total_tokens: 1 } })
+        .mockResolvedValueOnce({ choices: [{ message: { content: 'c' } }], usage: { total_tokens: 1 } });
+
+      // Act
+      const result = await maConversationService.regenerateLastReply('conv-1');
+
+      // Assert：返回新内容
+      expect(result.finalContent).toBe('新的 AI 回复内容');
+
+      // Assert：不应有补偿性的 INSERT messages 调用（即原消息不应被重新插入）
+      const insertCalls = (db.run as jest.Mock).mock.calls.filter(
+        (call) => typeof call[0] === 'string' && call[0].includes('INSERT INTO messages')
+      );
+      expect(insertCalls).toHaveLength(0);
+    });
+
+    it('processMAReply 失败时应补偿写回原 assistant 消息和原心理状态（Bug #1 回归）', async () => {
+      // Arrange：DB 状态
+      const allMessages = [previousAssistantMessage, userMessage, lastAssistantMessage];
+      (db.all as jest.Mock).mockResolvedValue(allMessages);
+      (db.get as jest.Mock).mockResolvedValue(mockConversation);
+      (db.run as jest.Mock).mockResolvedValue(undefined);
+
+      // 让 LLM 失败
+      (sceneService.getSceneById as jest.Mock).mockResolvedValue(mockScene);
+      (maFacilitatorService.buildFacilitatorPrompt as jest.Mock).mockResolvedValue('prompt');
+      mockOpenAIClient.chat.completions.create.mockRejectedValue(new Error('LLM API timeout'));
+
+      // Act + Assert：原始错误应被抛出
+      await expect(maConversationService.regenerateLastReply('conv-1')).rejects.toThrow('LLM API timeout');
+
+      // Assert：核心 - 补偿性的 INSERT 必须出现，且使用原消息的 id 与 content
+      const insertCalls = (db.run as jest.Mock).mock.calls.filter(
+        (call) => typeof call[0] === 'string' && call[0].includes('INSERT INTO messages')
+      );
+      expect(insertCalls.length).toBeGreaterThanOrEqual(1);
+
+      const compensationInsert = insertCalls[0]!;
+      const params = compensationInsert[1] as any[];
+      // 至少要包含 id 和 content
+      expect(params).toContain(lastAssistantMessage.id);
+      expect(params).toContain(lastAssistantMessage.content);
+
+      // Assert：心理状态应被恢复回原值（即 lastAssistantMessage.psychological_state 的状态对象）
+      const restoreStateCalls = (db.run as jest.Mock).mock.calls.filter(
+        (call) =>
+          typeof call[0] === 'string' &&
+          call[0].includes('UPDATE conversations') &&
+          call[0].includes('psychological_state')
+      );
+      // 至少有一次最终的恢复 update（除了删除前的回滚）
+      expect(restoreStateCalls.length).toBeGreaterThanOrEqual(1);
+      const finalRestore = restoreStateCalls[restoreStateCalls.length - 1]!;
+      const restoreParams = finalRestore[1] as any[];
+      // 恢复时应该用原 lastAssistantMessage 的状态（即被删前的 conversations 状态）
+      const restoredState = JSON.parse(restoreParams[0] as string);
+      expect(restoredState.customerState.trust.score).toBe(2);
     });
   });
 });
