@@ -22,17 +22,21 @@ import { maBehaviorPrinciplesRoutes } from './routes/maBehaviorPrinciplesRoutes'
 import { maPromptRoutes } from './routes/maPromptRoutes';
 import { maConversationRoutes } from './routes/maConversationRoutes';
 import { maTestScenarioRoutes } from './routes/maTestScenarioRoutes';
+import maEvalRoutes from './routes/maEvalRoutes';
+import { maSimulatorRoutes } from './routes/maSimulatorRoutes';
+import { promptVersionHistoryRoutes } from './routes/promptVersionHistoryRoutes';
 // ManaSim Routes
 import manasimRoutes from './routes/manasimRoutes';
 import manasimCapabilityRoutes from './routes/manasimCapabilityRoutes';
 import manasimSimulatorRoutes from './routes/manasimSimulatorRoutes';
 import manasimEvalRoutes from './routes/manasimEvalRoutes';
+import realtimeRoutes from './routes/realtimeRoutes';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
-const PORT = Number(process.env['PORT']) || 3001;
+const PORT = Number(process.env['PORT']) || 4001;
 
 // Middleware
 app.use(helmet());
@@ -75,12 +79,18 @@ app.use('/api/ma/behavior-principles', maBehaviorPrinciplesRoutes);
 app.use('/api/ma/prompts', maPromptRoutes);
 app.use('/api/ma/conversations', maConversationRoutes);
 app.use('/api/ma/scenarios', maTestScenarioRoutes);
+app.use('/api/ma/eval', maEvalRoutes);
+app.use('/api/ma/simulators', maSimulatorRoutes);
+app.use('/api/prompt-history', promptVersionHistoryRoutes);
 
 // ManaSim Routes
 app.use('/api/manasim', manasimRoutes);
 app.use('/api/manasim/capabilities', manasimCapabilityRoutes);
 app.use('/api/manasim/simulators', manasimSimulatorRoutes);
 app.use('/api/manasim-eval', manasimEvalRoutes);
+
+// Realtime API Routes
+app.use('/api/realtime', realtimeRoutes);
 
 // Error handling
 app.use(errorHandler);
