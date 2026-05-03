@@ -17,7 +17,8 @@ import type {
   CreateMAConversationRequest,
   SendMAMessageRequest,
   MAStageType,
-  MAPromptType
+  MAPromptType,
+  MASimulator
 } from '../types/ma';
 
 import { API_BASE_URL } from './api';
@@ -172,17 +173,24 @@ export const maApi = {
       conversationId: string, 
       content: string, 
       model?: string,
-      facilitatorMode?: 'single' | 'multi'
+      facilitatorMode?: 'single' | 'multi',
+      signal?: AbortSignal,
     ): AsyncGenerator<MAStreamEvent> {
+      // Bug 修复：透传 AbortSignal 到 fetch，让用户切换对话/离开页面时
+      // 能取消 in-flight 请求，避免烧 token + setState on unmounted。
+      const fetchInit: RequestInit = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ content, model, facilitatorMode }),
+      };
+      if (signal) {
+        fetchInit.signal = signal;
+      }
       const response = await fetch(
         `${API_BASE_URL}/ma/conversations/${conversationId}/messages/stream`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ content, model, facilitatorMode }),
-        }
+        fetchInit,
       );
       
       if (!response.ok) {
@@ -224,6 +232,26 @@ export const maApi = {
         reader.releaseLock();
       }
     },
+  },
+
+  /**
+   * MA Simulator API
+   */
+  simulators: {
+    getAll: () =>
+      maApiClient.get<{ success: boolean; data: MASimulator[] }>('/ma/simulators'),
+
+    getById: (id: string) =>
+      maApiClient.get<{ success: boolean; data: MASimulator }>(`/ma/simulators/${id}`),
+
+    create: (data: { name: string; description?: string; system_prompt: string; model?: string; tags?: string[]; variant?: string | null }) =>
+      maApiClient.post<{ success: boolean; data: MASimulator }>('/ma/simulators', data),
+
+    update: (id: string, data: { name?: string; description?: string | null; system_prompt?: string; model?: string; tags?: string[]; variant?: string | null }) =>
+      maApiClient.put<{ success: boolean; data: MASimulator }>(`/ma/simulators/${id}`, data),
+
+    delete: (id: string) =>
+      maApiClient.delete<{ success: boolean; message: string }>(`/ma/simulators/${id}`),
   },
 
   /**

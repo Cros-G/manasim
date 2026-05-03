@@ -16,7 +16,8 @@ import {
   message,
   Spin,
   Select,
-  Switch
+  Switch,
+  Collapse
 } from 'antd';
 import { 
   BugOutlined, 
@@ -32,6 +33,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import TwoStepDebugView from './TwoStepDebugView';
 import { evaluationStandardApi, evaluationApi, API_BASE_URL } from '../services/api';
+import { decideSseFallback } from '../utils/sseFallback';
 
 const { Text, Paragraph } = Typography;
 const { Option } = Select;
@@ -58,6 +60,8 @@ interface DebugContext {
   sceneId: string;
   model: string;
   promptType: PromptType;
+  promptId?: string;
+  apiRequest?: any;
 }
 
 const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
@@ -244,6 +248,34 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
     }
   };
 
+  // 根据选项 value 和 global 模式获取 prompt ID
+  const getPromptId = (value: string, isGlobal: boolean): string | string[] => {
+    const suffix = isGlobal ? '_en' : '';
+    const map: Record<string, string | string[]> = {
+      'info_delivery_batch': `prompt_eval_info_delivery_batch${suffix}`,
+      'info_delivery_overall': `prompt_eval_info_delivery_overall${suffix}`,
+      'objection_handling_batch': `prompt_eval_objection_handling_batch${suffix}`,
+      'general_sections_batch': `prompt_eval_general_sections_batch${suffix}`,
+      'overall_summary_two_step': [
+        `prompt_eval_info_delivery_batch${suffix}`,
+        `prompt_eval_objection_handling_batch${suffix}`,
+        `prompt_eval_general_sections_batch${suffix}`,
+        isGlobal ? 'prompt_eval_overall_summary_en' : 'prompt_overall_summary',
+      ],
+      'h_general_sections_batch': `prompt_eval_h_general_sections_batch${suffix}`,
+      'h_demand_alignment_batch': `prompt_eval_h_demand_alignment_batch${suffix}`,
+      'h_boundary_management_batch': `prompt_eval_h_boundary_management_batch${suffix}`,
+      'h_overall_summary': `prompt_eval_h_overall_summary${suffix}`,
+      'h_overall_summary_two_step': [
+        `prompt_eval_h_general_sections_batch${suffix}`,
+        `prompt_eval_h_demand_alignment_batch${suffix}`,
+        `prompt_eval_h_boundary_management_batch${suffix}`,
+        `prompt_eval_h_overall_summary${suffix}`,
+      ],
+    };
+    return map[value] || value;
+  };
+
   // Classic 版提示词选项
   const classicPromptOptions = [
     {
@@ -373,6 +405,10 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
     // 创建AbortController用于取消请求
     abortControllerRef.current = new AbortController();
 
+    // Bug #16 修复：用 local 变量跟踪关键事件，避免依赖闭包过期的 status
+    let receivedComplete = false;
+    let receivedAnyChunk = false;
+
     try {
       const response = await fetch(`${API_BASE_URL}/evaluations/debug`, {
         method: 'POST',
@@ -440,11 +476,13 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
                 
                 case 'chunk':
                   // 累加输出内容
+                  receivedAnyChunk = true;
                   setOutput(prev => prev + data.content);
                   break;
                 
                 case 'complete':
                   console.log('✅ 评估完成:', data);
+                  receivedComplete = true;
                   setElapsedTime(data.elapsedTime || (Date.now() - startTime));
                   setStatus('success');
                   break;
@@ -466,10 +504,17 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
         }
       }
 
-      // 如果没有收到complete事件，手动设置为成功
-      if (status === 'loading') {
-        setStatus('success');
+      // Bug #16 修复：流结束后用 decideSseFallback 决定终态
+      // 旧代码 `if (status === 'loading')` 用了闭包过期的 status，判断不可靠
+      const fallback = decideSseFallback({ receivedTerminator: receivedComplete, receivedAnyContent: receivedAnyChunk });
+      if (fallback) {
         setElapsedTime(Date.now() - startTime);
+        if (fallback.outcome === 'partial-success') {
+          setStatus('success');
+        } else {
+          setErrorMessage(fallback.message);
+          setStatus('error');
+        }
       }
 
     } catch (error: any) {
@@ -613,28 +658,39 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
             style={{ width: '100%' }}
           >
             <Space direction="vertical" style={{ width: '100%' }} size="middle">
-              {promptOptions.map(option => (
-                <Card
-                  key={option.value}
-                  hoverable
-                  size="small"
-                  style={{ 
-                    cursor: 'pointer',
-                    borderColor: promptType === option.value ? '#1890ff' : undefined
-                  }}
-                  onClick={() => setPromptType(option.value)}
-                >
-                  <Radio value={option.value}>
-                    <div style={{ marginLeft: 8 }}>
-                      <Text strong>{option.label}</Text>
-                      <br />
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        {option.description}
-                      </Text>
-                    </div>
-                  </Radio>
-                </Card>
-              ))}
+              {promptOptions.map(option => {
+                const pid = getPromptId(option.value, globalMode);
+                return (
+                  <Card
+                    key={option.value}
+                    hoverable
+                    size="small"
+                    style={{ 
+                      cursor: 'pointer',
+                      borderColor: promptType === option.value ? '#1890ff' : undefined
+                    }}
+                    onClick={() => setPromptType(option.value)}
+                  >
+                    <Radio value={option.value}>
+                      <div style={{ marginLeft: 8 }}>
+                        <Text strong>{option.label}</Text>
+                        <br />
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {option.description}
+                        </Text>
+                        <div style={{ marginTop: 4 }}>
+                          {Array.isArray(pid)
+                            ? pid.map(id => (
+                                <Tag key={id} color="geekblue" style={{ fontSize: 11, marginBottom: 2 }}>{id}</Tag>
+                              ))
+                            : <Tag color="geekblue" style={{ fontSize: 11 }}>{pid}</Tag>
+                          }
+                        </div>
+                      </div>
+                    </Radio>
+                  </Card>
+                );
+              })}
             </Space>
           </Radio.Group>
 
@@ -689,9 +745,60 @@ const EvaluationDebugModal: React.FC<EvaluationDebugModalProps> = ({
                   <Tag color="green">
                     {promptOptions.find(o => o.value === context.promptType)?.label}
                   </Tag>
+                  {context.promptId && (
+                    <Tag color="geekblue" style={{ marginLeft: 4 }}>{context.promptId}</Tag>
+                  )}
                 </div>
               </Space>
             </Card>
+          )}
+
+          {/* AI 输入（发送给模型的完整请求） */}
+          {context?.apiRequest && (
+            <Collapse
+              size="small"
+              style={{ marginBottom: 16 }}
+              items={[{
+                key: 'api-request',
+                label: (
+                  <Space>
+                    <Text strong style={{ fontSize: 13 }}>AI 输入（发送给模型的请求 JSON）</Text>
+                    <Tag color="orange">{context.model}</Tag>
+                  </Space>
+                ),
+                extra: (
+                  <Button
+                    size="small"
+                    icon={<CopyOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigator.clipboard.writeText(JSON.stringify(context.apiRequest, null, 2))
+                        .then(() => message.success('已复制请求 JSON'))
+                        .catch(() => message.error('复制失败'));
+                    }}
+                  >
+                    复制
+                  </Button>
+                ),
+                children: (
+                  <pre style={{
+                    maxHeight: 500,
+                    overflow: 'auto',
+                    padding: 12,
+                    backgroundColor: '#1e1e1e',
+                    color: '#d4d4d4',
+                    borderRadius: 4,
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    margin: 0
+                  }}>
+                    {JSON.stringify(context.apiRequest, null, 2)}
+                  </pre>
+                )
+              }]}
+            />
           )}
 
           {/* 状态标签 */}

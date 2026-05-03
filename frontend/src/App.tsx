@@ -11,6 +11,8 @@ import MultiAgentPracticePage from './pages/MultiAgentPracticePage';
 import ManasimPage from './pages/ManasimPage';
 import ManasimAdminPage from './pages/ManasimAdminPage';
 import ManasimEvaluationPage from './pages/ManasimEvaluationPage';
+import MAEvalPage from './pages/MAEvalPage';
+import RealtimeTestPage from './pages/RealtimeTestPage';
 import './App.css';
 
 const App: React.FC = () => {
@@ -26,8 +28,10 @@ const App: React.FC = () => {
             <Route path="/manasim" element={<ManasimPage />} />
             <Route path="/manasim-admin" element={<ManasimAdminPage />} />
             <Route path="/manasim-evaluation" element={<ManasimEvaluationPage />} />
+            <Route path="/ma-eval" element={<MAEvalPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/stream-test" element={<StreamTestPage />} />
+            <Route path="/realtime" element={<RealtimeTestPage />} />
           </Routes>
         </Layout>
       </Router>

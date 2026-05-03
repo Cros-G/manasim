@@ -29,9 +29,10 @@ import {
   DownloadOutlined
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import { promptApi, settingsApi } from '../services/api';
+import { promptApi, settingsApi, SourceTable } from '../services/api';
 import { maApi } from '../services/maApi';
 import type { MAPrompt, MABehaviorPrinciple, MAStageType } from '../types/ma';
+import VersionHistoryDrawer from './VersionHistoryDrawer';
 
 const { TextArea } = Input;
 const { Title, Paragraph, Text } = Typography;
@@ -146,6 +147,19 @@ const PromptManagement: React.FC = () => {
   const [maPromptForm] = Form.useForm();
   const [behaviorPrincipleForm] = Form.useForm();
   const [createVersionForm] = Form.useForm();
+
+  // 版本历史 Drawer
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+  const [historySourceTable, setHistorySourceTable] = useState<SourceTable>('ma_prompts');
+  const [historySourceId, setHistorySourceId] = useState('');
+  const [historyTitle, setHistoryTitle] = useState('版本历史');
+
+  const openVersionHistory = (sourceTable: SourceTable, sourceId: string, title?: string) => {
+    setHistorySourceTable(sourceTable);
+    setHistorySourceId(sourceId);
+    setHistoryTitle(title || '版本历史');
+    setHistoryDrawerOpen(true);
+  };
 
   // 加载提示词列表
   const loadPrompts = async () => {
@@ -293,6 +307,8 @@ const PromptManagement: React.FC = () => {
       title: '更新时间',
       dataIndex: 'updated_at',
       key: 'updated_at',
+      sorter: (a: Prompt, b: Prompt) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime(),
+      defaultSortOrder: 'descend' as const,
       render: (date: string) => new Date(date).toLocaleString()
     },
     {
@@ -980,6 +996,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -989,6 +1007,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1061,6 +1082,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1070,6 +1093,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1152,6 +1178,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1161,6 +1189,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1233,6 +1264,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1242,6 +1275,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1314,6 +1350,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1323,6 +1361,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1395,6 +1436,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1404,6 +1447,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1476,6 +1522,8 @@ const PromptManagement: React.FC = () => {
                           title: '更新时间',
                           dataIndex: 'updatedAt',
                           width: 160,
+                          sorter: (a: MAPrompt, b: MAPrompt) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+                          defaultSortOrder: 'descend' as const,
                           render: (date: Date) => new Date(date).toLocaleString()
                         },
                         {
@@ -1485,6 +1533,9 @@ const PromptManagement: React.FC = () => {
                             <Space size="small">
                               <Button size="small" icon={<EditOutlined />} onClick={() => handleEditMaPrompt(record)}>
                                 编辑
+                              </Button>
+                              <Button size="small" icon={<HistoryOutlined />} onClick={() => openVersionHistory('ma_prompts', record.id, `${record.name} 版本历史`)}>
+                                历史
                               </Button>
                               {!record.isActive && (
                                 <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => handleActivateMaVersion(record.id)}>
@@ -1527,17 +1578,30 @@ const PromptManagement: React.FC = () => {
                             </Space>
                           ),
                           extra: (
-                            <Button 
-                              type="link" 
-                              size="small" 
-                              icon={<EditOutlined />}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleEditBehaviorPrinciple(principle);
-                              }}
-                            >
-                              编辑
-                            </Button>
+                            <Space size="small">
+                              <Button 
+                                type="link" 
+                                size="small" 
+                                icon={<EditOutlined />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEditBehaviorPrinciple(principle);
+                                }}
+                              >
+                                编辑
+                              </Button>
+                              <Button
+                                type="link"
+                                size="small"
+                                icon={<HistoryOutlined />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openVersionHistory('ma_behavior_principles', principle.id, `${MA_STAGE_LABELS[principle.stageType]} 版本历史`);
+                                }}
+                              >
+                                历史
+                              </Button>
+                            </Space>
                           ),
                           children: (
                             <pre style={{ 
@@ -2113,6 +2177,16 @@ const PromptManagement: React.FC = () => {
           </div>
         </Form>
       </Modal>
+
+      {/* 版本历史 Drawer */}
+      <VersionHistoryDrawer
+        open={historyDrawerOpen}
+        onClose={() => setHistoryDrawerOpen(false)}
+        sourceTable={historySourceTable}
+        sourceId={historySourceId}
+        title={historyTitle}
+        onRollback={() => loadMAData()}
+      />
     </div>
   );
 };

@@ -18,7 +18,7 @@ import {
   SendOutlined, UserOutlined, RobotOutlined, 
   ArrowLeftOutlined, BranchesOutlined, BulbOutlined,
   LoadingOutlined, ClockCircleOutlined, RedoOutlined, SaveOutlined,
-  BugOutlined, DatabaseOutlined, WarningOutlined
+  BugOutlined, DatabaseOutlined, WarningOutlined, StopOutlined
 } from '@ant-design/icons';
 import { maApi } from '../services/maApi';
 import { settingsApi } from '../services/api';
@@ -31,6 +31,8 @@ import PsychologicalStateViewer from './PsychologicalStateViewer';
 import MASaveScenarioModal from './MASaveScenarioModal';
 import EvaluationDebugModal from './EvaluationDebugModal';
 import type { PsychologicalState } from '../types/psychological';
+import { decideSseFallback } from '../utils/sseFallback';
+import { classifyAbort } from '../utils/streamCancellation';
 
 const { TextArea } = Input;
 const { Title } = Typography;
@@ -144,6 +146,20 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
   
   // 消息列表滚动引用
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Bug 修复：跟踪当前 in-flight stream 请求的 AbortController，
+  // 在组件卸载或切换对话时取消它，避免烧 token + setState on unmounted
+  const streamControllerRef = useRef<AbortController | null>(null);
+  // 区分「用户主动取消」与「自动取消」（切对话/卸载组件）
+  const userCancelledRef = useRef(false);
+
+  // 用户主动点击「取消生成」按钮
+  const handleCancelStream = () => {
+    if (streamControllerRef.current) {
+      userCancelledRef.current = true;
+      streamControllerRef.current.abort();
+    }
+  };
   
   // 开始计时
   const startTimer = () => {
@@ -171,6 +187,16 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
     });
     return () => stopTimer();
   }, []);
+
+  // Bug 修复：切换对话或卸载时，取消 in-flight stream
+  useEffect(() => {
+    return () => {
+      if (streamControllerRef.current) {
+        streamControllerRef.current.abort();
+        streamControllerRef.current = null;
+      }
+    };
+  }, [conversationId]);
 
   // 滚动到底部
   const scrollToBottom = () => {
@@ -377,13 +403,22 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
     let finalStrategy = '';
     let finalStageInfo: any = null;
     let finalTiming: any = null;
+    // Bug #3 修复：跟踪是否收到完结/内容事件，流意外结束时兜底
+    let receivedDone = false;
+    let receivedAnyChunk = false;
+
+    // Bug 修复：为本次请求创建专属 AbortController，
+    // 切对话/卸载组件时通过 useEffect cleanup 调 abort
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
 
     try {
       const stream = maApi.conversations.sendMessageStream(
         conversationId, 
         userMessage, 
         selectedModel,
-        facilitatorMode
+        facilitatorMode,
+        controller.signal,
       );
       
       for await (const event of stream) {
@@ -427,6 +462,7 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
             
           case 'customer_chunk':
             // 流式内容块
+            receivedAnyChunk = true;
             streamedContent += event.data.content;
             setMessages(prev => prev.map(msg => 
               msg.id === 'streaming'
@@ -436,6 +472,7 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
             break;
             
           case 'done':
+            receivedDone = true;
             // 全部完成
             const replyData = event.data.reply as any;
             finalReplyId = replyData.id;
@@ -471,7 +508,67 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
             throw new Error(event.message);
         }
       }
+
+      // Bug #3 修复：流正常结束但没收到 'done' 事件 → 兜底
+      // 旧实现里 'streaming' 占位消息会永久卡在消息列表，UI 显示一个空气泡转圈
+      const fallback = decideSseFallback({
+        receivedTerminator: receivedDone,
+        receivedAnyContent: receivedAnyChunk,
+      });
+      if (fallback) {
+        stopTimer();
+        if (fallback.outcome === 'partial-success') {
+          // 把已流式接收到的内容定型为最终消息（用临时 id 替换占位）
+          const partialId = `partial-${Date.now()}`;
+          setMessages(prev => prev.map(msg =>
+            msg.id === 'streaming'
+              ? {
+                  ...msg,
+                  id: partialId,
+                  content: streamedContent + '\n\n_[连接中断，仅显示已接收的部分内容]_',
+                  timestamp: new Date().toISOString(),
+                  stageInfo: finalStageInfo,
+                }
+              : msg
+          ));
+          message.warning(fallback.message);
+        } else {
+          // 没收到任何内容 → 移除占位 + 恢复输入框
+          setMessages(prev => prev.filter(msg =>
+            msg.id !== tempUserMessage.id && msg.id !== 'streaming'
+          ));
+          setInputValue(userMessage);
+          message.error(fallback.message);
+        }
+      }
     } catch (error: any) {
+      // 区分 abort 来源：用户主动取消 vs 切对话/卸载触发
+      const cancelOutcome = classifyAbort({
+        errorName: error?.name,
+        errorMessage: error?.message,
+        signalAborted: controller.signal.aborted,
+        userInitiated: userCancelledRef.current,
+      });
+
+      if (cancelOutcome === 'user-cancelled') {
+        // 用户主动取消：清理占位 + 反馈 toast
+        userCancelledRef.current = false;
+        stopTimer();
+        setMessages(prev => prev.filter(msg =>
+          msg.id !== tempUserMessage.id && msg.id !== 'streaming'
+        ));
+        setInputValue(userMessage); // 恢复输入框，方便用户重发
+        message.info('已取消生成');
+        return;
+      }
+
+      if (cancelOutcome === 'auto-cancelled') {
+        // useEffect cleanup 触发：组件已卸载或切换对话 → 静默
+        console.log('[MA] stream auto-aborted (切换对话或卸载组件)');
+        stopTimer();
+        return;
+      }
+
       console.error('发送消息失败:', error);
       message.error(error.message || '发送消息失败');
       
@@ -484,6 +581,10 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
       ));
       setInputValue(userMessage); // 恢复输入
     } finally {
+      // 仅当 controller 还是当前的才清空，避免覆盖后续请求的 controller
+      if (streamControllerRef.current === controller) {
+        streamControllerRef.current = null;
+      }
       setSending(false);
       setStateLoading(false);
     }
@@ -989,15 +1090,29 @@ const MultiAgentChatInterface: React.FC<MultiAgentChatInterfaceProps> = ({
                 </Tooltip>
               </Col>
               <Col>
-                <Button
-                  type="primary"
-                  icon={sending ? <LoadingOutlined /> : <SendOutlined />}
-                  onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || sending}
-                  loading={sending}
-                >
-                  {sending ? '发送中...' : '发送'}
-                </Button>
+                <Space>
+                  <Button
+                    type="primary"
+                    icon={sending ? <LoadingOutlined /> : <SendOutlined />}
+                    onClick={handleSendMessage}
+                    disabled={!inputValue.trim() || sending}
+                    loading={sending}
+                  >
+                    {sending ? '生成中...' : '发送'}
+                  </Button>
+                  {/* 仅生成中显示「取消」按钮，让用户能立即停止占用资源 */}
+                  {sending && (
+                    <Tooltip title="取消本次 AI 生成（已发送的 user 消息会保留）">
+                      <Button
+                        danger
+                        icon={<StopOutlined />}
+                        onClick={handleCancelStream}
+                      >
+                        取消
+                      </Button>
+                    </Tooltip>
+                  )}
+                </Space>
               </Col>
             </Row>
           </Card>

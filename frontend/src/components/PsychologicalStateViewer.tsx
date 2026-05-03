@@ -18,6 +18,7 @@ import {
   KeyObjection,
   ProgressStatus
 } from '../types/psychological';
+import { getStageMeta } from '../utils/stageMeta';
 
 const { Panel } = Collapse;
 const { Text } = Typography;
@@ -37,27 +38,8 @@ const PsychologicalStateViewer: React.FC<PsychologicalStateViewerProps> = ({
   // 优先检查新的 stage 对象，兼容旧的 currentStage
   const isNewFormat = (currentState?.stage || currentState?.currentStage) && currentState?.customerState;
 
-  // 获取阶段感的颜色和进度（支持 classic 和 h 两种版本）
-  const getStageInfo = (stage: string) => {
-    const stageMap: Record<string, { color: string; progress: number; name: string }> = {
-      // Classic 版（销售场景）
-      'opening': { color: '#1890ff', progress: 20, name: '开场阶段' },
-      'probing': { color: '#52c41a', progress: 40, name: '探寻顾虑' },
-      'demonstrating': { color: '#faad14', progress: 60, name: '呈现价值' },
-      'value_demonstration': { color: '#faad14', progress: 60, name: '呈现价值' },
-      'objection handling': { color: '#ff7875', progress: 80, name: '化解异议' },
-      'objection_handling': { color: '#ff7875', progress: 80, name: '化解异议' },
-      'closing': { color: '#722ed1', progress: 95, name: '收尾阶段' },
-      'ending': { color: '#8c8c8c', progress: 100, name: '对话结束' },
-      // H 版（投诉/骚扰应对）
-      'emotional_containment': { color: '#ff4d4f', progress: 20, name: '情绪承接' },
-      'issue_framing': { color: '#fa8c16', progress: 40, name: '事实对齐' },
-      'option_offering': { color: '#52c41a', progress: 60, name: '选项呈现' },
-      'boundary_escalation': { color: '#722ed1', progress: 80, name: '边界管理' },
-      'closure_documentation': { color: '#8c8c8c', progress: 100, name: '结束记录' }
-    };
-    return stageMap[stage] || { color: '#d9d9d9', progress: 0, name: '未知阶段' };
-  };
+  // Bug #20 修复：使用 utils/stageMeta 单一来源（与 Summary 和 ma.ts 标签统一）
+  const getStageInfo = getStageMeta;
 
   // 检测是否为 H 版（投诉/骚扰应对场景）
   const isHVariant = (state: PsychologicalState): boolean => {
@@ -88,7 +70,8 @@ const PsychologicalStateViewer: React.FC<PsychologicalStateViewerProps> = ({
       'voiced': { label: '已提出', color: 'red' },
       'mitigated': { label: '已缓解', color: 'orange' },
       'resolved': { label: '已解决', color: 'green' },
-      'reinforced': { label: '强化', color: 'volcano' }
+      'reinforced': { label: '强化', color: 'volcano' },
+      'tabled': { label: '已搁置', color: 'geekblue' }
     };
     return statusMap[status] || { label: '未知', color: 'default' };
   };
@@ -310,8 +293,9 @@ const PsychologicalStateViewer: React.FC<PsychologicalStateViewerProps> = ({
               <Space>
                 <HeartOutlined style={{ color: '#ff7875' }} />
                 <Text strong>信任状态</Text>
-                <Tag color={(customerState.trust?.score || 0) > 5 ? 'green' : (customerState.trust?.score || 0) > 2 ? 'orange' : 'red'}>
-                  {customerState.trust?.score || 0}/10
+                {/* Bug #13 修复：信任度后端 prompt 是 1-5 分，与 Summary 组件统一 */}
+                <Tag color={(customerState.trust?.score || 0) > 3 ? 'green' : (customerState.trust?.score || 0) > 1 ? 'orange' : 'red'}>
+                  {customerState.trust?.score || 0}/5
                 </Tag>
               </Space>
             }
@@ -319,7 +303,7 @@ const PsychologicalStateViewer: React.FC<PsychologicalStateViewerProps> = ({
           >
             <div style={{ marginBottom: '12px' }}>
               <Progress 
-                percent={(customerState.trust?.score || 0) * 10} 
+                percent={(customerState.trust?.score || 0) * 20} 
                 strokeColor={{
                   '0%': '#ff4d4f',
                   '50%': '#faad14',

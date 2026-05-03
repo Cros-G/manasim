@@ -1,14 +1,16 @@
 import React from 'react';
 import { Layout as AntLayout, Menu } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { 
-  SettingOutlined, 
-  MessageOutlined, 
+import {
+  SettingOutlined,
+  MessageOutlined,
   ControlOutlined,
   ThunderboltOutlined,
   BranchesOutlined,
   TrophyOutlined,
-  ExperimentOutlined
+  ExperimentOutlined,
+  AuditOutlined,
+  AudioOutlined
 } from '@ant-design/icons';
 
 const { Header, Content, Sider } = AntLayout;
@@ -48,6 +50,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       label: 'ManaSim Eval',
     },
     {
+      key: '/ma-eval',
+      icon: <AuditOutlined />,
+      label: 'MA Eval',
+    },
+    {
       key: '/settings',
       icon: <SettingOutlined />,
       label: '设置页',
@@ -61,6 +68,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       key: '/stream-test',
       icon: <ThunderboltOutlined />,
       label: '延迟测试',
+    },
+    {
+      key: '/realtime',
+      icon: <AudioOutlined />,
+      label: 'Realtime API',
     },
   ];
 

@@ -12,7 +12,7 @@ export const getApiBaseUrl = () => {
   }
   // 否则根据当前访问地址动态构建
   const hostname = window.location.hostname;
-  return `http://${hostname}:3001/api`;
+  return `http://${hostname}:4001/api`;
 };
 
 export const API_BASE_URL = getApiBaseUrl();
@@ -462,6 +462,24 @@ export const evaluationStandardApi = {
     standardId: string;
     model?: string;
   }) => evaluationApiClient.post('/evaluation-standards/execute', data)
+};
+
+export type SourceTable = 'ma_prompts' | 'ma_behavior_principles' | 'ma_eval_graders';
+
+export interface VersionHistoryEntry {
+  id: string;
+  sourceTable: SourceTable;
+  sourceId: string;
+  version: number;
+  content: string;
+  editedAt: string;
+}
+
+export const promptHistoryApi = {
+  getHistory: (sourceTable: SourceTable, sourceId: string) =>
+    apiClient.get<{ data: VersionHistoryEntry[] }>(`/prompt-history/${sourceTable}/${sourceId}`),
+  rollback: (historyId: string) =>
+    apiClient.post(`/prompt-history/${historyId}/rollback`),
 };
 
 export default apiClient;

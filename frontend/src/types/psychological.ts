@@ -44,7 +44,7 @@ export interface KeyObjection {
   id: string;
   objection: string;
   solutionPath: string[];
-  status: 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced';
+  status: 'unvoiced' | 'voiced' | 'mitigated' | 'resolved' | 'reinforced' | 'tabled';
   linkedTo: string[];
   progressSummary: string;
 }

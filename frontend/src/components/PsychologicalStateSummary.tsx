@@ -8,6 +8,7 @@ import {
   TrophyOutlined
 } from '@ant-design/icons';
 import { PsychologicalState, CustomerState } from '../types/psychological';
+import { getStageMeta } from '../utils/stageMeta';
 
 interface PsychologicalStateSummaryProps {
   currentState?: PsychologicalState;
@@ -30,35 +31,9 @@ const PsychologicalStateSummary: React.FC<PsychologicalStateSummaryProps> = ({
   // 优先检查新的 stage 对象，兼容旧的 currentStage
   const isNewFormat = (currentState?.stage || currentState?.currentStage) && currentState?.customerState;
 
-  // 获取阶段信息 - 支持 classic 和 h 两种版本
-  const getStageInfo = (stage?: string | null) => {
-    if (!stage || typeof stage !== 'string') {
-      console.warn('getStageInfo: 无效的阶段值:', stage);
-      return { color: '#d9d9d9', progress: 0, name: '未知' };
-    }
-    
-    const stageMap: Record<string, { color: string; progress: number; name: string }> = {
-      // Classic 版（销售场景）
-      'opening': { color: '#1890ff', progress: 20, name: '开场' },
-      'probing': { color: '#52c41a', progress: 40, name: '探寻' },
-      'demonstrating': { color: '#faad14', progress: 60, name: '呈现' },
-      'value_demonstration': { color: '#faad14', progress: 60, name: '呈现' },
-      'objection handling': { color: '#ff7875', progress: 80, name: '化解' },
-      'objection_handling': { color: '#ff7875', progress: 80, name: '化解' },
-      'closing': { color: '#722ed1', progress: 95, name: '收尾' },
-      'ending': { color: '#8c8c8c', progress: 100, name: '结束' },
-      // H 版（投诉/骚扰应对）
-      'emotional_containment': { color: '#ff4d4f', progress: 20, name: '情绪承接' },
-      'issue_framing': { color: '#fa8c16', progress: 40, name: '事实对齐' },
-      'option_offering': { color: '#52c41a', progress: 60, name: '选项呈现' },
-      'boundary_escalation': { color: '#722ed1', progress: 80, name: '边界管理' },
-      'closure_documentation': { color: '#8c8c8c', progress: 100, name: '结束记录' }
-    };
-    
-    const result = stageMap[stage] || { color: '#d9d9d9', progress: 0, name: '未知' };
-    console.log('getStageInfo result:', result);
-    return result;
-  };
+  // Bug #20 修复：使用 utils/stageMeta 单一来源，
+  // 让 Summary、Viewer、聊天 tag 三处对同一个 stage 显示相同的中文名
+  const getStageInfo = getStageMeta;
 
   // 检测是否为 H 版（投诉/骚扰应对场景）
   const isHVariant = (state: PsychologicalState): boolean => {
@@ -88,6 +63,7 @@ const PsychologicalStateSummary: React.FC<PsychologicalStateSummaryProps> = ({
       'mitigated': 'orange', 
       'resolved': 'green',
       'reinforced': 'volcano',
+      'tabled': 'geekblue',
       // H 版：demands 状态
       'unmet': 'red',
       'partially_met': 'orange',

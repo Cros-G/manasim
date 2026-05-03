@@ -30,6 +30,7 @@ import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { evaluationApi } from '../services/api';
+import { decideSseFallback } from '../utils/sseFallback';
 
 const { Text, Title, Paragraph } = Typography;
 const { Panel } = Collapse;
@@ -43,25 +44,19 @@ interface TwoStepDebugViewProps {
   onClose: () => void;
 }
 
+interface ThreeWayResultItem {
+  status: 'success' | 'error';
+  output?: string;
+  error?: string;
+  elapsedTime: number;
+  promptId?: string;
+  apiRequest?: any;
+}
+
 interface ThreeWayResult {
-  infoDelivery: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
-  objectionHandling: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
-  generalSections: {
-    status: 'success' | 'error';
-    output?: string;
-    error?: string;
-    elapsedTime: number;
-  };
+  infoDelivery: ThreeWayResultItem;
+  objectionHandling: ThreeWayResultItem;
+  generalSections: ThreeWayResultItem;
 }
 
 type Step1Status = 'idle' | 'loading' | 'success' | 'error';
@@ -96,6 +91,7 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
   const [step2Output, setStep2Output] = useState<string>('');
   const [step2Error, setStep2Error] = useState<string>('');
   const [step2ElapsedTime, setStep2ElapsedTime] = useState<number>(0);
+  const [step2Context, setStep2Context] = useState<any>(null);
 
   // 用于中断SSE连接
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -144,8 +140,13 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
     setStep2Status('loading');
     setStep2Error('');
     setStep2Output('');
+    setStep2Context(null);
 
     const startTime = Date.now();
+
+    // Bug #16 修复：跟踪是否收到完结/内容事件，流结束后兜底决策
+    let receivedComplete = false;
+    let receivedAnyChunk = false;
 
     try {
       // 创建 AbortController
@@ -194,14 +195,17 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
                   break;
 
                 case 'context':
-                  console.log('📋 上下文信息已接收');
+                  console.log('📋 上下文信息已接收:', event.data);
+                  setStep2Context(event.data);
                   break;
 
                 case 'chunk':
+                  receivedAnyChunk = true;
                   setStep2Output(prev => prev + event.content);
                   break;
 
                 case 'complete':
+                  receivedComplete = true;
                   const elapsedTime = Date.now() - startTime;
                   setStep2ElapsedTime(elapsedTime);
                   setStep2Status('success');
@@ -222,6 +226,24 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
               console.warn('解析SSE事件失败:', parseError);
             }
           }
+        }
+      }
+
+      // Bug #16 修复：流正常结束但未收到 complete 事件 → 兜底
+      const fallback = decideSseFallback({
+        receivedTerminator: receivedComplete,
+        receivedAnyContent: receivedAnyChunk,
+      });
+      if (fallback) {
+        const elapsedTime = Date.now() - startTime;
+        setStep2ElapsedTime(elapsedTime);
+        if (fallback.outcome === 'partial-success') {
+          setStep2Status('success');
+          message.warning(fallback.message);
+        } else {
+          setStep2Error(fallback.message);
+          setStep2Status('error');
+          message.error(fallback.message);
         }
       }
     } catch (error: any) {
@@ -255,7 +277,7 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
    */
   const renderResultPanel = (
     title: string,
-    result: { status: 'success' | 'error'; output?: string; error?: string; elapsedTime: number },
+    result: ThreeWayResultItem,
     key: string
   ) => {
     const statusIcon = result.status === 'success' 
@@ -274,10 +296,56 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
             <Text strong>{title}</Text>
             {statusTag}
             <Text type="secondary">({(result.elapsedTime / 1000).toFixed(1)}s)</Text>
+            {result.promptId && <Tag color="geekblue" style={{ fontSize: 11 }}>{result.promptId}</Tag>}
           </Space>
         }
         key={key}
       >
+        {/* API 请求 JSON */}
+        {result.apiRequest && (
+          <Collapse
+            size="small"
+            style={{ marginBottom: 12 }}
+            items={[{
+              key: `${key}-api-request`,
+              label: (
+                <Text strong style={{ fontSize: 12 }}>AI 输入（请求 JSON）</Text>
+              ),
+              extra: (
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigator.clipboard.writeText(JSON.stringify(result.apiRequest, null, 2))
+                      .then(() => message.success('已复制请求 JSON'))
+                      .catch(() => message.error('复制失败'));
+                  }}
+                >
+                  复制
+                </Button>
+              ),
+              children: (
+                <pre style={{
+                  maxHeight: 400,
+                  overflow: 'auto',
+                  padding: 12,
+                  backgroundColor: '#1e1e1e',
+                  color: '#d4d4d4',
+                  borderRadius: 4,
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  margin: 0
+                }}>
+                  {JSON.stringify(result.apiRequest, null, 2)}
+                </pre>
+              )
+            }]}
+          />
+        )}
+
         {result.status === 'success' && result.output ? (
           <div>
             <div style={{ marginBottom: 8, textAlign: 'right' }}>
@@ -468,6 +536,55 @@ const TwoStepDebugView: React.FC<TwoStepDebugViewProps> = ({
                 重试
               </Button>
             }
+          />
+        )}
+
+        {/* Step 2 AI 输入 */}
+        {step2Context?.apiRequest && (
+          <Collapse
+            size="small"
+            style={{ marginTop: 16, marginBottom: 0 }}
+            items={[{
+              key: 'step2-api-request',
+              label: (
+                <Space>
+                  <Text strong style={{ fontSize: 12 }}>AI 输入（总体报告请求 JSON）</Text>
+                  {step2Context.promptId && <Tag color="geekblue" style={{ fontSize: 11 }}>{step2Context.promptId}</Tag>}
+                  {step2Context.model && <Tag color="orange" style={{ fontSize: 11 }}>{step2Context.model}</Tag>}
+                </Space>
+              ),
+              extra: (
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigator.clipboard.writeText(JSON.stringify(step2Context.apiRequest, null, 2))
+                      .then(() => message.success('已复制请求 JSON'))
+                      .catch(() => message.error('复制失败'));
+                  }}
+                >
+                  复制
+                </Button>
+              ),
+              children: (
+                <pre style={{
+                  maxHeight: 500,
+                  overflow: 'auto',
+                  padding: 12,
+                  backgroundColor: '#1e1e1e',
+                  color: '#d4d4d4',
+                  borderRadius: 4,
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  margin: 0
+                }}>
+                  {JSON.stringify(step2Context.apiRequest, null, 2)}
+                </pre>
+              )
+            }]}
           />
         )}
 

@@ -215,3 +215,21 @@ export interface MAConversationDetail {
   messages: MAMessage[];
 }
 
+// ============================================================================
+// MA Simulator
+// ============================================================================
+
+export interface MASimulator {
+  id: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  model: string;
+  tags: string[];
+  variant: 'classic' | 'h' | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
