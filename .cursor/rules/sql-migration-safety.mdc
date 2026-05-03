@@ -1,0 +1,18 @@
+---
+description: Apply extra safety checks when editing SQL migrations
+globs: **/database/migrations/*.sql
+alwaysApply: false
+---
+
+# SQL Migration Safety
+
+When editing migration SQL files:
+
+- Prefer adding a new numbered migration instead of modifying historical migrations that may already be applied.
+- Only edit an existing migration directly when it is clearly part of the current unshipped work and that intent is explicit.
+- Keep migrations forward-only, deterministic, and safe for existing data.
+- Add defaults or backfill data before introducing `NOT NULL` or stricter constraints.
+- Keep rollout compatibility in mind when schema and application code may be deployed separately.
+- Guard seed or preset inserts against accidental duplicates when practical.
+- Call out ordering assumptions, backfill needs, and validation steps in `commentary` or the final response.
+- After changing migrations, run the most relevant migration, test, or build check that exists.

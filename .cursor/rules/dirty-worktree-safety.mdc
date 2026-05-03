@@ -1,0 +1,17 @@
+---
+description: Protect user changes when the worktree is dirty
+alwaysApply: true
+---
+
+# Dirty Worktree Safety
+
+Assume the repository may already contain user changes.
+
+- Never revert, overwrite, or reformat unrelated user changes unless the user explicitly asks.
+- Read files carefully before editing so existing local edits are preserved.
+- Ignore unrelated diffs instead of "cleaning them up" opportunistically.
+- If unexpected new changes appear in files you are touching and you did not cause them, stop immediately and ask the user how to proceed.
+- Never edit `.git/**`, nested repo internals, database `*.db-wal` or `*.db-shm` files, caches, logs, or generated artifacts unless the task clearly requires it.
+- If asked to commit, stage only the intended files and avoid sweeping up unrelated changes.
+
+Prefer the smallest safe diff that solves the task without broad incidental cleanup.

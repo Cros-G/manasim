@@ -1,0 +1,26 @@
+---
+description: Verify substantive changes with lint and focused checks
+alwaysApply: true
+---
+
+# Verify Substantive Edits
+
+For any substantive code change, verify it before the final response.
+
+Treat these as substantive:
+- New behavior, bug fixes, refactors, API changes, schema changes, or non-trivial logic edits.
+- Multi-file changes or edits that can affect callers, persistence, or user-visible behavior.
+
+After editing:
+- Run `ReadLints` on the files you changed.
+- Run the narrowest relevant automated check that exists for the touched area.
+- Prefer focused checks over whole-repo sweeps unless the change is broad.
+- If no test or lint script exists, run the best available verification such as a build, targeted script, or manual reproduction.
+- In the final response, state exactly what you verified and what you could not verify.
+
+Project defaults:
+- `backend/`: prefer affected `jest` tests and `npm run lint`.
+- `frontend/`: prefer affected tests or build steps.
+- `eval-system/backend/`: no default test or lint scripts today, so prefer `npm run build` plus focused manual verification.
+
+Do not claim the work is complete without a clear verification status.

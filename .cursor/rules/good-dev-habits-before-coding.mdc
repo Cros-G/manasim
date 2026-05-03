@@ -1,0 +1,29 @@
+---
+description: Require good-dev-habits before any coding work
+alwaysApply: true
+---
+
+# Good Dev Habits First
+
+Before creating, modifying, or deleting any code file, immediately read and follow `/Users/gongqipeng/.cursor/skills/good-dev-habits/SKILL.md`.
+
+Apply this whenever the task involves implementing a feature, fixing a bug, refactoring, or making any substantive code change.
+
+Before the first edit, send a concise `commentary` update that explicitly covers:
+- `Why`: why the change is needed and what problem it solves.
+- `Current State`: what existing code or structure is relevant and what can be reused.
+- `Risks`: likely failure points, edge cases, or regressions to watch for.
+
+Do not make the first code edit until that `commentary` update has been sent. Do not skip this step, even for small code changes. Keep it brief when the task is simple.
+
+Before the first edit, also do all of the following:
+- Answer why this change is needed.
+- Review the current code and identify reusable pieces.
+- Note likely risks, failure points, and edge cases.
+- Prefer writing tests first when practical.
+
+After editing:
+- Run a brief self-review against the skill checklist.
+- Run relevant tests and lint checks when the change is substantive.
+
+If the task is read-only, exploratory, or purely explanatory, do not invoke the skill until coding actually begins.

@@ -23,7 +23,7 @@ echo "============================================"
 echo "🌐 局域网分享模式启动"
 echo "============================================"
 echo ""
-echo "📱 同事访问地址: http://${LOCAL_IP}:3000"
+echo "📱 同事访问地址: http://${LOCAL_IP}:4000"
 echo ""
 echo "============================================"
 echo ""
@@ -39,15 +39,15 @@ sleep 3
 
 # 启动前端（监听所有接口，API 指向本机 IP）
 cd frontend
-HOST=0.0.0.0 REACT_APP_API_URL=http://${LOCAL_IP}:3001 REACT_APP_API_BASE_URL=http://${LOCAL_IP}:3001/api npm start &
+HOST=0.0.0.0 PORT=4000 REACT_APP_API_URL=http://${LOCAL_IP}:4001 REACT_APP_API_BASE_URL=http://${LOCAL_IP}:4001/api npm start &
 FRONTEND_PID=$!
 cd ..
 
 echo ""
 echo "🚀 服务已启动！"
 echo ""
-echo "   前端: http://${LOCAL_IP}:3000"
-echo "   后端: http://${LOCAL_IP}:3001"
+echo "   前端: http://${LOCAL_IP}:4000"
+echo "   后端: http://${LOCAL_IP}:4001"
 echo ""
 echo "按 Ctrl+C 停止所有服务"
 echo ""
