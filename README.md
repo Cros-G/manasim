@@ -1,217 +1,124 @@
-# AI陪练对话网站
+# AI 陪练对话网站
 
-一个基于React + Node.js的AI陪练对话平台，支持任务管理、角色设定、模板配置和实时AI对话功能。
+基于 React + Node.js 的 AI 销售陪练平台。覆盖三个主要子系统：
+
+- **基础陪练**：任务 / 角色 / 模板 + 实时对话
+- **Multi-Agent (MA)**：Facilitator + Customer 双 Agent 架构，支持信任度、关注点、异议、语义点级别的客户认知状态追踪
+- **ManaSim**：投诉 / 骚扰应对场景的评估子系统
 
 ## 项目结构
 
 ```
 chatbot-demo/
-├── backend/           # Node.js + Express 后端
-├── frontend/          # React + TypeScript 前端
-├── specs/            # 需求规格文档
-├── steering/         # 项目约定和规范
-├── tests/            # 集成测试
-└── shared/           # 前后端共享代码
+├── backend/                      # Node.js + Express + TypeScript
+│   ├── src/
+│   └── database/
+│       ├── chatbot.db            # 本地 SQLite（gitignore）
+│       ├── migrations/           # 增量迁移脚本（按编号顺序执行）
+│       └── seeds/                # 种子数据
+├── frontend/                     # React + TypeScript + Ant Design
+├── manasim/                      # ManaSim 评估子系统
+├── eval-system/                  # 独立嵌套仓库（被主仓库 gitignore）
+├── docs/                         # 架构与变更说明
+├── specs/  steering/  tests/     # 规格、约定、集成测试
+└── scripts/                      # 开发脚本（git hooks 等）
 ```
+
+## 重要文档
+
+- [docs/ma-multi-facilitator-architecture-2026-04-20.md](docs/ma-multi-facilitator-architecture-2026-04-20.md) — MA 架构（Facilitator + Customer）
+- [docs/scene-data-model.md](docs/scene-data-model.md) — 场景数据模型（含 `objection_qa` 与 `answerSemanticPoints` 的语义点机制）
+- [docs/prompt-changes-objection-semantic-points-2026-04-20.md](docs/prompt-changes-objection-semantic-points-2026-04-20.md) — 异议语义点链路改造记录
 
 ## 技术栈
 
-### 后端
-- **框架**: Node.js + Express + TypeScript
-- **数据库**: SQLite (开发) / PostgreSQL (生产)
-- **AI集成**: OpenAI GPT API
-- **其他**: CORS, Helmet, Joi验证
+| 层 | 选型 |
+|----|------|
+| 后端 | Node.js + Express + TypeScript，SQLite（开发） |
+| 前端 | React + TypeScript + Ant Design + Axios |
+| AI | OpenAI / 阿里云通义（qwen），可选 ElevenLabs TTS、Tavily 搜索、LangSmith |
 
-### 前端
-- **框架**: React + TypeScript
-- **UI库**: Ant Design
-- **路由**: React Router
-- **HTTP客户端**: Axios
-- **国际化**: 中文本地化
+## 快速启动
 
-## 快速开始
+### 1. 前置
+- Node.js >= 16，npm >= 8
+- macOS / Linux（Windows 用 WSL）
 
-### 环境要求
-- Node.js >= 16
-- npm >= 8
-
-### 1. 安装依赖
-
+### 2. 安装依赖
 ```bash
-# 安装项目依赖
 npm run setup
-
-# 或者分别安装
-npm run setup:backend
-npm run setup:frontend
 ```
+根目录 `prepare` 脚本会自动启用 `.githooks`（CI 或无 `.git` 时自动跳过）。
 
-### 2. 环境配置
-
-**后端配置**：
+### 3. 配置环境变量
 ```bash
-# 复制示例文件
 cp backend/.env.example backend/.env
-
-# 编辑 backend/.env，填写你的 API Keys
-# 必填：OPENAI_API_KEY, ALI_API_KEY
-# 可选：ELEVENLABS_API_KEY（语音合成）
-```
-
-**前端配置**：
-```bash
-# 复制示例文件
 cp frontend/.env.example frontend/.env.local
-
-# 如果需要局域网访问，修改 API 地址为本机 IP
-# REACT_APP_API_URL=http://你的IP:3001
 ```
 
-### 3. 导入预置数据（可选）
+`backend/.env` 必填：`OPENAI_API_KEY`、`ALI_API_KEY`。
 
-如果你想使用预置的场景和提示词数据：
+> **端口一致性**：`backend/.env` 的 `PORT` 必须与 `frontend/.env.local` 的 `REACT_APP_API_URL` / `REACT_APP_API_BASE_URL` 中的端口一致。代码层面默认 4001（见 [backend/src/index.ts:39](backend/src/index.ts#L39)），`.env.example` 模板写的是 3001——以你 `.env` 实际值为准，两边对齐即可。
+
+### 4. 初始化数据库
+
+首次启动后端会自动建库（`backend/database/chatbot.db`）。建库后**必须**手动跑迁移，否则会跑在裸 schema 上、缺少所有提示词与功能数据：
 
 ```bash
-# 先启动一次后端，让数据库自动创建
+# 第一次：先启动后端建库
 cd backend && npm run dev
-# 按 Ctrl+C 停止
+# 看到 "Connected to SQLite database" 后 Ctrl+C 停止
 
-# 导入种子数据
-cd database/seeds && ./import.sh
+# 跑迁移
+cd database && bash run_migrations.sh
 ```
 
-### 4. 启动项目
-
+### 5. 导入预置数据（可选）
 ```bash
-# 同时启动前后端
+cd backend/database/seeds && ./import.sh
+```
+
+### 6. 启动
+```bash
+# 项目根目录
 npm run dev
-
-# 或者分别启动
-npm run dev:backend   # 后端: http://localhost:3001
-npm run dev:frontend  # 前端: http://localhost:3000
 ```
 
-### 5. 访问应用
+- 前端：http://localhost:3000
+- 后端：http://localhost:`<PORT>`（默认见 `.env`）
+- 健康检查：http://localhost:`<PORT>`/health
 
-- **前端界面**: http://localhost:3000
-- **后端API**: http://localhost:3001
-- **健康检查**: http://localhost:3001/health
+## 开发约定
 
-## 协作与安全同步
+### 修改提示词必须走迁移
 
-要让其他人**完整、安全地**拿到与你一致的仓库策略（`.gitignore`、pre-commit 钩子等），需要做到：
+所有 prompt（无论 `prompts` 还是 `ma_prompts` 表）改动**必须写 SQL 迁移**到 `backend/database/migrations/`，按编号顺延。**禁止裸 UPDATE 数据库**——否则 `git clone` 的同事拉到代码后跑出来的还是旧 prompt。
 
-| 步骤 | 说明 |
-|------|------|
-| **1. 推送远端** | 本地提交必须 **`git push`** 到团队约定的远端（如 `origin/main`）。只在自己电脑上 commit，同事 **`git pull` 拿不到**任何更新。 |
-| **2. 安装依赖** | 克隆后执行 **`npm install`**（或 **`npm run setup`**）。根目录 **`prepare`** 会自动启用 `.githooks`（CI / 无 `.git` 时会跳过）。若未启用，可手动执行：`npm run setup:git-hooks`。详见 `.githooks/README.md`。 |
-| **3. 密钥不落库** | 仅从 **`backend/.env.example`、`frontend/.env.example`** 复制出本地 `.env` / `.env.local`。勿提交真实密钥；根目录 `.gitignore` 已屏蔽 `.env*`（示例文件除外）、`.claude/`、`reporting/`、私钥等路径。 |
-| **4. 强制提交需谨慎** | 即使用 `git add -f`，启用钩子后会拦截 `.claude/`、`reporting/`、`eval-system/` 等路径；确有需要时使用 `git commit --no-verify` 并自行评估风险。 |
-| **5. eval-system** | **独立嵌套仓库**，已被主仓库忽略；需要时请单独维护或克隆，不参与主仓库同步。 |
-| **6. 平台策略（可选）** | 在 GitHub/GitLab 配置分支保护、禁止直推主分支、Require PR 等，由管理员在远端设置，与本地脚本互补。 |
+迁移要做到：
+- 用 `replace(...)` 找老串改成新串，或 CASE WHEN 检测指纹串避免重复递增
+- 同时更新 `version` 与 `updated_at`（`updated_at` 影响后台页面的"更新时间"显示）
 
-## 功能模块
+参考样例：[backend/database/migrations/174_persona_solutionpath_with_semantics_and_resolved_threshold.sql](backend/database/migrations/174_persona_solutionpath_with_semantics_and_resolved_threshold.sql)。
 
-### 1. 设置页 (/settings)
-- **任务管理**: 创建、编辑、删除任务，支持多阶段配置
-- **角色管理**: 管理AI陪练角色的性格、风格和背景
-- **模板管理**: 组合任务和角色创建快速模板
+### 安全同步（git hooks）
 
-### 2. 练习页 (/practice)
-- **对话创建**: 选择任务、角色或模板开始对话
-- **对话历史**: 查看和管理历史对话记录
-- **实时对话**: 与AI陪练进行实时交互
+`npm install` 后 `prepare` 自动启用 `.githooks/pre-commit`。它会拦截 `.env`、`.claude/`、`reporting/`、`eval-system/`、私钥等敏感路径。如需绕开 → `git commit --no-verify`，自担风险。详见 [.githooks/README.md](.githooks/README.md)。
 
-### 3. 后台页 (/admin)
-- **提示词管理**: 管理系统提示词模板和版本
-- **系统设置**: 配置AI记忆窗口和评估开关
+### eval-system
 
-## API接口
+独立嵌套仓库，被主仓库 `.gitignore` 忽略，单独维护或克隆。
 
-### 任务管理
-- `GET /api/tasks` - 获取所有任务
-- `POST /api/tasks` - 创建任务
-- `GET /api/tasks/:id` - 获取单个任务
-- `PUT /api/tasks/:id` - 更新任务
-- `DELETE /api/tasks/:id` - 删除任务
+## 常用命令
 
-### 角色管理
-- `GET /api/roles` - 获取所有角色
-- `POST /api/roles` - 创建角色
-- `PUT /api/roles/:id` - 更新角色
-- `DELETE /api/roles/:id` - 删除角色
-
-### 对话管理
-- `GET /api/conversations` - 获取对话列表
-- `POST /api/conversations` - 创建对话
-- `POST /api/conversations/:id/messages` - 发送消息
-
-## 开发指南
-
-### 代码规范
-- 遵循TypeScript严格模式
-- 使用ESLint和Prettier进行代码格式化
-- 组件使用函数式组件 + Hooks
-- API错误统一处理
-
-### 数据库设计
-- 支持任务的多阶段配置
-- 角色信息包含性格、风格、背景
-- 对话历史完整记录
-- 提示词版本管理
-
-### 测试
 ```bash
-npm run test          # 运行所有测试
-npm run test:backend  # 后端测试
-npm run test:frontend # 前端测试
+npm run dev               # 同时启动前后端
+npm run dev:backend       # 仅后端
+npm run dev:frontend      # 仅前端
+npm run build             # 构建
+npm run test              # 全部测试
+npm run setup:git-hooks   # 手动启用 git hooks
 ```
-
-### 构建部署
-```bash
-npm run build         # 构建所有项目
-npm run build:backend # 构建后端
-npm run build:frontend# 构建前端
-```
-
-## 项目状态
-
-当前版本: **v1.0.0-alpha**
-
-### 已完成
-- ✅ 项目架构搭建
-- ✅ 数据库设计和初始化
-- ✅ 后端API框架
-- ✅ 前端界面框架
-- ✅ 任务管理基础功能
-
-### 进行中
-- 🚧 任务管理完整实现
-- 🚧 角色管理功能
-- 🚧 模板管理功能
-
-### 待开发
-- ⏳ 对话功能实现
-- ⏳ OpenAI API集成
-- ⏳ 提示词管理
-- ⏳ 系统设置
-- ⏳ 用户体验优化
-
-## 贡献指南
-
-1. Fork 项目
-2. 创建功能分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 打开 Pull Request
 
 ## 许可证
 
-MIT License - 详见 [LICENSE](LICENSE) 文件
-
-## 联系方式
-
-如有问题或建议，请通过以下方式联系：
-- 创建 Issue
-- 发送邮件
-- 微信群讨论
+MIT — 见 [LICENSE](LICENSE)
